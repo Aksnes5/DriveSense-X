@@ -1,0 +1,38 @@
+{
+  "release": "BDD100K-2020",
+  "archives": {
+    "det-images": [
+      {
+        "file": "bdd100k_images_100k.zip",
+        "url": "https://dl.cv.ethz.ch/bdd100k/data/bdd100k_images_100k.zip",
+        "md5": "5a0359c86a0b8713adab1eee9a3041cb"
+      }
+    ],
+    "det-labels": [
+      {
+        "file": "bdd100k_det_20_labels_trainval.zip",
+        "url": "https://dl.cv.ethz.ch/bdd100k/data/bdd100k_det_20_labels_trainval.zip",
+        "md5": "b86a3e1b7edbcad421b7dad2b3987c94"
+      }
+    ],
+    "mot-train-images": [
+      {"file": "images20-track-train-1.zip", "url": "http://dl.yf.io/bdd100k/mot20/images20-track-train-1.zip"},
+      {"file": "images20-track-train-2.zip", "url": "http://dl.yf.io/bdd100k/mot20/images20-track-train-2.zip"},
+      {"file": "images20-track-train-3.zip", "url": "http://dl.yf.io/bdd100k/mot20/images20-track-train-3.zip"},
+      {"file": "images20-track-train-4.zip", "url": "http://dl.yf.io/bdd100k/mot20/images20-track-train-4.zip"},
+      {"file": "images20-track-train-5.zip", "url": "http://dl.yf.io/bdd100k/mot20/images20-track-train-5.zip"},
+      {"file": "images20-track-train-6.zip", "url": "http://dl.yf.io/bdd100k/mot20/images20-track-train-6.zip"},
+      {"file": "images20-track-train-7.zip", "url": "http://dl.yf.io/bdd100k/mot20/images20-track-train-7.zip"}
+    ],
+    "mot-val-images": [
+      {"file": "images20-track-val-1.zip", "url": "http://dl.yf.io/bdd100k/mot20/images20-track-val-1.zip"}
+    ],
+    "mot-labels": [
+      {
+        "file": "box_track_labels_trainval.zip",
+        "url": "https://dl.cv.ethz.ch/bdd100k/data/box_track_labels_trainval.zip",
+        "md5": "6be40e0ca56a83ddeba2ed6bff50f9e6"
+      }
+    ]
+  }
+}
