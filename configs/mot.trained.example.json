@@ -1,0 +1,29 @@
+{
+  "detector": {
+    "kind": "yolo",
+    "weights": "../weights/yolo11n.pt",
+    "class_space": "coco",
+    "resolution": 640,
+    "confidence": 0.1
+  },
+  "tracker_kind": "adaptive",
+  "tracker": {
+    "association": "heuristic",
+    "scheduler": "ambiguity",
+    "memory_policy": "diversity",
+    "memory_capacity": 6,
+    "feature_batch_size": 32,
+    "record_candidates": false
+  },
+  "encoder_checkpoint": "../runs/appearance-qd-crop/last.pt",
+  "association_checkpoint": null,
+  "device": "cuda:0",
+  "precision": "fp32",
+  "seed": 19,
+  "fps": 5,
+  "batch_size": 1,
+  "frame_stride": 1,
+  "queue_size": 2,
+  "camera_motion": "none",
+  "run_profile": "trained-appearance"
+}

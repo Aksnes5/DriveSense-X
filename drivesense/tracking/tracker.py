@@ -118,7 +118,9 @@ class AdaptiveTracker:
     ASSOCIATION_FEATURE_NAMES and returns same-identity probabilities (N,).
     """
 
-    def __init__(self, config: TrackerConfig = TrackerConfig(), scorer=None):
+    def __init__(self, config: TrackerConfig = TrackerConfig(), scorer=None, *, allow_heuristic_fallback=False):
+        if config.association == "learned" and scorer is None and not allow_heuristic_fallback:
+            raise ValueError("A learned association scorer is required")
         self.config = config
         self.scorer = scorer
         self.reset()
@@ -133,6 +135,7 @@ class AdaptiveTracker:
         self.last_candidates: list[AssociationCandidate] = []
         self.last_assignments: dict[int, int] = {}
         self.last_feature_plan = FeaturePlan((), {})
+        self.learned_pairs = 0
 
     def invalidate_appearance(self):
         """Discard all prototypes after switching to an incompatible encoder."""
@@ -159,6 +162,7 @@ class AdaptiveTracker:
         previous_tracks = self._tracks
         previous_debug = self.last_debug
         previous_candidates = self.last_candidates
+        previous_learned_pairs = self.learned_pairs
         self.last_debug = []
         self.last_candidates = []
         try:
@@ -168,6 +172,7 @@ class AdaptiveTracker:
             self._tracks = previous_tracks
             self.last_debug = previous_debug
             self.last_candidates = previous_candidates
+            self.learned_pairs = previous_learned_pairs
             raise
 
         high, selected, geometry, planned, features, feature_calls, qualities, high_matches, low_matches = step
@@ -412,6 +417,7 @@ class AdaptiveTracker:
         if eligible:
             matrix = np.asarray([pairs[key][2] for key in eligible], dtype=np.float32)
             probabilities = np.asarray(self.scorer(matrix), dtype=np.float32)
+            self.learned_pairs += len(matrix)
             if probabilities.shape != (len(eligible),) or not np.isfinite(probabilities).all() or (
                 (probabilities < 0) | (probabilities > 1)
             ).any():

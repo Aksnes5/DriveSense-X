@@ -8,7 +8,7 @@
   },
   "tracker_kind": "adaptive",
   "tracker": {
-    "association": "heuristic",
+    "association": "iou",
     "scheduler": "ambiguity",
     "memory_policy": "diversity",
     "memory_capacity": 6,
@@ -24,5 +24,6 @@
   "batch_size": 1,
   "frame_stride": 1,
   "queue_size": 2,
-  "camera_motion": "none"
+  "camera_motion": "none",
+  "run_profile": "geometry-smoke"
 }

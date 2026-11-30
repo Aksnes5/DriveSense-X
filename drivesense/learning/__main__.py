@@ -50,10 +50,13 @@ def parser():
             entry.add_argument("--seed", type=int, default=0)
         return entry
 
-    index = command("index-val", lambda args: index_validation(args.root, args.output, subset=args.allow_subset),
+    index = command("index-val", lambda args: index_validation(
+        args.root, args.output, subset=args.allow_subset, policy_path=args.split_policy, role=args.evaluation_role),
                     "Export a validation-only MOT retrieval index")
     index.add_argument("--root", type=Path, required=True)
     index.add_argument("--allow-subset", action="store_true")
+    index.add_argument("--split-policy", type=Path)
+    index.add_argument("--evaluation-role", choices=("development", "final"))
     initialize = command("init-appearance", initialize_appearance, "Create an offline backbone reference", seed=True)
     configure_appearance(initialize)
     appearance = command("train-appearance", train_appearance, "Train cross-frame crop embeddings", device=True, seed=True)
@@ -87,6 +90,12 @@ def parser():
     pairs.add_argument("--precision", choices=("fp32", "fp16", "amp"), default="fp32")
     pairs.add_argument("--negatives-per-positive", type=int, default=3)
     pairs.add_argument("--observation-noise", type=float, default=0.03)
+    pairs.add_argument("--detection-cache", type=Path, help="Use real YOLO proposals instead of jittered ground truth")
+    pairs.add_argument("--detector-config", type=Path, help="Exact detector configuration used to produce the cache")
+    pairs.add_argument("--cache-pin", type=Path, help="Trusted v2 cache identity without local detector weights")
+    pairs.add_argument("--split-policy", type=Path)
+    pairs.add_argument("--minimum-iou", type=float, default=0.5)
+    pairs.add_argument("--identity-margin", type=float, default=0.08)
     pairs.add_argument("--max-frames", type=int, default=0, help="Optional smoke-test cap")
     matching = command("train-association", train_association, "Train the candidate matching MLP", device=True, seed=True)
     configure_training(matching)

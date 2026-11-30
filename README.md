@@ -68,6 +68,8 @@ Use `cache-detections` to hold detection inputs fixed across tracking experiment
 
 ## Status
 
+V1.1 adds fail-closed profiles for appearance and learned experiments, detector cache v2, real YOLO proposal supervision and resumable server gates. Existing v1 caches need to be regenerated. [Pre-server engineering audit](docs/PRE_SERVER_AUDIT.md) · [Server validation gates](docs/SERVER_VALIDATION_GATES.md)
+
 | State | Scope |
 | --- | --- |
 | Implemented | Local data, detection, appearance, tracking, training, forecasting, evaluation, and deployment interfaces |

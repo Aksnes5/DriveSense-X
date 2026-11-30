@@ -7,9 +7,10 @@
 | Detection and demo | Local inference/training/export interfaces, class mapping, format tests, synthetic cache-to-tracking workflow. | Local weights, fine-tuning, ONNX/TensorRT parity, real videos and grouped detection AP. |
 | Appearance | Configurable backbones, scoped pairing, crop normalization, training/resume, retrieval and export implementation. | Torch model checks, real training and retrieval benchmark. |
 | Tracker | CPU tests on motion, memory, uncertainty, matching, occlusion, batch order and budget behavior. | Real BDD validation and selective ablations. |
-| Learned association and forecasting | Sample construction tests, shared feature interface, training/evaluation entry points and CPU motion baselines. | Learnable model execution and calibration/performance analysis. |
+| Learned association and forecasting | Verified proposal and jitter controls, contaminated track quarantine, sealed split policy, GRU/LSTM/Transformer entries and CPU motion baselines. | Real proposal mining and training, checkpoint resume, development calibration and final MOT. |
 | Evaluation | Real pinned TrackEval invoked on a synthetic sequence in CPU QA. COCO formatting tested on synthetic annotations. | Standard BDD validation protocol and reports on actual tracks. |
 | Performance | Batch ordering, bounded prefetch, clock instrumentation and reproducible perturbations exercised on synthetic inputs. | A6000 latency distributions, throughput, VRAM, cache rates and accuracy/cost trade-offs. |
 | Optional KITTI Tracking | Offline validation, split isolation and MOT interchange tested with small synthetic fixtures. | Real KITTI text and PNG coverage. |
+| Pre-server gates | Regression tests for cache identity, required appearance and learned modules, disjoint sequence roles and independent stage retry. | Execute S0–S5 and the real per-model gates on the authorized A6000. |
 
-Status for model-, data- and GPU-dependent results is `SERVER_VALIDATION_PENDING`. The repository includes executable code paths and keeps unsupported extensions visible in [known limitations](KNOWN_LIMITATIONS.md).
+Status for model-, data- and GPU-dependent results is `SERVER_VALIDATION_PENDING`. [Server validation gates](SERVER_VALIDATION_GATES.md) · [Audit and fixes](PRE_SERVER_FIX_REPORT.md) · [Known limitations](KNOWN_LIMITATIONS.md)

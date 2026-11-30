@@ -347,9 +347,18 @@ def yolo_line(box: ObjectBox, width: int, height: int) -> str:
     return f"{DET_CLASSES.index(box.category)} " + " ".join(f"{coordinate:.9g}" for coordinate in xywh)
 
 
-def convert_yolo(root: Path, output: Path, *, subset: bool, mode: str) -> dict:
+def convert_yolo(root: Path, output: Path, *, subset: bool, mode: str, policy_path=None) -> dict:
     if output.exists() or output.is_relative_to(root):
         raise DatasetError("Use a new YOLO output directory outside the raw dataset")
+    forbidden = set()
+    if policy_path is not None:
+        from .partitions import load_policy, verified_membership
+
+        policy = load_policy(policy_path)
+        verified_membership(root / "images" / "track" / "val", policy, "val")
+        forbidden = {name.casefold() for name in policy["final"]}
+    excluded = 0
+    written = Counter()
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent, prefix=".drivesense-") as directory:
         stage = Path(directory) / "dataset"
@@ -359,6 +368,12 @@ def convert_yolo(root: Path, output: Path, *, subset: bool, mode: str) -> dict:
             (stage / "labels" / split).mkdir(parents=True)
         with (stage / "metadata.jsonl").open("w", encoding="utf-8", newline="\n") as metadata:
             def visit(sample: Sample):
+                nonlocal excluded
+                if sample.sequence.casefold() in forbidden:
+                    if sample.split == "train":
+                        raise DatasetError("A final MOT sequence occurs in DET training images")
+                    excluded += 1
+                    return
                 source = root / sample.image
                 target = stage / "images" / sample.split / source.name
                 if mode == "hardlink":
@@ -374,14 +389,20 @@ def convert_yolo(root: Path, output: Path, *, subset: bool, mode: str) -> dict:
                     "split": sample.split, "image": target.relative_to(stage).as_posix(),
                     **sample.attributes, "width": sample.width, "height": sample.height,
                 }) + "\n")
+                written[sample.split] += 1
 
             manifest = scan(root, ("det",), ("train", "val"), subset=subset, visitor=visit)
+        if not written["val"]:
+            raise DatasetError("No development images remain after sequence filtering")
         (stage / "data.yaml").write_text(
             f"path: {json_line(output.as_posix())}\ntrain: images/train\nval: images/val\n"
             f"names: {json_line(list(DET_CLASSES))}\n",
             encoding="utf-8", newline="\n",
         )
         manifest["image_mode"] = mode
+        manifest["split_policy_sha256"] = digest_file(policy_path)["sha256"] if policy_path else None
+        manifest["final_sequences_excluded_from_det_validation"] = excluded
+        manifest["images_written"] = dict(written)
         write_json(stage / "manifest.json", manifest)
         if output.exists():
             raise DatasetError(f"YOLO output already exists: {output}")

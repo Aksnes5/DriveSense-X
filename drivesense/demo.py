@@ -137,7 +137,8 @@ def compare(args, *, run_infer=infer) -> dict:
         for label, config in (("baseline", left), ("adaptive", right)):
             runner = SimpleNamespace(
                 source=source, source_kind=args.source_kind, output=staging / f"{label}.jsonl",
-                cache=args.cache, debug=args.debug, video=work / f"{label}.mp4" if args.render else None,
+                cache=args.cache, cache_pin=getattr(args, "cache_pin", None),
+                debug=args.debug, video=work / f"{label}.mp4" if args.render else None,
             )
             run_infer(runner, config)
             metrics_path = runner.output.with_suffix(".runtime.json")
@@ -169,6 +170,7 @@ def main() -> int:
     command.add_argument("--source-kind", required=True, choices=("video", "sequence"))
     command.add_argument("--output", required=True, type=Path)
     command.add_argument("--cache", type=Path, help="Replay the same verified detection cache in both runs")
+    command.add_argument("--cache-pin", type=Path)
     command.add_argument("--render", action="store_true", help="Save an annotated side-by-side MP4")
     command.add_argument("--debug", action="store_true", help="Include structured association details")
     args = cli.parse_args()

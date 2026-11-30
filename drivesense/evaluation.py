@@ -62,7 +62,7 @@ def mot_prediction(row: dict, index: int) -> dict:
     return {"name": row["frame"]["name"], "index": index, "labels": labels}
 
 
-def format_mot(ground_truth: Path, rows, stage: Path, stride: int) -> tuple[Path, Path, dict]:
+def format_mot(ground_truth: Path, rows, stage: Path, stride: int, selected=None) -> tuple[Path, Path, dict]:
     if type(stride) is not int or stride < 1:
         raise ValueError("Tracking evaluation requires a positive integer frame stride")
     gt_output = stage / "ground-truth"
@@ -70,6 +70,10 @@ def format_mot(ground_truth: Path, rows, stage: Path, stride: int) -> tuple[Path
     gt_output.mkdir()
     (tracker_root / "drivesense" / "data").mkdir(parents=True)
     gt_paths = {path.stem: path for path in sorted(ground_truth.glob("*.json"))}
+    if selected is not None:
+        if set(selected) - gt_paths.keys():
+            raise ValueError("Evaluation scope contains sequences missing from the ground truth")
+        gt_paths = {name: gt_paths[name] for name in selected}
     if not gt_paths:
         raise ValueError("No BDD100K MOT sequence annotations")
     # Input rows are ordered by sequence. Store one video at a time.
@@ -160,7 +164,10 @@ def evaluate_mot(args) -> dict:
         prediction_digests = {args.predictions.name: digest_file(args.predictions)["sha256"]}
         method = header["manifest"]
     with TemporaryDirectory(prefix="drivesense-trackeval-") as directory:
-        gt_root, trackers, counts = format_mot(args.ground_truth, rows, Path(directory), stride)
+        scope = method.get("evaluation_scope")
+        gt_root, trackers, counts = format_mot(
+            args.ground_truth, rows, Path(directory), stride, None if scope is None else scope["sequences"],
+        )
         dataset = trackeval.datasets.BDD100K({
             "GT_FOLDER": str(gt_root), "TRACKERS_FOLDER": str(trackers),
             "TRACKERS_TO_EVAL": ["drivesense"], "SPLIT_TO_EVAL": "val", "PRINT_CONFIG": False,
@@ -209,7 +216,7 @@ def evaluate_mot(args) -> dict:
     return result
 
 
-def coco_objects(annotation: Path, rows, groups: tuple[str, ...]):
+def coco_objects(annotation: Path, rows, groups: tuple[str, ...], excluded=frozenset()):
     source = {}
     for row in rows:
         name = row["frame"]["name"]
@@ -224,6 +231,8 @@ def coco_objects(annotation: Path, rows, groups: tuple[str, ...]):
     annotated = set()
     for image_id, frame in enumerate(frames(annotation), start=1):
         name = frame["name"]
+        if Path(name).stem.casefold() in excluded:
+            continue
         if name in annotated or name not in source:
             raise ValueError(f"Duplicate annotation or missing detection predictions for {name}")
         annotated.add(name)
@@ -264,8 +273,21 @@ def evaluate_detection(args) -> dict:
         from pycocotools.cocoeval import COCOeval
     except ImportError as exc:
         raise ValueError("Install pycocotools for detection evaluation") from exc
-    header, rows = recorded_results(args.predictions, "detection_cache")
-    gt, predictions, strata = coco_objects(args.ground_truth, rows, tuple(args.group_by))
+    from .cache_contract import read_cache_pin, validate_header
+
+    pin = read_cache_pin(args.cache_pin, args.predictions)
+    rows = read_lines(args.predictions)
+    header = next(rows, None)
+    _, models = validate_header(header, pin)
+    excluded = frozenset()
+    policy_path = getattr(args, "split_policy", None)
+    if policy_path:
+        from .datasets.partitions import load_policy
+
+        excluded = frozenset(name.casefold() for name in load_policy(policy_path)["final"])
+    gt, predictions, strata = coco_objects(args.ground_truth, rows, tuple(args.group_by), excluded)
+    if not gt["images"]:
+        raise ValueError("No detection images remain in the selected evaluation scope")
     coco = COCO()
     coco.dataset = gt
     coco.createIndex()
@@ -289,7 +311,8 @@ def evaluate_detection(args) -> dict:
 
     result = {
         "method": "COCO bbox metrics on BDD100K 2020 detection annotations",
-        "detector": header["manifest"]["models"],
+        "detector": models, "cache_contract": header["contract"],
+        "split_policy_sha256": digest_file(policy_path)["sha256"] if policy_path else None,
         "annotations_sha256": digest_file(args.ground_truth)["sha256"],
         "predictions_sha256": digest_file(args.predictions)["sha256"],
         "all": score([image["id"] for image in gt["images"]]),

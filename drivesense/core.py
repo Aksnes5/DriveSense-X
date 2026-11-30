@@ -64,6 +64,7 @@ class DetectorConfig:
 @dataclass(frozen=True)
 class ExperimentConfig:
     detector: DetectorConfig = field(default_factory=DetectorConfig)
+    run_profile: str = "demo"
     tracker: dict = field(default_factory=dict)
     tracker_kind: str = "adaptive"
     encoder_checkpoint: str | None = None
@@ -117,6 +118,9 @@ def load_config(path: Path) -> ExperimentConfig:
         forecast["checkpoint"] = str((path.parent / forecast["checkpoint"]).resolve())
     cfg = ExperimentConfig(detector=DetectorConfig(**detector_values), **data)
     settings = cfg.detector
+    if cfg.run_profile not in ("demo", "geometry-smoke", "detector-control", "baseline",
+                               "trained-appearance", "learned-association", "full-system"):
+        raise ConfigurationError("Unknown run_profile")
     if settings.kind not in ("yolo", "rtdetr") or settings.class_space not in ("bdd", "coco"):
         raise ConfigurationError("Choose detector.kind yolo/rtdetr and class_space bdd/coco")
     if cfg.precision not in ("fp32", "fp16", "amp") or not re.fullmatch(r"cpu|cuda(?::[0-9]+)?", cfg.device):
@@ -162,7 +166,7 @@ def engine_versions() -> dict:
     return versions
 
 
-def runtime_manifest(cfg: ExperimentConfig, *, include_models: bool = True) -> dict:
+def runtime_manifest(cfg: ExperimentConfig, *, include_models: bool = True, include_tracking_models: bool = True) -> dict:
     files = {
         key: {"path": str(value), "sha256": digest_file(local_file(value, key))["sha256"]}
         for key, value in (
@@ -170,8 +174,11 @@ def runtime_manifest(cfg: ExperimentConfig, *, include_models: bool = True) -> d
             ("encoder", cfg.encoder_checkpoint), ("association", cfg.association_checkpoint),
             ("baseline_encoder", cfg.baseline_weights), ("forecast", cfg.forecast.get("checkpoint")),
         )
-        if value and (include_models or key not in ("detector", "strong_detector"))
+        if value and (include_models if key in ("detector", "strong_detector") else include_tracking_models)
     }
+    if include_tracking_models and cfg.encoder_checkpoint and Path(cfg.encoder_checkpoint).suffix.lower() == ".onnx":
+        sidecar = local_file(Path(cfg.encoder_checkpoint).with_suffix(".onnx.json"), "ONNX encoder contract")
+        files["encoder_contract"] = {"path": str(sidecar), "sha256": digest_file(sidecar)["sha256"]}
     return {
         "config": asdict(cfg), "models": files, "python": sys.version.split()[0],
         "platform": platform.platform(), "dependencies": engine_versions(),

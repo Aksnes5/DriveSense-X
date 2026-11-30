@@ -52,6 +52,7 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--decode-images", action="store_true", help="Decode all annotated images with Pillow")
         if name == "convert-yolo":
             command.add_argument("--image-mode", choices=("hardlink", "symlink", "copy"), default="hardlink")
+            command.add_argument("--split-policy", type=Path, help="Exclude final MOT sequences from detector development")
     return cli
 
 
@@ -76,7 +77,7 @@ def run(args: argparse.Namespace):
         result = scan(root, tasks, tuple(dict.fromkeys(args.splits)), subset=args.allow_subset, decode=args.decode_images)
         write_json(output, result)
     elif args.command == "convert-yolo":
-        result = convert_yolo(root, output, subset=args.allow_subset, mode=args.image_mode)
+        result = convert_yolo(root, output, subset=args.allow_subset, mode=args.image_mode, policy_path=args.split_policy)
     else:
         result = export_reid(root, output, subset=args.allow_subset)
     return {"output": str(output), "split_counts": result["split_counts"]}

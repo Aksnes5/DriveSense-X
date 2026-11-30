@@ -44,6 +44,7 @@ def parser():
     infer = sub.add_parser("infer", help="Track a video or image sequence")
     source_arguments(infer)
     infer.add_argument("--cache", type=Path)
+    infer.add_argument("--cache-pin", type=Path)
     infer.add_argument("--debug", action="store_true")
     infer.add_argument("--video", type=Path, help="Optional annotated MP4 for a single input sequence")
 
@@ -51,6 +52,7 @@ def parser():
     train.add_argument("--weights", type=Path)
     train.add_argument("--resume", type=Path)
     train.add_argument("--data", required=True, type=Path)
+    train.add_argument("--split-policy", type=Path, help="Verify the YOLO export excluded final sequence IDs")
     train.add_argument("--output", required=True, type=Path)
     train.add_argument("--device", default="cuda:0")
     train.add_argument("--epochs", type=int, default=50)
@@ -87,9 +89,11 @@ def parser():
         evaluator.add_argument("--output", type=Path, required=True)
         if name == "evaluate-detection":
             evaluator.add_argument("--group-by", nargs="*", choices=("weather", "scene", "timeofday"), default=[])
+            evaluator.add_argument("--cache-pin", type=Path, required=True)
+            evaluator.add_argument("--split-policy", type=Path, help="Exclude final MOT videos from DET development AP")
 
     forecast_train = sub.add_parser("train-forecast", help="Train a GRU or Transformer from train tracks")
-    forecast_arguments(forecast_train, ("gru", "transformer"))
+    forecast_arguments(forecast_train, ("gru", "lstm", "transformer"))
     forecast_train.add_argument("--epochs", type=int, default=10)
     forecast_train.add_argument("--batch", type=int, default=128)
     forecast_train.add_argument("--accumulate", type=int, default=1)
@@ -108,11 +112,23 @@ def parser():
         experiment.add_argument("--config", required=True, type=Path)
         experiment.add_argument("--case", action="append")
         experiment.add_argument("--output", required=True, type=Path)
+        experiment.add_argument("--cache", type=Path)
+        experiment.add_argument("--cache-pin", type=Path)
+        experiment.add_argument("--split-policy", type=Path)
         if name == "run-experiments":
             experiment.add_argument("--source", required=True)
             experiment.add_argument("--source-kind", choices=("video", "sequence", "mot"), required=True)
-            experiment.add_argument("--cache", type=Path)
             experiment.add_argument("--ground-truth", type=Path)
+            experiment.add_argument("--evaluation-role", choices=("development", "final"))
+            experiment.add_argument("--final-seal", type=Path)
+        else:
+            experiment.add_argument("--seal-final", action="store_true", help="Freeze case configs and model/cache digests")
+
+    split = sub.add_parser("make-sequence-policy", help="Seal disjoint BDD100K MOT train, development and final sequences")
+    split.add_argument("--root", type=Path, required=True)
+    split.add_argument("--output", type=Path, required=True)
+    split.add_argument("--seed", type=int, default=19)
+    split.add_argument("--development-fraction", type=float, default=0.5)
 
     report = sub.add_parser("report", help="Collect measured values and file digests across experiments")
     report.add_argument("--input", nargs="+", type=Path, required=True)
@@ -140,6 +156,10 @@ def doctor(args):
 
 
 def run(args):
+    if args.command == "make-sequence-policy":
+        from .datasets.partitions import create_policy
+
+        return create_policy(args.root, args.output, seed=args.seed, development_fraction=args.development_fraction)
     if args.command == "doctor":
         return doctor(args)
     if args.command == "report":
@@ -188,7 +208,7 @@ def main():
         return 1
     except KeyboardInterrupt:
         return 130
-    return 0
+    return int(args.command == "run-experiments" and bool(result["failed"]))
 
 
 if __name__ == "__main__":

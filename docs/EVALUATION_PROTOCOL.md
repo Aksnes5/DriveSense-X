@@ -17,7 +17,8 @@ For QDTrack, pass the baseline run's `predictions/` folder. It uses validated pe
 python -m drivesense cache-detections --config configs/detection.bdd.example.json \
   --source "$RAW/images/100k/val" --source-kind sequence --output artifacts/det-val.jsonl
 python -m drivesense evaluate-detection --ground-truth "$RAW/labels/det_20/det_val.json" \
-  --predictions artifacts/det-val.jsonl --group-by timeofday weather scene --output artifacts/det-val.metrics.json
+  --predictions artifacts/det-val.jsonl --cache-pin artifacts/det-val.jsonl.pin.json \
+  --split-policy "$POLICY" --group-by timeofday weather scene --output artifacts/det-val.metrics.json
 ~~~
 
 This command runs COCO bbox AP on BDD2020 boxes using COCO crowd treatment. Compare nighttime and daytime through `timeofday`, rain through `weather` and road environments through `scene`. The report identifies the original annotation and prediction digests and the number of images in each group. For a published official-leaderboard reproduction, use the corresponding release's official evaluator and document differences from COCO AP. [BDD box conversion notes](https://github.com/bdd100k/bdd100k/blob/master/doc/source/format.rst) · [COCO API](https://github.com/cocodataset/cocoapi)

@@ -1,7 +1,7 @@
 {
   "detector": {
     "kind": "yolo",
-    "weights": "../weights/yolo-bdd-best.pt",
+    "weights": "../runs/yolo-bdd/weights/best.pt",
     "class_space": "bdd",
     "resolution": 640,
     "confidence": 0.001

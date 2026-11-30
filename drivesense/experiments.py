@@ -2,11 +2,14 @@
 
 from argparse import Namespace
 from dataclasses import asdict
+from datetime import datetime, timezone
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
-from .core import load_config
-from .datasets.common import file_name, read_json, write_json
+from .core import load_config, runtime_manifest
+from .datasets.common import digest_file, file_name, json_line, read_json, write_json
+from .gates import require_tracking_inputs
 
 
 def merge(base: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
@@ -53,34 +56,119 @@ def resolve(matrix: Path, base_config: Path, selected: list[str] | None) -> list
     return outputs
 
 
+def case_identity(case, cfg, args):
+    require_tracking_inputs(cfg)
+    if cfg.run_profile == "demo":
+        raise ValueError("Formal matrices require an explicit non-demo run_profile")
+    cache = args.cache if case["cache"] else None
+    if case["cache"] and not cache:
+        raise ValueError("This controlled case requires a shared --cache")
+    artifacts = runtime_manifest(cfg)["models"]
+    if not cache and "detector" not in artifacts:
+        raise ValueError("Live formal inference requires a local detector artifact")
+    if cache and "detector" not in artifacts and not args.cache_pin:
+        raise ValueError("A trusted --cache-pin is required for sealing without local detector weights")
+    return {
+        "case_sha256": sha256(json_line(case).encode()).hexdigest(),
+        "models": {name: item["sha256"] for name, item in artifacts.items()},
+        "detection_cache_sha256": digest_file(cache)["sha256"] if cache else None,
+        "cache_pin_sha256": digest_file(args.cache_pin)["sha256"] if cache and args.cache_pin else None,
+    }
+
+
 def execute(args):
     plan = resolve(args.matrix.resolve(), args.config.resolve(), args.case)
+    if args.command == "run-experiments" and (args.output / "results.json").exists():
+        raise ValueError("Use a new output directory for a new attempt; previous results are preserved")
+    if getattr(args, "seal_final", False) and (args.output / "final-seal.json").exists():
+        raise ValueError("Choose a new directory for a final seal")
     args.output.mkdir(parents=True, exist_ok=True)
     for case in plan:
         path = args.output / f"{case['case']}.config.json"
         write_json(path, case["config"])
-        load_config(path.resolve())
     write_json(args.output / "plan.json", plan)
     if args.command == "experiment-plan":
-        return {"cases": [case["case"] for case in plan], "plan": str(args.output / "plan.json")}
+        configs = {
+            case["case"]: load_config((args.output / f"{case['case']}.config.json").resolve()) for case in plan
+        }
+        result = {"cases": [case["case"] for case in plan], "plan": str(args.output / "plan.json")}
+        if getattr(args, "seal_final", False):
+            from .datasets.partitions import load_policy
+
+            if not args.split_policy:
+                raise ValueError("A final seal requires --split-policy")
+            load_policy(args.split_policy)
+            seal = {
+                "version": 1, "policy_sha256": digest_file(args.split_policy)["sha256"],
+                "cases": {
+                    case["case"]: case_identity(case, configs[case["case"]], args) for case in plan
+                },
+            }
+            seal_path = args.output / "final-seal.json"
+            write_json(seal_path, seal)
+            result.update({"final_seal": str(seal_path), "final_seal_sha256": digest_file(seal_path)["sha256"]})
+        return result
 
     from .evaluation import evaluate_mot
     from .runtime import infer
 
     if args.ground_truth and args.source_kind != "mot":
         raise ValueError("Tracking metrics require --source-kind mot")
+    if getattr(args, "cache_pin", None) and not args.cache:
+        raise ValueError("--cache-pin requires --cache")
+    scope = None
+    seal = None
+    if args.source_kind == "mot":
+        from .datasets.partitions import load_policy, verified_membership
+
+        if not getattr(args, "split_policy", None) or not getattr(args, "evaluation_role", None):
+            raise ValueError("Formal BDD100K MOT runs require --split-policy and --evaluation-role")
+        source = Path(args.source).resolve()
+        if source.name != "val" or source.parent.name != "track":
+            raise ValueError("Formal BDD100K evaluation uses the official images/track/val directory")
+        policy = load_policy(args.split_policy)
+        verified_membership(source, policy, "val")
+        scope = {
+            "role": args.evaluation_role, "sequences": sorted(policy[args.evaluation_role]),
+            "policy_sha256": digest_file(args.split_policy)["sha256"],
+        }
+        if scope["role"] == "final":
+            if not getattr(args, "final_seal", None):
+                raise ValueError("Final evaluation requires a frozen --final-seal produced before inspecting final metrics")
+            seal = read_json(args.final_seal)
+            if seal.get("version") != 1 or seal.get("policy_sha256") != scope["policy_sha256"]:
+                raise ValueError("Final seal does not match the selected sequence policy")
+            scope["final_seal_sha256"] = digest_file(args.final_seal)["sha256"]
     records = []
     for case in plan:
         name = case["case"]
-        cfg = load_config((args.output / f"{name}.config.json").resolve())
         prediction = args.output / f"{name}.tracks.jsonl"
-        options = Namespace(source=args.source, source_kind=args.source_kind, output=prediction,
-                            cache=args.cache if case["cache"] else None, video=None, debug=False)
-        metrics = infer(options, cfg)
-        if args.ground_truth:
-            metrics["mot"] = evaluate_mot(Namespace(
-                ground_truth=args.ground_truth, predictions=prediction, output=args.output / f"{name}.mot.json",
-            ))["metrics"]
-        records.append({"case": name, "label": case["label"], "result": metrics})
+        record = {"case": name, "label": case["label"], "started": datetime.now(timezone.utc).isoformat()}
+        try:
+            cfg = load_config((args.output / f"{name}.config.json").resolve())
+            if cfg.run_profile == "demo":
+                raise ValueError("Formal matrices require an explicit non-demo run_profile")
+            if case["cache"] and not args.cache:
+                raise ValueError("This controlled case requires a shared --cache")
+            if seal is not None and seal["cases"].get(name) != case_identity(case, cfg, args):
+                raise ValueError("Case config, checkpoint or cache changed after the final seal")
+            use_cache = args.cache if case["cache"] else None
+            options = Namespace(
+                source=args.source, source_kind=args.source_kind, output=prediction, cache=use_cache,
+                cache_pin=getattr(args, "cache_pin", None) if use_cache else None,
+                evaluation_scope=scope, video=None, debug=False,
+            )
+            metrics = infer(options, cfg)
+            if args.ground_truth:
+                metrics["mot"] = evaluate_mot(Namespace(
+                    ground_truth=args.ground_truth, predictions=prediction, output=args.output / f"{name}.mot.json",
+                ))["metrics"]
+            record.update({"status": "passed", "result": metrics})
+        except Exception as exc:
+            # Separate process-level stage jobs can retry a failed case without invalidating successful siblings.
+            record.update({"status": "failed", "error_type": type(exc).__name__, "error": str(exc)})
+        record["finished"] = datetime.now(timezone.utc).isoformat()
+        records.append(record)
         write_json(args.output / "results.json", records)
-    return {"cases": len(records), "results": str(args.output / "results.json")}
+    failed = [entry["case"] for entry in records if entry["status"] == "failed"]
+    return {"cases": len(records), "failed": failed, "results": str(args.output / "results.json")}

@@ -23,7 +23,7 @@ class ForecastSpec:
     hidden: int = 64
 
     def __post_init__(self):
-        if self.method not in ("constant-velocity", "kalman", "gru", "transformer"):
+        if self.method not in ("constant-velocity", "kalman", "gru", "lstm", "transformer"):
             raise ValueError("Unknown forecast method")
         if self.history < 2 or self.horizon < 1 or not math.isfinite(self.interval) or self.interval <= 0:
             raise ValueError("Forecast history, horizon and seconds per step must be positive")
@@ -72,12 +72,13 @@ def torch_backend():
 
 def build_model(torch, spec: ForecastSpec):
     nn = torch.nn
+    recurrent = {"gru": nn.GRU, "lstm": nn.LSTM}.get(spec.method)
 
     class ForecastModel(nn.Module):
         def __init__(self):
             super().__init__()
-            if spec.method == "gru":
-                self.encoder = nn.GRU(2, spec.hidden, batch_first=True)
+            if recurrent:
+                self.encoder = recurrent(2, spec.hidden, batch_first=True)
             else:
                 self.project = nn.Linear(2, spec.hidden)
                 self.position = nn.Parameter(torch.zeros(1, spec.history, spec.hidden))
@@ -87,7 +88,7 @@ def build_model(torch, spec: ForecastSpec):
             self.output = nn.Linear(spec.hidden, spec.horizon * 2)
 
         def forward(self, seq):
-            if spec.method == "gru":
+            if recurrent:
                 values, _ = self.encoder(seq)
             else:
                 values = self.encoder(self.project(seq) + self.position)
@@ -144,7 +145,7 @@ def build_forecaster(values: dict, device: str = "cpu"):
         model.load_state_dict(stored["model"])
         return forecast_path(spec, model.eval(), device)
     spec = ForecastSpec(**values)
-    if spec.method in ("gru", "transformer"):
+    if spec.method in ("gru", "lstm", "transformer"):
         raise ValueError("Provide a forecasting checkpoint for the requested learned model")
     return forecast_path(spec)
 
@@ -182,6 +183,14 @@ def train_forecaster(args) -> dict:
     spec = ForecastSpec(args.method, args.history, args.horizon, args.interval, args.hidden)
     index = local_file(args.index, "training forecast index")
     source_hash = digest_file(index)["sha256"]
+    if args.amp and not args.device.startswith("cuda"):
+        raise ValueError("Forecast AMP requires CUDA")
+    if args.epochs < 1 or args.batch < 1 or args.accumulate < 1 or not math.isfinite(args.lr) or args.lr <= 0:
+        raise ValueError("Forecast epochs, batch size, accumulation and learning rate must be positive")
+    last = (args.output / "last.pt").resolve()
+    if last.exists() and (not args.resume or args.resume.resolve() != last):
+        raise ValueError(f"Choose a new output directory or resume explicitly from {last}")
+    protocol = {"seed": args.seed, "sample_stride": args.sample_stride, "lr": args.lr, "amp": args.amp}
     torch.manual_seed(args.seed)
     model = build_model(torch, spec).to(args.device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
@@ -192,14 +201,14 @@ def train_forecaster(args) -> dict:
         state = torch.load(local_file(args.resume, "resume checkpoint"), map_location=args.device, weights_only=True)
         if (state.get("format"), state.get("spec"), state.get("index_sha256")) != (1, asdict(spec), source_hash):
             raise ValueError("Forecast checkpoint and training data/model settings disagree")
+        if state.get("training_protocol") != protocol:
+            raise ValueError("Forecast checkpoint does not match seed, sampling, learning rate or precision")
         model.load_state_dict(state["model"])
         optimizer.load_state_dict(state["optimizer"])
         scaler.load_state_dict(state["scaler"])
         start_epoch = state["epoch"]
     if start_epoch >= args.epochs:
         raise ValueError("Forecast epochs must exceed the checkpoint epoch")
-    if args.batch < 1 or args.accumulate < 1:
-        raise ValueError("Batch size and accumulation steps must be positive")
 
     inputs, outputs = [], []
     for past, future in windows(index, "train", spec, args.sample_stride):
@@ -211,9 +220,6 @@ def train_forecaster(args) -> dict:
     dataset = torch.utils.data.TensorDataset(
         torch.as_tensor(np.stack(inputs), dtype=torch.float32), torch.as_tensor(np.stack(outputs), dtype=torch.float32),
     )
-    last = args.output / "last.pt"
-    if last.exists() and not args.resume:
-        raise ValueError(f"Output already has a forecast checkpoint: {last}")
     try:
         for epoch in range(start_epoch, args.epochs):
             shuffle = torch.Generator().manual_seed(args.seed + epoch)
@@ -226,6 +232,8 @@ def train_forecaster(args) -> dict:
                 group = min(args.accumulate, len(loader) - (step // args.accumulate) * args.accumulate)
                 with torch.autocast("cuda", enabled=amp):
                     loss = torch.nn.functional.smooth_l1_loss(model(history.to(args.device)), future.to(args.device))
+                if not torch.isfinite(loss).item():
+                    raise ValueError(f"Nonfinite forecast loss at epoch {epoch + 1}, step {step + 1}")
                 scaler.scale(loss / group).backward()
                 if (step + 1) % args.accumulate == 0 or step + 1 == len(loader):
                     scaler.step(optimizer)
@@ -237,6 +245,7 @@ def train_forecaster(args) -> dict:
                     "format": 1, "spec": asdict(spec), "model": model.state_dict(),
                     "optimizer": optimizer.state_dict(), "scaler": scaler.state_dict(),
                     "epoch": epoch + 1, "index_sha256": source_hash,
+                    "training_protocol": protocol,
                 }, handle)
             write_json(args.output / "status.json", {
                 "state": "complete" if epoch + 1 == args.epochs else "running",

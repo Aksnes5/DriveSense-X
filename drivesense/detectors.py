@@ -11,7 +11,7 @@ import numpy as np
 
 from .core import DetectorConfig, Frame, local_file
 from .datasets.bdd100k import DET_CLASSES
-from .datasets.common import digest_file, write_json
+from .datasets.common import digest_file, read_json, write_json
 from .tracking import Detection
 
 
@@ -37,6 +37,19 @@ def yolo_class(kind: str):
     except ImportError as exc:
         raise ValueError("Install the Ultralytics server dependency group") from exc
     return YOLO if kind == "yolo" else RTDETR
+
+
+def selected_device(device):
+    import torch
+
+    target = torch.device(device)
+    if target.type not in ("cpu", "cuda"):
+        raise ValueError("Choose CPU or an explicitly allocated CUDA device")
+    if target.type == "cuda" and (not torch.cuda.is_available() or target.index is not None
+                                  and target.index >= torch.cuda.device_count()):
+        raise ValueError("Requested CUDA device is unavailable in the current allocation")
+    # Passing torch.device preserves CUDA_VISIBLE_DEVICES in the pinned Ultralytics selector.
+    return target
 
 
 def class_mapping(names, class_space: str) -> dict[int, int]:
@@ -100,9 +113,11 @@ class UltralyticsDetector:
         with precision:
             results = self.model.predict(
                 source=[np.ascontiguousarray(frame.image[:, :, ::-1]) for frame in frames],
-                imgsz=resolution, device=self.device, half=self.half, conf=self.config.confidence,
+                imgsz=resolution, device=selected_device(self.device), half=self.half, conf=self.config.confidence,
                 iou=self.config.iou, max_det=self.config.max_detections, verbose=False, rect=False,
             )
+        backend = self.model.predictor.model
+        assert_detector_backend(backend, self.weights.suffix.lower(), self.device, self.half)
         detections = []
         for frame, result in zip(frames, results, strict=True):
             boxes = result.boxes
@@ -117,7 +132,19 @@ class UltralyticsDetector:
         return detections
 
 
-def verify_training_yaml(path: Path) -> None:
+def assert_detector_backend(backend, suffix, device, half):
+    flag = {".pt": "pt", ".onnx": "onnx", ".engine": "engine"}[suffix]
+    if not getattr(backend, flag, False) or bool(backend.fp16) != half:
+        raise ValueError("Detector did not activate the requested backend and precision")
+    if str(backend.device).split(":")[0] != device.split(":")[0]:
+        raise ValueError("Detector did not activate the requested device type")
+    if suffix == ".onnx" and device.startswith("cuda") and (
+        "CUDAExecutionProvider" not in backend.session.get_providers()
+    ):
+        raise ValueError("ONNX detector did not activate the CUDA execution provider")
+
+
+def verify_training_yaml(path: Path, policy_path=None) -> str | None:
     import yaml
 
     with path.open(encoding="utf-8") as stream:
@@ -129,10 +156,26 @@ def verify_training_yaml(path: Path) -> None:
         raise ValueError("Missing BDD detection class names in data.yaml")
     class_mapping(names, "bdd")
     data_root = (path.parent / cfg.get("path", ".")).resolve()
+    directories = []
     for split in ("train", "val"):
         name = cfg.get(split)
         if not isinstance(name, str) or not (data_root / name).is_dir():
             raise ValueError(f"Missing local YOLO {split} directory")
+        directories.append((data_root / name).resolve())
+    if directories[0] == directories[1] or directories[0] in directories[1].parents or directories[1] in directories[0].parents:
+        raise ValueError("YOLO train and validation directories must be disjoint")
+    if policy_path is None:
+        return None
+    from .datasets.partitions import load_policy
+
+    policy = load_policy(policy_path)
+    digest = digest_file(policy_path)["sha256"]
+    if read_json(data_root / "manifest.json").get("split_policy_sha256") != digest:
+        raise ValueError("YOLO export must use the same sequence policy as training")
+    excluded = {name.casefold() for name in policy["final"]}
+    if any(image.stem.casefold() in excluded for directory in directories for image in directory.iterdir()):
+        raise ValueError("YOLO training or validation directory contains final sequence images")
+    return digest
 
 
 def train_detector(args) -> dict:
@@ -140,7 +183,9 @@ def train_detector(args) -> dict:
     if weights.suffix != ".pt":
         raise ValueError("Detector training requires a local .pt file")
     data = local_file(args.data, "YOLO data.yaml")
-    verify_training_yaml(data)
+    split_digest = verify_training_yaml(data, getattr(args, "split_policy", None))
+    initial_digest = digest_file(weights)["sha256"]
+    data_digest = digest_file(data)["sha256"]
     if args.amp and args.device.startswith("cuda"):
         local_file(Path.cwd() / "yolo11n.pt", "Ultralytics AMP probe yolo11n.pt")
     if args.memory_mb is not None:
@@ -152,6 +197,8 @@ def train_detector(args) -> dict:
         torch.cuda.set_per_process_memory_fraction(min(1.0, args.memory_mb * 2**20 / capacity), args.device)
     model = yolo_class("yolo")(str(weights), task="detect")
     if args.resume:
+        if model.ckpt.get("optimizer") is None or int(model.ckpt.get("epoch", -1)) < 0:
+            raise ValueError("YOLO resume requires an unstripped checkpoint with optimizer and epoch state")
         previous = model.ckpt.get("train_args", {})
         if Path(previous.get("data", "")).resolve() != data:
             raise ValueError("The resume checkpoint must use the supplied data.yaml")
@@ -168,11 +215,12 @@ def train_detector(args) -> dict:
         }
         if args.output.exists():
             raise ValueError(f"Use a new training output directory: {args.output}")
-    model.train(**options)
+    model.train(**(options | {"device": selected_device(args.device)}))
     run_dir = Path(model.trainer.save_dir)
     result = {
-        "output": str(run_dir), "initial_checkpoint_sha256": digest_file(weights)["sha256"],
-        "data_yaml_sha256": digest_file(data)["sha256"], "options": options,
+        "output": str(run_dir), "initial_checkpoint_sha256": initial_digest,
+        "data_yaml_sha256": data_digest, "options": options,
+        "split_policy_sha256": split_digest,
     }
     write_json(run_dir / "drivesense-training.json", result)
     return result
@@ -196,7 +244,7 @@ def export_detector(args) -> dict:
         model = yolo_class("yolo")(str(local_weights), task="detect")
         exported = Path(model.export(
             format=args.format, imgsz=args.resolution, batch=args.batch,
-            device=args.device, half=args.precision == "fp16", dynamic=args.dynamic, simplify=False,
+            device=selected_device(args.device), half=args.precision == "fp16", dynamic=args.dynamic, simplify=False,
         ))
         os.replace(exported, output)
     result = {

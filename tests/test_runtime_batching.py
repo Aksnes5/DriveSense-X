@@ -67,7 +67,9 @@ class RuntimeBatchTests(unittest.TestCase):
         self.assertEqual([resolution for _, resolution in self.calls], [640, 960, 960, 640, 960])
 
     def test_replay_records_cache_digest_and_aggregates_encoder_metrics(self):
-        config = ExperimentConfig(batch_size=2)
+        weights = self.root / "detector.pt"
+        weights.write_bytes(b"synthetic detector identity")
+        config = ExperimentConfig(batch_size=2, detector=DetectorConfig(weights=str(weights)))
         tracks_output = self.options.output
         cache_path = self.root / "detections.jsonl"
         self.options.output = cache_path

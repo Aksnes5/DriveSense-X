@@ -46,7 +46,9 @@ def fixture(tmp_path):
         })
     write_json(gt / "synthetic-sequence.json", annotations)
     settings = tmp_path / "experiment.json"
-    write_json(settings, {"queue_size": 2, "forecast": {"method": "constant-velocity"}})
+    (tmp_path / "synthetic-detector.pt").write_bytes(b"synthetic detector identity")
+    write_json(settings, {"queue_size": 2, "forecast": {"method": "constant-velocity"},
+                          "detector": {"weights": "synthetic-detector.pt"}})
     return root, gt, load_config(settings)
 
 

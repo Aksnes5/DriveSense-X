@@ -225,4 +225,10 @@ def load_appearance_encoder(checkpoint, device="cpu", precision="fp32", backbone
     path = None if backbone_path is None else Path(backbone_path)
     model = build_appearance(AppearanceSpec(**state["appearance"]), path)
     model.load_state_dict(state["model"])
-    return AppearanceEncoder(model, device, precision, batch_size=batch_size)
+    encoder = AppearanceEncoder(model, device, precision, batch_size=batch_size)
+    encoder.provenance = {
+        "backbone": model.spec.backbone, "mode": model.spec.mode, "epoch": state.get("epoch", 0),
+        "train_sequences": state.get("train_sequences", []),
+        "frozen_pretrained": model.spec.mode == "frozen" and not state.get("train_sequences"),
+    }
+    return encoder

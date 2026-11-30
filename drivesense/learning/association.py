@@ -45,6 +45,9 @@ def load_association_scorer(checkpoint, device="cpu"):
             return model(torch.from_numpy(vectors).to(device)).sigmoid().cpu().numpy()
 
     score.appearance_sha256 = state["appearance_sha256"]
+    score.split_policy_sha256 = state.get("split_policy_sha256")
+    score.training_sequences = frozenset(state.get("sequences", ()))
+    score.completed_epochs = state.get("epoch", 0)
     return score
 
 
@@ -61,8 +64,32 @@ def appearance_observations(samples, frame, noise, rng):
     return boxes, scores
 
 
+def jittered_frames(args, root, samples):
+    from ..tracking import Detection
+
+    rng = np.random.default_rng(args.seed)
+    samples.sort(key=lambda sample: (sample.sequence, sample.frame_index))
+    for (sequence, _), entries in groupby(samples, key=lambda row: (row.sequence, row.frame_index)):
+        targets = list(entries)
+        first = targets[0]
+        frame_path = (root / first.image).resolve()
+        if not frame_path.is_relative_to(root) or any(sample.image != first.image for sample in targets):
+            raise ValueError(f"Inconsistent image for {first.image}")
+        with Image.open(frame_path) as image:
+            frame = np.asarray(image.convert("RGB"), dtype=np.uint8)
+        boxes, scores = appearance_observations(targets, frame, args.observation_noise, rng)
+        observations = [Detection(box, float(score), TRACK_CLASSES.index(sample.category))
+                        for box, score, sample in zip(boxes, scores, targets, strict=True)]
+        yield sequence, first.time_seconds, frame, observations, [sample.key for sample in targets], ["matched"] * len(targets), {}
+
+
 def build_association_data(args):
-    from ..tracking import ASSOCIATION_FEATURE_NAMES, AdaptiveTracker, Detection, TrackerConfig
+    from dataclasses import replace
+    from itertools import islice
+
+    from ..datasets.partitions import load_policy, verified_membership
+    from ..tracking import ASSOCIATION_FEATURE_NAMES, AdaptiveTracker, TrackerConfig
+    from .detector_supervision import detector_frames, update_identity_anchors
 
     if not 0 <= args.observation_noise <= 0.2 or args.negatives_per_positive < 1 or args.max_frames < 0:
         raise ValueError("Invalid observation noise, negative ratio or frame cap")
@@ -72,44 +99,60 @@ def build_association_data(args):
     root = find_root(args.root.resolve())
     samples = read_samples(args.index, args.split)
     sequences = {sample.sequence for sample in samples}
-    if args.split == "val" and sequences & set(state["train_sequences"]):
+    appearance_train = set(state["train_sequences"])
+    if args.split == "val" and sequences & appearance_train:
         raise ValueError("Sequence leakage between the appearance checkpoint and association validation")
+    cache_path = getattr(args, "detection_cache", None)
+    policy_path = getattr(args, "split_policy", None)
+    if cache_path and (not policy_path or not getattr(args, "detector_config", None)):
+        raise ValueError("Detector mining requires --split-policy and --detector-config")
+    if cache_path and not (0 < args.minimum_iou <= 1 and 0 <= args.identity_margin < args.minimum_iou):
+        raise ValueError("Require a positive IoU and a smaller nonnegative identity margin")
+    if not cache_path and (getattr(args, "detector_config", None) or getattr(args, "cache_pin", None)):
+        raise ValueError("Detector config and pin require --detection-cache")
+    policy_sha = None
+    if policy_path:
+        policy = load_policy(policy_path)
+        for split in ("train", "val"):
+            verified_membership(root / "images" / "track" / split, policy, split)
+        role = "train" if args.split == "train" else "development"
+        if sequences - policy[role] or appearance_train - policy["train"]:
+            raise ValueError("Sequence policy excludes evaluation identities from association mining and appearance training")
+        policy_sha = digest_file(policy_path)["sha256"]
+        sequences = policy[role]
+    elif args.split == "val":
+        raise ValueError("Association development mining requires --split-policy to exclude final sequences")
     encoder = load_appearance_encoder(args.checkpoint, args.device, args.precision, batch_size=args.batch_size)
-    rng = np.random.default_rng(args.seed)
     feature_names = list(ASSOCIATION_FEATURE_NAMES)
     appearance_index = feature_names.index("appearance_similarity")
     iou_index = feature_names.index("iou")
     statistics = Counter()
     result_features, result_labels = [], []
     observed_sequences = set()
-    samples.sort(key=lambda sample: (sample.sequence, sample.frame_index))
-    for sequence, rows in groupby(samples, key=lambda sample: sample.sequence):
-        if args.max_frames and statistics["frames"] >= args.max_frames:
-            break
-        tracker = AdaptiveTracker(TrackerConfig(association="heuristic", scheduler="full", confirm_hits=1))
-        previous_identities = {}
-        for _, detections in groupby(rows, key=lambda sample: sample.frame_index):
+    tracker = AdaptiveTracker(TrackerConfig(association="heuristic", scheduler="full", confirm_hits=1))
+    stream = detector_frames(args, root, samples, sequences) if cache_path else jittered_frames(args, root, samples)
+    # A capped detector run still verifies every source/cache row. Capped bundles are rejected by training.
+    if not cache_path and args.max_frames:
+        stream = islice(stream, args.max_frames)
+    for sequence, rows in groupby(stream, key=lambda row: row[0]):
+        tracker.reset()
+        previous_identities, quarantined = {}, set()
+        for _, timestamp, frame, observations, identities, statuses, counts in rows:
             if args.max_frames and statistics["frames"] >= args.max_frames:
-                break
-            ground_truth = list(detections)
-            frame_path = (root / ground_truth[0].image).resolve()
-            if not frame_path.is_relative_to(root) or any(sample.image != ground_truth[0].image for sample in ground_truth):
-                raise ValueError(f"Inconsistent image for {ground_truth[0].image}")
-            with Image.open(frame_path) as image:
-                frame = np.asarray(image.convert("RGB"), dtype=np.uint8)
-            boxes, scores = appearance_observations(ground_truth, frame, args.observation_noise, rng)
-            embeddings = encoder(frame, boxes)
-            observations = [
-                Detection(box, float(score), TRACK_CLASSES.index(sample.category), embedding)
-                for box, score, sample, embedding in zip(boxes, scores, ground_truth, embeddings, strict=True)
-            ]
-            tracker.update(observations, ground_truth[0].time_seconds, frame=frame)
+                continue
+            if observations:
+                embeddings = encoder(frame, np.asarray([item.bbox for item in observations], dtype=np.float32))
+                observations = [replace(item, embedding=vector)
+                                for item, vector in zip(observations, embeddings, strict=True)]
+            tracker.update(observations, timestamp, frame=frame)
+            statistics.update(counts)
             positives, negatives = [], []
             for pair in tracker.last_candidates:
                 known_identity = previous_identities.get(pair.track_id)
-                if known_identity is None:
+                status = statuses[pair.detection_index]
+                if known_identity is None or status in ("ignored", "uncertain"):
                     continue
-                true_match = known_identity == ground_truth[pair.detection_index].key
+                true_match = known_identity == identities[pair.detection_index]
                 if pair.stage != "high":
                     continue
                 if not pair.eligible and pair.reason != "cost_threshold":
@@ -125,9 +168,7 @@ def build_association_data(args):
                 result_features.append(np.asarray(positives + negatives, dtype=np.float32))
                 result_labels.append(np.asarray([1] * len(positives) + [0] * len(negatives), dtype=np.uint8))
                 observed_sequences.add(sequence)
-            previous_identities.update({
-                track_id: ground_truth[index].key for track_id, index in tracker.last_assignments.items()
-            })
+            update_identity_anchors(previous_identities, quarantined, tracker.last_assignments, identities, statuses, statistics)
             statistics.update({"frames": 1, "positive_pairs": len(positives), "negative_pairs": len(negatives)})
     if not result_features or statistics["positive_pairs"] == 0 or statistics["negative_pairs"] == 0:
         raise ValueError(f"Need both positive and negative admissible pairs: {dict(statistics)}")
@@ -135,7 +176,12 @@ def build_association_data(args):
         "split": args.split, "features": feature_names, "sequences": sorted(observed_sequences),
         "appearance_sha256": digest_file(args.checkpoint)["sha256"],
         "index_sha256": digest_file(args.index)["sha256"],
-        "seed": args.seed, "observation_noise": args.observation_noise,
+        "seed": args.seed, "observation_source": "yolo-cache" if cache_path else "jittered-ground-truth",
+        "observation_noise": None if cache_path else args.observation_noise,
+        "split_policy_sha256": policy_sha, "capped": bool(args.max_frames),
+        "detection_cache_sha256": digest_file(cache_path)["sha256"] if cache_path else None,
+        "minimum_iou": args.minimum_iou if cache_path else None,
+        "identity_margin": args.identity_margin if cache_path else None,
         **statistics,
     }
     with atomic_file(args.output, binary=True) as handle:
@@ -143,6 +189,9 @@ def build_association_data(args):
             handle, x=np.concatenate(result_features), y=np.concatenate(result_labels),
             split=np.asarray(args.split), features=np.asarray(feature_names), sequences=np.asarray(sorted(observed_sequences)),
             appearance_sha256=np.asarray(metadata["appearance_sha256"]), index_sha256=np.asarray(metadata["index_sha256"]),
+            split_policy_sha256=np.asarray(policy_sha or ""), capped=np.asarray(bool(args.max_frames)),
+            observation_source=np.asarray(metadata["observation_source"]),
+            detection_cache_sha256=np.asarray(metadata["detection_cache_sha256"] or ""),
         )
     write_json(args.output.with_suffix(".manifest.json"), metadata)
     return metadata
@@ -156,6 +205,8 @@ def read_candidate_data(path, split):
         x, y = bundle["x"], bundle["y"]
         if bundle["split"].item() != split:
             raise ValueError(f"Expected association {split} data")
+        if "capped" in bundle and bundle["capped"].item():
+            raise ValueError("A capped smoke-test bundle cannot train or evaluate an association model")
         if (
             features != list(ASSOCIATION_FEATURE_NAMES) or x.ndim != 2 or x.shape[1] != len(features)
             or y.shape != (len(x),) or not np.isfinite(x).all() or np.any((x < 0) | (x > 1))
@@ -166,6 +217,9 @@ def read_candidate_data(path, split):
             "features": features, "sequences": bundle["sequences"].tolist(),
             "appearance_sha256": bundle["appearance_sha256"].item(),
             "index_sha256": bundle["index_sha256"].item(),
+            **{key: bundle[key].item() or None for key in (
+                "split_policy_sha256", "observation_source", "detection_cache_sha256",
+            ) if key in bundle},
         }
     return x.astype(np.float32, copy=False), y.astype(np.float32), metadata
 
@@ -244,6 +298,8 @@ def evaluate_association(args):
         raise ValueError("Sequence leakage between association training and validation")
     if metadata["appearance_sha256"] != state["appearance_sha256"]:
         raise ValueError("Association evaluation requires the appearance checkpoint used in training")
+    if not metadata.get("split_policy_sha256") or metadata["split_policy_sha256"] != state.get("split_policy_sha256"):
+        raise ValueError("Association validation requires the same sealed train/development/final policy as training")
     scorer = load_association_scorer(args.checkpoint, args.device)
     predictions = [scorer(x[start:start + args.batch_size]) for start in range(0, len(x), args.batch_size)]
     metrics = association_metrics(y, np.concatenate(predictions))

@@ -173,7 +173,9 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(record.features[-1], 1)
         self.assertAlmostEqual(record.cost, .05, places=5)
 
-        fallback = AdaptiveTracker(config)
+        with self.assertRaisesRegex(ValueError, "learned association scorer"):
+            AdaptiveTracker(config)
+        fallback = AdaptiveTracker(config, allow_heuristic_fallback=True)
         fallback.update([detection()], 0)
         fallback.update([detection()], .2)
         self.assertEqual(fallback.last_candidates[0].matcher, "heuristic")

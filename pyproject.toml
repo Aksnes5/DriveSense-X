@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "drivesense-x"
-version = "1.0.0a1"
+version = "1.1.0a1"
 description = "DriveSense-X: Adaptive and Efficient Visual Perception for Autonomous Driving"
 readme = "README.md"
 requires-python = ">=3.10,<3.14"

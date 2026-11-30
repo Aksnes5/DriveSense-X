@@ -72,23 +72,26 @@ python -m drivesense.datasets unpack --profile "$PROFILE" --sources "$SOURCES" -
 
 ~~~bash
 python -m drivesense.datasets verify --root "$RAW" --task all --output "$PREP/bdd100k-2020.manifest.json"
-python -m drivesense.datasets convert-yolo --root "$RAW" --output "$PREP/yolo-bdd100k"
+POLICY="$PREP/sequence-policy.json"
+python -m drivesense make-sequence-policy --root "$RAW" --output "$POLICY"
+python -m drivesense.datasets convert-yolo --root "$RAW" --output "$PREP/yolo-bdd100k" --split-policy "$POLICY"
 python -m drivesense.datasets export-reid --root "$RAW" --output "$PREP/reid-train.jsonl"
-python -m drivesense.learning index-val --root "$RAW" --output "$PREP/reid-val.jsonl"
+python -m drivesense.learning index-val --root "$RAW" --output "$PREP/reid-dev.jsonl" \
+  --split-policy "$POLICY" --evaluation-role development
 ~~~
 
 如需逐张解码检查，`verify` 加 `--decode-images`。YOLO 默认使用硬链接，跨文件系统时可选 `--image-mode copy` 或 `--image-mode symlink`。
 
 ## 从冒烟验证到正式实验
 
-将本地检测权重放到 `weights/`。从 `configs/mot.adaptive.example.json` 创建 `configs/mot.local.json`，设置实际权重路径、GPU 和外观 checkpoint。首次验证几何跟踪可保留空外观配置。命令显式选择本地道路视频、图像序列或 MOT 验证目录。
+将本地检测权重放到 `weights/`。从 `configs/mot.adaptive.example.json` 创建 `configs/mot.local.json` 作为几何冒烟配置。正式外观实验使用 `configs/mot.trained.example.json` 并设置已训练的外观 checkpoint。
 
 ~~~bash
 bash scripts/server-smoke.sh configs/mot.local.json /data/example-road.mp4 artifacts/smoke-run
 python -m drivesense cache-detections --config configs/mot.local.json \
   --source-kind mot --source "$RAW/images/track/val" --output artifacts/mot-val.detections.jsonl
 bash scripts/benchmark.sh configs/mot.local.json "$RAW" artifacts/mot-val.detections.jsonl \
-  artifacts/first-baseline E0-bytetrack E9-full
+  "$POLICY" artifacts/first-baseline E0-bytetrack
 ~~~
 
-先完成冒烟及输入校验，再按[训练协议](TRAINING_PROTOCOL.md)、[实验矩阵](EXPERIMENT_MATRIX.md)和[评测协议](EVALUATION_PROTOCOL.md)执行。模型导出使用 `export-detector` 或 `export-appearance`。自动化服务器 Agent 可使用[交接提示](SERVER_EXECUTION_PROMPT.md)。
+缓存输出同时生成 `.pin.json`。回放环境缺少检测权重时，清空对应权重路径并用 `--cache-pin` 提供可信副本。V1 缓存需要重新生成。先按[验证门禁](SERVER_VALIDATION_GATES.md)执行 S0–S5 中获授权的阶段，再按[训练协议](TRAINING_PROTOCOL.md)、[实验矩阵](EXPERIMENT_MATRIX.md)和[评测协议](EVALUATION_PROTOCOL.md)完成验证。 [服务器 Agent 执行提示](SERVER_EXECUTION_PROMPT.md)

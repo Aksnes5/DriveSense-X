@@ -79,13 +79,24 @@ def read_samples(index: Path, split: str) -> list[CropSample]:
     return samples
 
 
-def index_validation(root: Path, output: Path, *, subset: bool) -> None:
+def index_validation(root: Path, output: Path, *, subset: bool, policy_path=None, role=None) -> None:
     root = find_root(root.resolve())
     output = output.resolve()
     if output.is_relative_to(root) or output.suffix != ".jsonl":
         raise ValueError("Choose a .jsonl validation index outside the dataset")
+    if bool(policy_path) != bool(role):
+        raise ValueError("Supply both --split-policy and --evaluation-role")
+    selected = None
+    if policy_path:
+        from ..datasets.partitions import load_policy, verified_membership
+
+        policy = load_policy(policy_path)
+        verified_membership(root / "images" / "track" / "val", policy, "val")
+        selected = policy[role]
     with atomic_file(output) as handle:
         def visit(sample):
+            if selected is not None and sample.sequence not in selected:
+                return
             for box in sample.boxes:
                 handle.write(json_line({
                     "split": "val", "image": sample.image.as_posix(), "frame_index": sample.index,
@@ -96,6 +107,10 @@ def index_validation(root: Path, output: Path, *, subset: bool) -> None:
 
         provenance = scan(root, ("mot",), ("val",), subset=subset, visitor=visit)
     provenance["reid_index_sha256"] = digest_file(output)["sha256"]
+    if selected is not None:
+        provenance["evaluation_scope"] = {
+            "role": role, "sequences": sorted(selected), "policy_sha256": digest_file(policy_path)["sha256"],
+        }
     write_json(output.with_suffix(".manifest.json"), provenance)
 
 

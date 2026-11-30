@@ -116,26 +116,49 @@ class PhaseMotion:
 
 
 class CacheReader:
-    def __init__(self, path: Path, config: ExperimentConfig):
+    def __init__(self, path: Path, config: ExperimentConfig, args, pin_path=None):
+        from .cache_contract import configured_identities, detector_contract, read_cache_pin, validate_header
+
         self.records = read_lines(path)
-        self.header = next(self.records, None)
-        if not self.header or self.header.get("version") != 1 or self.header.get("type") != "detection_cache":
-            raise ValueError("Unsupported detection cache header")
-        expected = asdict(config.detector)
-        recorded = self.header["manifest"]["config"]["detector"]
-        # Drop physical path fields. Model digests remain in cache provenance.
-        for field in ("weights", "strong_weights"):
-            expected.pop(field)
-            recorded = {key: value for key, value in recorded.items() if key != field}
-        if recorded != expected:
-            raise ValueError("Detection cache and detector configuration disagree")
+        try:
+            pin = read_cache_pin(pin_path, path) if pin_path else None
+            self.header = next(self.records, None)
+            self.contract, self.models = validate_header(self.header, pin)
+            expected = detector_contract(config, args)
+            if self.contract != expected:
+                differing = sorted(key for key in self.contract.keys() | expected.keys()
+                                   if self.contract.get(key) != expected.get(key))
+                raise ValueError(f"Detection cache contract mismatch: {', '.join(differing)}")
+            local = configured_identities(config)
+            if any(self.models.get(slot) != model for slot, model in local.items()):
+                raise ValueError("Detection cache model SHA-256 or backend differs from configured weights")
+            if pin is None and local != self.models:
+                raise ValueError("Replay requires matching local weights or an explicitly trusted --cache-pin")
+        except Exception:
+            self.close()
+            raise
 
     def take(self, frame: Frame):
         row = next(self.records, None)
-        if row is None or row["frame"] != frame_signature(frame) or row["rgb_sha256"] != array_sha256(frame.image):
+        if not isinstance(row, dict) or row.get("frame") != frame_signature(frame) or (
+            row.get("rgb_sha256") != array_sha256(frame.image)
+        ):
             raise ValueError(f"Detection cache does not match {frame.sequence}/{frame.name}")
-        detections = [Detection(tuple(item["bbox"]), item["confidence"], item["class_id"]) for item in row["detections"]]
-        return detections, row["detector"]
+        choice = row.get("detector")
+        slots = {"base": "detector", "strong": "strong_detector"}
+        if (
+            not isinstance(choice, dict) or slots.get(choice.get("name")) not in self.models
+            or type(choice.get("resolution")) is not int
+            or choice.get("resolution") not in (self.contract["detector"]["resolution"],
+                                                 self.contract["detector"]["adaptive_resolution"])
+            or type(choice.get("batch_size")) is not int or choice["batch_size"] < 1
+        ):
+            raise ValueError(f"Invalid detector selection in cache row {frame.sequence}/{frame.name}")
+        try:
+            detections = [Detection(tuple(item["bbox"]), item["confidence"], item["class_id"]) for item in row["detections"]]
+        except (TypeError, KeyError, ValueError) as exc:
+            raise ValueError(f"Invalid detections in cache row {frame.sequence}/{frame.name}") from exc
+        return detections, choice
 
     def finish(self):
         if next(self.records, None) is not None:
@@ -145,7 +168,7 @@ class CacheReader:
         self.records.close()
 
 
-def ready_frames(args, cfg: ExperimentConfig):
+def ready_frames(args, cfg: ExperimentConfig, selected_sequences=None):
     """Timestamp each decoded and perturbed frame before placing it in prefetch."""
     source = source_frames(args.source, args.source_kind, fps=cfg.fps, stride=cfg.frame_stride)
     perturb = PerturbedSource(**cfg.perturbation)
@@ -153,6 +176,8 @@ def ready_frames(args, cfg: ExperimentConfig):
     def stamped():
         try:
             for frame in source:
+                if selected_sequences is not None and frame.sequence not in selected_sequences:
+                    continue
                 frame = perturb.apply(frame, cfg.seed)
                 yield frame, perf_counter()
         finally:
@@ -191,17 +216,28 @@ def detection_batches(frames, policy, source_kind, cache=None):
 
 
 def cache_detections(args, cfg: ExperimentConfig, detector_factory=UltralyticsDetector) -> dict:
+    from .cache_contract import CACHE_VERSION, configured_identities, detector_contract
+
+    contract = detector_contract(cfg, args)
+    models = configured_identities(cfg)
+    if "detector" not in models:
+        raise ValueError("Cache creation requires a local detector artifact")
     timing = CudaMeasurements(cfg.device)
     policy = DetectorPolicy(cfg, timing, detector_factory)
-    manifest = runtime_manifest(cfg)
+    manifest = runtime_manifest(cfg, include_models=False, include_tracking_models=False)
+    manifest["models"] = models
     output = args.output.resolve()
-    if output.exists():
+    pin_path = output.with_suffix(output.suffix + ".pin.json")
+    if output.exists() or pin_path.exists():
         raise ValueError(f"Cache output already exists: {output}")
     timing.start()
     latencies, batches_ms, ready_latency = [], [], []
     wall_start = perf_counter()
     with atomic_file(output) as handle:
-        handle.write(json_line({"type": "detection_cache", "version": 1, "manifest": manifest}) + "\n")
+        handle.write(json_line({
+            "type": "detection_cache", "version": CACHE_VERSION, "manifest": manifest,
+            "contract": contract, "detector_models": models,
+        }) + "\n")
         frames = ready_frames(args, cfg)
         try:
             for frame, ready_at, detections, choice, elapsed, batch_ms in detection_batches(frames, policy, args.source_kind):
@@ -220,8 +256,11 @@ def cache_detections(args, cfg: ExperimentConfig, detector_factory=UltralyticsDe
                 raise ValueError("Source produced no frames")
         finally:
             frames.close()
+    sha256 = digest_file(output)["sha256"]
+    write_json(pin_path, {"version": CACHE_VERSION, "sha256": sha256, "contract": contract, "detector_models": models})
     return {
-        "output": str(output), "detect_latency": summarize_latencies(latencies),
+        "output": str(output), "pin": str(pin_path), "sha256": sha256,
+        "detect_latency": summarize_latencies(latencies),
         "detector_batch_latency": summarize_latencies(batches_ms),
         "ready_to_cache_write_latency": summarize_latencies(ready_latency),
         "average_detector_batch_size": len(latencies) / len(batches_ms),
@@ -237,6 +276,10 @@ def create_tracker(cfg: ExperimentConfig):
 
             scorer = load_association_scorer(cfg.association_checkpoint, device=cfg.device)
             expected = getattr(scorer, "appearance_sha256", None)
+            if cfg.run_profile != "demo" and cfg.tracker.get("association") == "learned" and (
+                not expected or getattr(scorer, "completed_epochs", 0) < 1
+            ):
+                raise ValueError("Association checkpoint must declare its appearance SHA-256 and a completed training epoch")
             if expected and cfg.encoder_checkpoint:
                 artifact = Path(cfg.encoder_checkpoint)
                 if artifact.suffix.lower() == ".onnx":
@@ -249,7 +292,8 @@ def create_tracker(cfg: ExperimentConfig):
                     raise ValueError("Association checkpoint and appearance encoder were trained against different digests")
         else:
             scorer = None
-        return AdaptiveTracker(TrackerConfig(**cfg.tracker), scorer=scorer)
+        return AdaptiveTracker(TrackerConfig(**cfg.tracker), scorer=scorer,
+                               allow_heuristic_fallback=cfg.run_profile == "demo")
     from .baselines import BoxMOTTracker
 
     return BoxMOTTracker(
@@ -354,27 +398,63 @@ def video_rate(args, cfg: ExperimentConfig) -> float:
 
 def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, tracker=None) -> dict:
     from .forecasting import build_forecaster
+    from .gates import require_tracking_inputs, tracking_modules
 
     setup_started = perf_counter()
     output = args.output.resolve()
     if output.exists():
         raise ValueError(f"Output already exists: {output}")
+    required_appearance, learned = require_tracking_inputs(cfg)
+    if cfg.run_profile not in ("demo", "geometry-smoke") and args.video:
+        raise ValueError("Render videos through the demo workflow, outside the formal measurement")
+    if getattr(args, "cache_pin", None) and not args.cache:
+        raise ValueError("--cache-pin requires --cache")
+    if cfg.run_profile != "demo" and not args.cache:
+        from .cache_contract import configured_identities
+
+        if "detector" not in configured_identities(cfg):
+            raise ValueError("Live formal inference requires a local detector artifact")
     timing = CudaMeasurements(cfg.device)
     cache_path = args.cache.resolve() if args.cache else None
     tracker = create_tracker(cfg) if tracker is None else tracker
     encoder = create_encoder(cfg)
+    if required_appearance and encoder is None:
+        raise ValueError("Required appearance encoder did not load")
+    encoder_meta = getattr(encoder, "provenance", {})
+    if required_appearance and not (
+        encoder_meta.get("epoch", 0) > 0 and encoder_meta.get("train_sequences")
+        or encoder_meta.get("frozen_pretrained") is True
+    ):
+        raise ValueError("Formal visual runs require a trained encoder or an explicit frozen pretrained reference")
+    if learned and cfg.run_profile != "demo" and getattr(tracker, "scorer", None) is None:
+        raise ValueError("Required learned association scorer did not load")
     forecast = build_forecaster(cfg.forecast, cfg.device)
     policy = DetectorPolicy(cfg, timing, detector_factory)
     manifest = runtime_manifest(cfg, include_models=cache_path is None)
     if cache_path is not None:
         manifest["detection_cache_sha256"] = digest_file(cache_path)["sha256"]
     manifest["source"] = {"path": args.source, "kind": args.source_kind}
+    scope = getattr(args, "evaluation_scope", None)
+    if scope is not None:
+        manifest["evaluation_scope"] = scope
+        if set(encoder_meta.get("train_sequences", ())) & set(scope["sequences"]):
+            raise ValueError("Appearance checkpoint includes evaluation sequences")
+        if learned:
+            if getattr(tracker.scorer, "split_policy_sha256", None) != scope["policy_sha256"]:
+                raise ValueError("Learned checkpoint was not trained with this sealed sequence policy")
+            if getattr(tracker.scorer, "training_sequences", set()) & set(scope["sequences"]):
+                raise ValueError("Learned checkpoint includes evaluation sequences")
+    selected = set(scope["sequences"]) if scope is not None else None
+    modules = tracking_modules(cfg, tracker, encoder, forecast)
+    modules["appearance_provenance"] = encoder_meta if encoder is not None else None
+    manifest.update({"run_profile": cfg.run_profile, "effective_modules": modules})
     sequence, time_previous = None, 0.0
     timing.start()
     detector_ms, tracker_ms, per_frame_ms = [], [], []
     detect_batches_ms, ready_latency = [], []
     encoder_calls, encoder_crops, throttled_frames = 0, 0, 0
     cache_hits, cache_misses = 0, 0
+    learned_pairs = 0
 
     def encode(rgb, boxes):
         nonlocal encoder_calls, encoder_crops
@@ -385,11 +465,11 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
 
     writer = VideoWriter(args.video.resolve()) if args.video else None
     cache = None
-    frames = ready_frames(args, cfg)
+    frames = ready_frames(args, cfg, selected if cache_path is None else None)
     try:
         fps = video_rate(args, cfg) if writer else None
         if cache_path is not None:
-            cache = CacheReader(cache_path, cfg)
+            cache = CacheReader(cache_path, cfg, args, getattr(args, "cache_pin", None))
             manifest["detection_cache"] = cache.header
         setup_ms = milliseconds(setup_started)
         start = perf_counter()
@@ -398,12 +478,15 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
             for frame, ready_at, detections, choice, detect_ms, batch_ms in detection_batches(
                 frames, policy, args.source_kind, cache,
             ):
+                if selected is not None and frame.sequence not in selected:
+                    continue
                 frame_started = perf_counter()
                 if frame.sequence != sequence:
                     if sequence is not None:
                         metrics = getattr(tracker, "metrics", None)
                         cache_hits += getattr(metrics, "cache_hits", 0)
                         cache_misses += getattr(metrics, "cache_misses", 0)
+                        learned_pairs += getattr(tracker, "learned_pairs", 0)
                     tracker.reset()
                     camera = PhaseMotion(cfg.camera_motion)
                     sequence, time_previous = frame.sequence, 0.0
@@ -426,6 +509,8 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
                 timing.sync()
                 track_ms = milliseconds(tracking_started)
                 rows = [track_record(track, forecast) for track in tracks]
+                if forecast is not None:
+                    timing.sync()
                 current_ms = detect_ms + milliseconds(frame_started)
                 if writer:
                     writer.write(frame, tracks, rows, fps=fps, elapsed=current_ms, detector=choice, label=cfg.tracker_kind)
@@ -450,6 +535,11 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
                 raise ValueError("Source produced no frames")
             if cache is not None:
                 cache.finish()
+            learned_pairs += getattr(tracker, "learned_pairs", 0)
+            if required_appearance and encoder_crops == 0:
+                raise ValueError("Formal visual run produced no embeddings; check detections and feature budget")
+            if learned and cfg.run_profile != "demo" and learned_pairs == 0:
+                raise ValueError("Formal learned run scored no association candidates")
     finally:
         frames.close()
         if cache is not None:
@@ -461,8 +551,12 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
     cache_hits += getattr(metrics, "cache_hits", 0)
     cache_misses += getattr(metrics, "cache_misses", 0)
     adaptive = cfg.tracker_kind == "adaptive"
+    throughput = len(per_frame_ms) / (perf_counter() - start)
     result = {
-        "output": str(output), "wall_fps": len(per_frame_ms) / (perf_counter() - start), "setup_ms": setup_ms,
+        "output": str(output), "wall_fps": throughput if cache is None else None,
+        "cache_replay_fps": throughput if cache is not None else None, "setup_ms": setup_ms,
+        "run_profile": cfg.run_profile, "effective_modules": modules, "learned_pairs": learned_pairs,
+        "evaluation_scope": scope,
         "detect_or_cache_latency": summarize_latencies(detector_ms),
         "detector_batch_latency": summarize_latencies(detect_batches_ms),
         "average_detector_batch_size": len(per_frame_ms) / len(detect_batches_ms) if detect_batches_ms else None,

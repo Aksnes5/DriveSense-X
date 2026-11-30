@@ -38,6 +38,7 @@ def export_appearance(args) -> dict:
     result = {
         "schema_version": 1, "type": "appearance_onnx", "height": height, "width": width,
         "embedding_dim": encoder.model.dimension, "precision": args.precision, "output": str(output),
+        "appearance_provenance": encoder.provenance,
         "checkpoint_sha256": digest_file(weights)["sha256"], "artifact_sha256": digest_file(output)["sha256"],
     }
     write_json(output.with_suffix(".onnx.json"), result)
@@ -78,6 +79,18 @@ class ONNXAppearance:
         self.height = int(spec["height"])
         self.width = int(spec["width"])
         self.dimension = int(spec["embedding_dim"])
+        inputs = self.session.get_inputs()
+        outputs = self.session.get_outputs()
+        expected_type = "tensor(float16)" if dtype == np.float16 else "tensor(float)"
+        if (
+            len(inputs) != 1 or inputs[0].name != "crops" or inputs[0].type != expected_type
+            or inputs[0].shape[1:] != [3, self.height, self.width] or isinstance(inputs[0].shape[0], int)
+            or len(outputs) != 1 or outputs[0].name != "embeddings" or outputs[0].type != "tensor(float)"
+            or len(outputs[0].shape) != 2
+            or isinstance(outputs[0].shape[1], int) and outputs[0].shape[1] != self.dimension
+        ):
+            raise ValueError("ONNX graph input/output names, dtypes or shapes do not match the appearance contract")
+        self.provenance = spec.get("appearance_provenance", {})
         self.dtype = dtype
         self.batch_size = batch_size
 

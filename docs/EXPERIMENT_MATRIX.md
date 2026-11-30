@@ -9,17 +9,22 @@
 | E4 | IoU, fixed fusion, heuristic fusion and learned association | `E4-*` cases. Use the appearance checkpoint used for association training. |
 | E5 | Full, interval, reuse, ambiguity, explicit crop budget, detector batching and dynamic inference | `E5-*` cases. Use a cache for tracker work; use live detections for detector scheduling and wall-throughput measurements. |
 | E6 | Original appearance, blur, downsampling, JPEG and sampled frames | `E6-*` cases and BDD detection attributes for real condition groups. |
-| E7 | Constant velocity, Kalman, GRU and Transformer | `train-forecast` and `evaluate-forecast` with identical history, horizon and validation windows. |
+| E7 | Constant velocity, Kalman, GRU, LSTM and Transformer | `train-forecast` and `evaluate-forecast` with identical history, horizon and development windows. |
 | E8 | PyTorch FP32/FP16, ONNX Runtime/TensorRT, batch size | `export-detector`, `export-appearance` and `E8-*` cases with local artifacts. |
 | E9 | Full model and one-at-a-time memory, association and scheduling ablations | `E9-*` cases with a fixed detector/encoder and fixed budget outside the variable under test. |
 
-Select comparable subsets with repeated `--case` flags. The sample config leaves `encoder_checkpoint` empty to support the geometry smoke test. Set it before memory or appearance scheduler comparisons. The model paths in the matrix are explicit expected artifacts. The matrix command writes the resolved config for each run, including overrides, and writes results after each completed case.
+Select comparable subsets with repeated `--case` flags. `mot.adaptive.example.json` is a geometry smoke configuration. Use `mot.trained.example.json` and the actual checkpoint for appearance experiments. Formal visual cases stop unless they encode crops, and formal learned runs also check that candidates were scored. The matrix command records successful and failed cases independently.
 
 ~~~bash
-python -m drivesense run-experiments --config configs/mot.local.json \
+python -m drivesense run-experiments --config configs/mot.trained.example.json \
   --matrix configs/experiments.v1.json --case E3-ema --case E3-diversity \
   --cache artifacts/mot-val.detections.jsonl --source "$RAW/images/track/val" --source-kind mot \
+  --split-policy artifacts/sequence-policy.json --evaluation-role development \
   --ground-truth "$RAW/labels/box_track_20/val" --output artifacts/e3
 ~~~
+
+Use the same arguments selecting cases and inputs to seal the final plan with `experiment-plan --seal-final`. Then run `run-experiments --evaluation-role final --final-seal path/to/final-seal.json` with the same cases, model artifacts and cache. The seal detects changes to configuration and artifact hashes. Retain it before inspecting final scores. The S5 example uses this order. [Stage plan](../configs/server.stages.example.json)
+
+The evaluation output identifies `wall_fps` for live input and `cache_replay_fps` for cached detections. Compare `E5-live-fixed` to `E5-batch` for the detector batch effect. Treat strides and perturbations as separate input contracts.
 
 Use separate artifact directories for repeated runs. For experiment comparisons, retain the dataset manifest, weights and cache digests, dependency snapshot, seed, CPU/GPU configuration, precision, and input frame selection. Treat QDTrack as a full-system baseline because it has its own detector.

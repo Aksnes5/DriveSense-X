@@ -47,6 +47,8 @@ def run_epochs(torch, model, config, state, batch_source, objective):
     start = 0
     if config.resume is not None:
         resume = load_checkpoint(config.resume, state["kind"])
+        if bool(resume["scaler"]) != config.amp:
+            raise ValueError("Resume precision must match the saved AMP training mode")
         for key, value in state.items():
             if resume.get(key) != value:
                 raise ValueError(f"Resume checkpoint has different {key} metadata")
@@ -54,6 +56,8 @@ def run_epochs(torch, model, config, state, batch_source, objective):
         optimizer.load_state_dict(resume["optimizer"])
         scaler.load_state_dict(resume["scaler"])
         start = resume["epoch"]
+        if type(start) is not int or not 0 <= start < config.epochs:
+            raise ValueError("Target epochs must exceed the completed checkpoint epoch")
     output = config.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     last = output / "last.pt"
@@ -109,18 +113,23 @@ def metric_losses(features, labels, *, temperature=0.07, margin=0.2):
     torch = torch_module()
     if temperature <= 0 or margin < 0:
         raise ValueError("Temperature must be positive and triplet margin nonnegative")
+    if features.ndim != 2 or labels.ndim != 1 or len(features) != len(labels) or features.device != labels.device:
+        raise ValueError("Metric loss expects aligned features (N,D) and labels (N,) on the same device")
     similarity = (features.float() @ features.float().T).clamp(-1.0, 1.0)
     diagonal = torch.eye(len(labels), dtype=torch.bool, device=labels.device)
     same = labels[:, None] == labels[None, :]
     positive = same & ~diagonal
     negative = ~same
+    valid = positive.any(dim=1) & negative.any(dim=1)
+    if not valid.any().item():
+        raise ValueError("Metric loss requires anchors with both a positive and a negative")
     logits = similarity / temperature
     partition = logits.masked_fill(diagonal, -torch.inf).logsumexp(dim=1)
     positive_logit = logits.masked_fill(~positive, 0).sum(1) / positive.sum(1).clamp_min(1)
-    contrastive = (partition - positive_logit).mean()
+    contrastive = (partition - positive_logit)[valid].mean()
     hardest_positive = similarity.masked_fill(~positive, torch.inf).amin(dim=1)
     hardest_negative = similarity.masked_fill(~negative, -torch.inf).amax(dim=1)
-    triplet = (margin + hardest_negative - hardest_positive).clamp_min(0).mean()
+    triplet = (margin + hardest_negative[valid] - hardest_positive[valid]).clamp_min(0).mean()
     return contrastive, triplet
 
 

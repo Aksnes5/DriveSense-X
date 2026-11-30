@@ -7,10 +7,10 @@ Create isolated environments as specified in the [server handoff](SERVER_HANDOFF
 ~~~bash
 python -m drivesense train-detector --data "$PREP/yolo-bdd100k/data.yaml" \
   --weights weights/yolo11n.pt --output runs/yolo-bdd --epochs 50 \
-  --resolution 640 --batch 16 --nominal-batch 64 --workers 4 --freeze 0
+  --split-policy "$POLICY" --resolution 640 --batch 16 --nominal-batch 64 --workers 4 --freeze 0
 ~~~
 
-The Ultralytics training entry supports local `--resume runs/yolo-bdd/weights/last.pt`, a prefix of frozen layers, AMP, deterministic seeds and allocator size limits. `--nominal-batch` controls the nominal accumulation target. When enabling CUDA AMP, make the Ultralytics probe `yolo11n.pt` available in the current directory. The trainer can resume a checkpoint with an adjusted batch, resolution or device.
+The Ultralytics entry supports frozen layers, AMP, deterministic seeds and allocator size limits. Use `--nominal-batch` for the nominal accumulation target. CUDA AMP expects the Ultralytics probe `yolo11n.pt` in the current directory. A resume requires an unstripped checkpoint containing optimizer and epoch state. An exported or final stripped weight file can initialize a fresh run. Use the same split policy at conversion and training time so that final MOT keyframes are excluded from DET validation.
 
 ## Appearance
 
@@ -18,8 +18,9 @@ The Ultralytics training entry supports local `--resume runs/yolo-bdd/weights/la
 python -m drivesense.learning train-appearance --root "$RAW" --index "$PREP/reid-train.jsonl" \
   --output runs/appearance-qd-crop --backbone qd-crop --device cuda:0 \
   --epochs 20 --identities-per-batch 16 --accumulate 2 --workers 4 --seed 19 --amp
-python -m drivesense.learning index-val --root "$RAW" --output "$PREP/reid-val.jsonl"
-python -m drivesense.learning eval-reid --root "$RAW" --index "$PREP/reid-val.jsonl" \
+python -m drivesense.learning index-val --root "$RAW" --output "$PREP/reid-dev.jsonl" \
+  --split-policy "$POLICY" --evaluation-role development
+python -m drivesense.learning eval-reid --root "$RAW" --index "$PREP/reid-dev.jsonl" \
   --checkpoint runs/appearance-qd-crop/last.pt --device cuda:0 --output artifacts/reid.json
 ~~~
 
@@ -29,21 +30,31 @@ The crop objective combines supervised contrastive and batch-hard triplet terms.
 
 ## Matching and forecasting
 
+Create proposal caches for the official MOT train and val directories using the same unperturbed YOLO config and original frame rate. The example uses `configs/mot.adaptive.example.json`. Cache creation hashes only detector artifacts, so it can precede appearance training.
+
 ~~~bash
+for split in train val; do
+  python -m drivesense cache-detections --config configs/mot.adaptive.example.json \
+    --source-kind mot --source "$RAW/images/track/$split" --output "artifacts/mot-$split.cache.jsonl"
+done
 python -m drivesense.learning build-association --root "$RAW" --index "$PREP/reid-train.jsonl" \
-  --checkpoint runs/appearance-qd-crop/last.pt --device cuda:0 --output artifacts/association-train.npz
+  --checkpoint runs/appearance-qd-crop/last.pt --device cuda:0 --output artifacts/association-train.npz \
+  --detection-cache artifacts/mot-train.cache.jsonl --detector-config configs/mot.adaptive.example.json \
+  --split-policy "$POLICY"
 python -m drivesense.learning train-association --input artifacts/association-train.npz \
   --output runs/association --device cuda:0 --epochs 10 --amp
-python -m drivesense.learning build-association --root "$RAW" --index "$PREP/reid-val.jsonl" \
+python -m drivesense.learning build-association --root "$RAW" --index "$PREP/reid-dev.jsonl" \
   --checkpoint runs/appearance-qd-crop/last.pt --device cuda:0 \
-  --split val --output artifacts/association-val.npz
-python -m drivesense.learning eval-association --input artifacts/association-val.npz \
-  --checkpoint runs/association/last.pt --device cuda:0 --output artifacts/association-val.json
+  --split val --output artifacts/association-dev.npz \
+  --detection-cache artifacts/mot-val.cache.jsonl --detector-config configs/mot.adaptive.example.json \
+  --split-policy "$POLICY"
+python -m drivesense.learning eval-association --input artifacts/association-dev.npz \
+  --checkpoint runs/association/last.pt --device cuda:0 --output artifacts/association-dev.json
 
 python -m drivesense train-forecast --method gru --index "$PREP/reid-train.jsonl" \
   --output runs/forecast-gru --device cuda:0 --epochs 10 --amp
-python -m drivesense evaluate-forecast --index "$PREP/reid-val.jsonl" \
+python -m drivesense evaluate-forecast --index "$PREP/reid-dev.jsonl" \
   --checkpoint runs/forecast-gru/last.pt --device cuda:0 --output artifacts/forecast-gru.json
 ~~~
 
-Association candidate generation encodes crops using one fixed checkpoint. It perturbs annotated boxes and confidence with a fixed seed and derives targets from known video-local IDs. Hard negatives compete within each matching candidate group. When integrating a trained matcher, use the corresponding appearance checkpoint and confirm its digest. Forecasting consumes uniformly sampled pixel-center displacements. The training command accepts `--method transformer` and `--resume`. Validation uses a separate index.
+Omit `--detection-cache` and `--detector-config` to mine the jittered ground-truth control with the same appearance weights and policy. Detector proposals are checked against BDD identity annotations. Crowd regions, competing assignments and contaminated histories cannot be used as positive or negative identity targets. The final split is excluded from development mining. Hard negatives are selected within a frame. For forecasting, use a separate development index with matched history and horizon. The training command also accepts `--method lstm`, `--method transformer` and `--resume`.
