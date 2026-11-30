@@ -277,11 +277,14 @@ def validate_rf(torch, args):
 
 def validate_temporal(torch, args):
     from .learning.appearance import load_checkpoint
+    from .learning.contract import validate_checkpoint_contract
     from .learning.temporal import build_temporal
     from .tracking import ASSOCIATION_FEATURE_NAMES
     from .tracking.temporal import TOKEN_METADATA
 
     state = load_checkpoint(args.artifact, "association") if args.artifact else {}
+    if state:
+        validate_checkpoint_contract(state)
     if state and state.get("architecture") != args.case:
         raise ValueError("Temporal checkpoint architecture differs from the requested gate")
     width = len(ASSOCIATION_FEATURE_NAMES)

@@ -2,17 +2,19 @@
 
 from collections import Counter
 from itertools import groupby
+import json
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 from ..datasets.bdd100k import TRACK_CLASSES, find_root
-from ..datasets.common import atomic_file, digest_file, write_json
+from ..datasets.common import atomic_file, digest_file, json_line, write_json
 from ..tracking.association import ASSOCIATION_FEATURE_SCHEMA
 from .appearance import load_appearance_encoder, load_checkpoint, torch_module
 from .data import read_samples
 from .training import run_epochs, seed_training
+from .contract import require_same_inputs, sha256_string, validate_checkpoint_contract, validate_contract
 
 
 def build_scorer(torch, dimension, hidden):
@@ -25,11 +27,13 @@ def build_scorer(torch, dimension, hidden):
     )
 
 
-def load_association_scorer(checkpoint, device="cpu"):
+def load_association_scorer(checkpoint, device="cpu", *, allow_legacy=False):
     from ..tracking import ASSOCIATION_FEATURE_NAMES
 
     torch = torch_module()
     state = load_checkpoint(Path(checkpoint), "association")
+    if state.get("input_contract") or not allow_legacy:
+        validate_checkpoint_contract(state)
     names = tuple(state["features"])
     if names != tuple(ASSOCIATION_FEATURE_NAMES):
         raise ValueError(f"Association feature schema mismatch: {names}")
@@ -65,6 +69,8 @@ def load_association_scorer(checkpoint, device="cpu"):
     score.split_policy_sha256 = state.get("split_policy_sha256")
     score.training_sequences = frozenset(state.get("sequences", ()))
     score.completed_epochs = state.get("epoch", 0)
+    score.input_contract = state.get("input_contract")
+    score.training_objective = state.get("training_objective")
     return score
 
 
@@ -97,13 +103,11 @@ def jittered_frames(args, root, samples):
         boxes, scores = appearance_observations(targets, frame, args.observation_noise, rng)
         observations = [Detection(box, float(score), TRACK_CLASSES.index(sample.category))
                         for box, score, sample in zip(boxes, scores, targets, strict=True)]
-        yield sequence, first.time_seconds, frame, observations, [sample.key for sample in targets], ["matched"] * len(targets), {}
+        yield (sequence, first.frame_index, first.time_seconds, frame, observations,
+               [sample.key for sample in targets], ["matched"] * len(targets), {})
 
 
 def build_association_data(args):
-    from dataclasses import replace
-    from itertools import islice
-
     from ..datasets.partitions import load_policy, verified_membership
     from ..tracking import ASSOCIATION_FEATURE_NAMES, AdaptiveTracker, TrackerConfig
     from ..tracking.temporal import temporal_pair
@@ -140,7 +144,32 @@ def build_association_data(args):
         sequences = policy[role]
     elif args.split == "val":
         raise ValueError("Association development mining requires --split-policy to exclude final sequences")
-    encoder = load_appearance_encoder(args.checkpoint, args.device, args.precision, batch_size=args.batch_size)
+    from contextlib import ExitStack, closing
+    from types import SimpleNamespace
+
+    from ..core import ExperimentConfig, load_config
+    from ..runtime import CacheReader, PhaseMotion
+    from ..tracking.temporal import TOKEN_FIELDS
+    from .competition import GROUP_FORMAT, ComponentReservoir, connected_components
+    from .contract import CONTRACT_VERSION, detector_signature, operational_contract, validate_contract
+
+    cfg = load_config(args.detector_config.resolve()) if cache_path else ExperimentConfig(precision=args.precision)
+    if cache_path and (cfg.tracker_kind != "adaptive" or cfg.frame_stride != 1 or cfg.perturbation
+                       or cfg.fps not in (5, None) or cfg.precision != args.precision
+                       or cfg.routing or cfg.replay_fps or cfg.latency_budget_ms or cfg.gpu_memory_budget_mb
+                       or cfg.refresh_interval or cfg.refresh_encoder_checkpoint
+                       or cfg.detector.kind not in ("yolo", "rfdetr") or cfg.detector.strong_weights
+                       or cfg.detector.adaptive_resolution):
+        raise ValueError("Association mining needs fixed YOLO or RF-DETR, native MOT timing and matching precision")
+    appearance_sha = digest_file(args.checkpoint)["sha256"]
+    if cfg.encoder_checkpoint and digest_file(cfg.encoder_checkpoint)["sha256"] != appearance_sha:
+        raise ValueError("Mining checkpoint differs from the configured appearance encoder")
+    tracker_settings = cfg.tracker | {"association": "heuristic", "scheduler": "full",
+                                      "max_features": None, "record_candidates": True}
+    tracker = AdaptiveTracker(TrackerConfig(**tracker_settings))
+    requested_batch = getattr(args, "batch_size", None)
+    if cache_path and requested_batch is not None and requested_batch != tracker.config.feature_batch_size:
+        raise ValueError("Mining crop batch size must match tracker.feature_batch_size in the detector config")
     feature_names = list(ASSOCIATION_FEATURE_NAMES)
     appearance_index = feature_names.index("appearance_similarity")
     iou_index = feature_names.index("iou")
@@ -148,124 +177,158 @@ def build_association_data(args):
     result_features, result_labels = [], []
     slots = getattr(args, "temporal_slots", 0)
     limit = getattr(args, "temporal_limit", 40000)
-    if slots and (not 1 <= slots <= 16 or limit < 2 or not policy_sha):
-        raise ValueError("Temporal mining requires 1–16 tokens, a positive sample cap and a split policy")
-    token_samples = []
-    reservoir_rng = np.random.default_rng(args.seed)
-    visual_pairs = 0
-    observed_sequences = set()
-    tracker = AdaptiveTracker(TrackerConfig(association="heuristic", scheduler="full", confirm_hits=1))
+    component_limit = getattr(args, "component_edge_limit", 128)
+    if slots and (not 1 <= slots <= 16 or limit < 2 or not policy_sha or not cache_path):
+        raise ValueError("Grouped temporal mining requires 1–16 tokens, capacity, real detector cache and split policy")
+    reservoir = ComponentReservoir(limit, component_limit, args.seed) if slots else None
     tracker.capture_temporal = slots
-    stream = detector_frames(args, root, samples, sequences) if cache_path else jittered_frames(args, root, samples)
-    # A capped detector run still verifies every source/cache row. Capped bundles are rejected by training.
-    if not cache_path and args.max_frames:
-        stream = islice(stream, args.max_frames)
-    for sequence, rows in groupby(stream, key=lambda row: row[0]):
-        tracker.reset()
-        previous_identities, quarantined = {}, set()
-        for _, timestamp, frame, observations, identities, statuses, counts in rows:
-            if args.max_frames and statistics["frames"] >= args.max_frames:
-                continue
-            if observations:
-                embeddings = encoder(frame, np.asarray([item.bbox for item in observations], dtype=np.float32))
-                observations = [replace(item, embedding=vector)
-                                for item, vector in zip(observations, embeddings, strict=True)]
-            tracker.update(observations, timestamp, frame=frame)
-            statistics.update(counts)
-            positives, negatives = [], []
-            for pair in tracker.last_candidates:
-                known_identity = previous_identities.get(pair.track_id)
-                status = statuses[pair.detection_index]
-                if known_identity is None or status in ("ignored", "uncertain"):
-                    continue
-                true_match = known_identity == identities[pair.detection_index]
-                if pair.stage != "high":
-                    continue
-                if not pair.eligible and pair.reason != "cost_threshold":
-                    statistics["gated_positives"] += int(true_match)
-                    continue
-                if true_match:
-                    positives.append(pair)
-                else:
-                    negatives.append(pair)
-            negatives.sort(key=lambda row: row.features[appearance_index] + row.features[iou_index], reverse=True)
-            negatives = negatives[:max(2, len(positives) * args.negatives_per_positive)]
-            if positives or negatives:
+    observed_sequences = set()
+    source_name = f"{cfg.detector.kind}-cache" if cache_path else "jittered-ground-truth"
+    contract = {
+        "version": CONTRACT_VERSION, "feature_schema": ASSOCIATION_FEATURE_SCHEMA, "features": feature_names,
+        "token_fields": list(TOKEN_FIELDS), "slots": slots,
+        "mining": {
+            "source": source_name, "tracker_policy": "heuristic-full-v1",
+            "minimum_iou": args.minimum_iou if cache_path else None,
+            "identity_margin": args.identity_margin if cache_path else None,
+            "sampling": GROUP_FORMAT if slots else "frame-hard-negatives-v1",
+            "component_edge_limit": reservoir.edge_limit if reservoir else None,
+            "edge_capacity": limit if slots else None, "seed": args.seed,
+            "negatives_per_positive": None if slots else args.negatives_per_positive,
+        },
+    }
+    with ExitStack() as resources:
+        detector = None
+        if cache_path:
+            source = SimpleNamespace(source=str(root / "images" / "track" / args.split), source_kind="mot")
+            cache = resources.enter_context(closing(CacheReader(cache_path, cfg, source, getattr(args, "cache_pin", None))))
+            detector = detector_signature(cache.contract, cache.models)
+            stream = resources.enter_context(closing(detector_frames(args, root, samples, sequences, cache, cfg)))
+        else:
+            stream = resources.enter_context(closing(jittered_frames(args, root, samples)))
+        contract["inputs"] = operational_contract(cfg, detector, appearance_sha)
+        validate_contract(contract, formal=bool(cache_path))
+        encoder = load_appearance_encoder(args.checkpoint, args.device, args.precision, batch_size=(
+            requested_batch if not cache_path and requested_batch is not None else tracker.config.feature_batch_size
+        ))
+        for sequence, rows in groupby(stream, key=lambda row: row[0]):
+            tracker.reset()
+            camera = PhaseMotion(cfg.camera_motion)
+            previous_identities, quarantined = {}, set()
+            for _, frame_index, timestamp, frame, observations, identities, statuses, counts in rows:
+                if args.max_frames and statistics["frames"] >= args.max_frames:
+                    if not cache_path:
+                        break
+                    continue  # For a smoke run still verify every cache row.
+                tracker.update(observations, timestamp, frame, encoder, camera_shift=camera.step(frame))
+                statistics.update(counts)
+                positives, negatives = [], []
+                for pair in tracker.last_candidates:
+                    identity = previous_identities.get(pair.track_id)
+                    status = statuses[pair.detection_index]
+                    if pair.stage != "high" or identity is None or status in ("ignored", "uncertain"):
+                        continue
+                    true_match = identity == identities[pair.detection_index]
+                    statistics["trusted_positive_pairs_before_gate"] += int(true_match)
+                    if not pair.eligible and pair.reason != "cost_threshold":
+                        statistics["gated_positives"] += int(true_match)
+                        continue
+                    (positives if true_match else negatives).append(pair)
+                if not slots:
+                    negatives.sort(key=lambda row: row.features[appearance_index] + row.features[iou_index], reverse=True)
+                    negatives = negatives[:max(2, len(positives) * args.negatives_per_positive)]
                 groups = positives + negatives
                 labels = [1] * len(positives) + [0] * len(negatives)
                 if slots:
-                    for pair, label in zip(groups, labels, strict=True):
-                        token = tracker.last_temporal.get((pair.track_id, pair.detection_index))
-                        if token is None:
-                            continue
-                        visual_pairs += 1
-                        index = len(token_samples) if len(token_samples) < limit else int(reservoir_rng.integers(visual_pairs))
-                        if index < limit:
-                            items, embedding, historical_boxes = token
-                            query, history, valid = temporal_pair(
-                                items, embedding, timestamp, slots, len(embedding), historical_boxes,
-                            )
-                            sample = (pair.features, label, sequence, (query, history.astype(np.float16), valid))
-                            if index == len(token_samples):
-                                token_samples.append(sample)
-                            else:
-                                token_samples[index] = sample
-                else:
+                    edges = [(pair.track_id, pair.detection_index) for pair in groups]
+                    for indices in connected_components(edges):
+                        def materialize(indices=indices):
+                            payload = []
+                            for index in indices:
+                                pair = groups[index]
+                                items, embedding, historical_boxes = tracker.last_temporal[edges[index]]
+                                tensors = temporal_pair(items, embedding, timestamp, slots, len(embedding), historical_boxes)
+                                key = (sequence, frame_index, 0, *edges[index])  # 0 is high-stage association.
+                                payload.append((pair.features, labels[index], key, statuses[pair.detection_index] == "matched",
+                                                tensors))
+                            return payload
+
+                        reservoir.add(len(indices), materialize)
+                elif groups:
                     result_features.append(np.asarray([pair.features for pair in groups], dtype=np.float32))
                     result_labels.append(np.asarray(labels, dtype=np.uint8))
                     observed_sequences.add(sequence)
-            update_identity_anchors(previous_identities, quarantined, tracker.last_assignments, identities, statuses, statistics)
-            statistics.update({"frames": 1, "positive_pairs": len(positives), "negative_pairs": len(negatives)})
+                update_identity_anchors(previous_identities, quarantined, tracker.last_assignments,
+                                        identities, statuses, statistics)
+                statistics.update({"frames": 1, "positive_pairs": len(positives), "negative_pairs": len(negatives)})
+            if args.max_frames and not cache_path and statistics["frames"] >= args.max_frames:
+                break
+
     extra = {}
-    if token_samples:
-        vectors, labels, retained, tokens = zip(*token_samples)
+    if slots:
+        audit = reservoir.audit()
+        retained = reservoir.retained()
+        if not retained:
+            raise ValueError(f"No complete temporal competition components fit the capacity: {audit}")
+        rows = [row for component in retained for row in component]
+        vectors, labels, keys, trusted, tokens = zip(*rows)
         if set(labels) != {0, 1}:
-            raise ValueError("The temporal reservoir needs both positive and negative identity labels")
+            raise ValueError(f"Retained temporal components need both positive and negative labels: {audit}")
         result_features = [np.asarray(vectors, dtype=np.float32)]
         result_labels = [np.asarray(labels, dtype=np.uint8)]
-        observed_sequences = set(retained)
+        observed_sequences = {key[0] for key in keys}
+        sequence_index = {sequence: index for index, sequence in enumerate(sorted(observed_sequences))}
         queries, history, valid = zip(*tokens)
-        extra = {"query": np.stack(queries), "history": np.stack(history), "valid": np.stack(valid)}
-        statistics.update({"temporal_candidates": visual_pairs, "temporal_retained": len(tokens)})
-    if not result_features or statistics["positive_pairs"] == 0 or statistics["negative_pairs"] == 0:
+        extra = {
+            "query": np.stack(queries), "history": np.stack(history), "valid": np.stack(valid),
+            "group_keys": np.asarray([(sequence_index[key[0]], *key[1:]) for key in keys], dtype=np.int64),
+            "component": np.repeat(np.arange(len(retained)), [len(item) for item in retained]),
+            "rank_trusted": np.asarray(trusted, dtype=bool),
+        }
+        statistics.update(audit)
+        statistics.update({"temporal_candidates": audit["edges_seen"], "temporal_retained": len(rows)})
+        statistics.update({"retained_positive_pairs": sum(labels), "retained_negative_pairs": len(labels) - sum(labels)})
+    if not result_features or not statistics["positive_pairs"] or not statistics["negative_pairs"]:
         raise ValueError(f"Need both positive and negative admissible pairs: {dict(statistics)}")
     metadata = {
-        "split": args.split, "features": feature_names, "sequences": sorted(observed_sequences),
-        "feature_schema": ASSOCIATION_FEATURE_SCHEMA,
-        "appearance_sha256": digest_file(args.checkpoint)["sha256"],
-        "index_sha256": digest_file(args.index)["sha256"],
-        "seed": args.seed, "observation_source": "yolo-cache" if cache_path else "jittered-ground-truth",
+        "split": args.split, "data_role": "train" if args.split == "train" else "development",
+        "features": feature_names, "sequences": sorted(observed_sequences),
+        "feature_schema": ASSOCIATION_FEATURE_SCHEMA, "input_contract": contract,
+        "appearance_sha256": appearance_sha, "index_sha256": digest_file(args.index)["sha256"],
+        "seed": args.seed, "observation_source": source_name,
         "observation_noise": None if cache_path else args.observation_noise,
         "split_policy_sha256": policy_sha, "capped": bool(args.max_frames),
         "detection_cache_sha256": digest_file(cache_path)["sha256"] if cache_path else None,
+        "cache_pin_sha256": digest_file(args.cache_pin)["sha256"] if getattr(args, "cache_pin", None) else None,
         "minimum_iou": args.minimum_iou if cache_path else None,
         "identity_margin": args.identity_margin if cache_path else None,
         **statistics,
     }
+    metadata["audit"] = dict(statistics)
     with atomic_file(args.output, binary=True) as handle:
         np.savez_compressed(
             handle, x=np.concatenate(result_features), y=np.concatenate(result_labels),
-            split=np.asarray(args.split), features=np.asarray(feature_names), sequences=np.asarray(sorted(observed_sequences)),
-            feature_schema=np.asarray(ASSOCIATION_FEATURE_SCHEMA),
-            appearance_sha256=np.asarray(metadata["appearance_sha256"]), index_sha256=np.asarray(metadata["index_sha256"]),
-            split_policy_sha256=np.asarray(policy_sha or ""), capped=np.asarray(bool(args.max_frames)),
-            observation_source=np.asarray(metadata["observation_source"]),
-            detection_cache_sha256=np.asarray(metadata["detection_cache_sha256"] or ""),
-            **extra,
+            metadata=np.asarray(json_line(metadata)), **extra,
         )
     write_json(args.output.with_suffix(".manifest.json"), metadata)
     return metadata
 
 
-def read_candidate_data(path, split):
+def read_candidate_data(path, split, *, formal=False):
     from ..tracking import ASSOCIATION_FEATURE_NAMES
 
     with np.load(path, allow_pickle=False) as bundle:
-        features = bundle["features"].tolist()
+        if "metadata" not in bundle:
+            raise ValueError("Missing current association feature schema. Re-mine or use the historical revision.")
+        metadata = json.loads(bundle["metadata"].item())
+        if not isinstance(metadata, dict):
+            raise ValueError("Invalid association candidate metadata")
+        features = metadata.get("features")
         x, y = bundle["x"], bundle["y"]
-        if bundle["split"].item() != split:
+        expected_role = "train" if split == "train" else "development"
+        if metadata.get("split") != split or metadata.get("data_role") != expected_role:
             raise ValueError(f"Expected association {split} data")
-        if "capped" in bundle and bundle["capped"].item():
+        if metadata.get("capped") is not False:
             raise ValueError("A capped smoke-test bundle cannot train or evaluate an association model")
         if (
             features != list(ASSOCIATION_FEATURE_NAMES) or x.ndim != 2 or x.shape[1] != len(features)
@@ -273,22 +336,29 @@ def read_candidate_data(path, split):
             or set(np.unique(y).tolist()) != {0, 1}
         ):
             raise ValueError("Invalid association feature schema, normalized values or binary labels")
-        metadata = {
-            "features": features, "sequences": bundle["sequences"].tolist(),
-            "appearance_sha256": bundle["appearance_sha256"].item(),
-            "index_sha256": bundle["index_sha256"].item(),
-            **{key: bundle[key].item() or None for key in (
-                "split_policy_sha256", "observation_source", "detection_cache_sha256", "feature_schema",
-            ) if key in bundle},
-        }
+        contract = metadata.get("input_contract")
+        validate_contract(contract, formal=formal)
+        sequences = metadata.get("sequences")
+        if (metadata.get("feature_schema") != ASSOCIATION_FEATURE_SCHEMA
+                or not isinstance(sequences, list) or not sequences
+                or any(not isinstance(name, str) or not name for name in sequences)
+                or len(sequences) != len(set(sequences))
+                or metadata.get("appearance_sha256") != contract["inputs"]["appearance_sha256"]
+                or metadata.get("observation_source") != contract["mining"]["source"]
+                or not sha256_string(metadata.get("index_sha256"))
+                or formal and (not sha256_string(metadata.get("split_policy_sha256"))
+                               or not sha256_string(metadata.get("detection_cache_sha256")))):
+            raise ValueError("Incompatible association feature schema, role or data provenance")
     return x.astype(np.float32, copy=False), y.astype(np.float32), metadata
 
 
 def train_association(args):
     if args.batch_size < 2 or args.ranking_weight < 0:
         raise ValueError("Use batch size >=2 and a non-negative ranking weight")
+    vectors, labels, metadata = read_candidate_data(args.input, "train", formal=True)
+    if metadata["input_contract"]["slots"] != 0:
+        raise ValueError("Use train-temporal for candidates containing temporal slots")
     torch = seed_training(args.seed, args.deterministic)
-    vectors, labels, metadata = read_candidate_data(args.input, "train")
     model = build_scorer(torch, len(metadata["features"]), args.hidden)
     dataset = torch.utils.data.TensorDataset(torch.from_numpy(vectors), torch.from_numpy(labels))
     positive_weight = (len(labels) - labels.sum()) / labels.sum()
@@ -312,10 +382,14 @@ def train_association(args):
 
     return run_epochs(torch, model, args, {
         "kind": "association", "schema_version": 1, "hidden": args.hidden,
+        "training_objective": "weighted-bce-batch-margin-v1",
         "data_sha256": digest_file(args.input)["sha256"], **metadata,
         "training_protocol": {
             "seed": args.seed, "ranking_weight": args.ranking_weight,
             "lr": args.lr, "deterministic": args.deterministic,
+            "batch_size": args.batch_size, "accumulate": args.accumulate,
+            "nominal_effective_batch": args.batch_size * args.accumulate,
+            "sampling": "shuffled-pairs-v1",
         },
     }, batches, objective)
 
@@ -353,16 +427,18 @@ def evaluate_association(args):
     if args.batch_size < 1:
         raise ValueError("Use a positive evaluation batch size")
     state = load_checkpoint(args.checkpoint, "association")
+    validate_checkpoint_contract(state)
     if state.get("slots"):
         from .temporal import dataset
 
-        arrays, metadata = dataset(args.input, "val")
+        arrays, metadata, grouping = dataset(args.input, "val")
         *inputs, y = arrays
         if (inputs[1].shape[-1], inputs[2].shape[1]) != (state["embedding_dimension"], state["slots"]):
             raise ValueError("Temporal validation dimensions differ from the checkpoint")
     else:
-        x, y, metadata = read_candidate_data(args.input, "val")
+        x, y, metadata = read_candidate_data(args.input, "val", formal=True)
         inputs = [x]
+        grouping = None
     if set(metadata["sequences"]) & set(state["sequences"]):
         raise ValueError("Sequence leakage between association training and validation")
     if metadata.get("feature_schema") != state.get("feature_schema"):
@@ -371,10 +447,28 @@ def evaluate_association(args):
         raise ValueError("Association evaluation requires the appearance checkpoint used in training")
     if not metadata.get("split_policy_sha256") or metadata["split_policy_sha256"] != state.get("split_policy_sha256"):
         raise ValueError("Association validation requires the same sealed train/development/final policy as training")
+    require_same_inputs(state["input_contract"]["inputs"], metadata["input_contract"]["inputs"])
+    expected_mining = state["input_contract"]["mining"]
+    actual_mining = metadata["input_contract"]["mining"]
+    for key in ("source", "tracker_policy", "minimum_iou", "identity_margin", "sampling"):
+        if expected_mining[key] != actual_mining[key]:
+            raise ValueError(f"Association validation mining contract mismatch: {key}")
     scorer = load_association_scorer(args.checkpoint, args.device)
     predictions = [scorer(*(array[start:start + args.batch_size] for array in inputs))
                    for start in range(0, len(y), args.batch_size)]
-    metrics = association_metrics(y, np.concatenate(predictions))
+    scores = np.concatenate(predictions)
+    metrics = association_metrics(y, scores)
+    if grouping is not None:
+        from .competition import competition_metrics
+
+        keys, trusted, components = grouping
+        metrics["competition"] = competition_metrics(
+            keys, trusted, y, scores, components, metadata["input_contract"]["inputs"]["tracker"]["max_cost"],
+        )
+        audit = metadata["audit"]
+        before_gate = audit.get("trusted_positive_pairs_before_gate", 0)
+        metrics["mining_audit"] = audit
+        metrics["gated_positive_fraction"] = audit.get("gated_positives", 0) / before_gate if before_gate else None
     metrics.update({"model_sha256": digest_file(args.checkpoint)["sha256"], "data_sha256": digest_file(args.input)["sha256"]})
     write_json(args.output, metrics)
     return metrics

@@ -92,6 +92,7 @@ class ExperimentConfig:
     replay_fps: float | None = None
     replay_deadline_ms: float | None = None
     event_audit: bool = False
+    association_memory_probe: bool = False
 
 
 def validate_replay(cfg):
@@ -154,8 +155,8 @@ def load_config(path: Path) -> ExperimentConfig:
         raise ConfigurationError("Unknown run_profile")
     validate_detector_config(settings)
     validate_replay(cfg)
-    if type(cfg.event_audit) is not bool:
-        raise ConfigurationError("event_audit must be a boolean")
+    if type(cfg.event_audit) is not bool or type(cfg.association_memory_probe) is not bool:
+        raise ConfigurationError("event_audit and association_memory_probe must be booleans")
     if cfg.routing:
         from .routing import load_routing
 

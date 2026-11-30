@@ -130,7 +130,8 @@ def case_identity(case, cfg, args):
     if not config.get("refresh_interval") and not config.get("refresh_encoder_checkpoint"):
         for key in ("refresh_encoder_checkpoint", "refresh_interval", "refresh_uncertainty", "refresh_budget"):
             config.pop(key, None)
-    for key, default in (("event_audit", False), ("replay_fps", None), ("replay_deadline_ms", None)):
+    for key, default in (("event_audit", False), ("association_memory_probe", False),
+                         ("replay_fps", None), ("replay_deadline_ms", None)):
         if config.get(key, default) == default:
             config.pop(key, None)
     canonical["config"] = config

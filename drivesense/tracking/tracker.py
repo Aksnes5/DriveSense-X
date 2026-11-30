@@ -16,7 +16,7 @@ from .association import (
     fusion_cost,
     pairwise_iou,
 )
-from .memory import MEMORY_POLICIES, AppearanceMemory
+from .memory import MEMORY_POLICIES, AppearanceMemory, MemoryItem
 from .motion import MotionState
 from .scheduling import SCHEDULER_POLICIES, FeaturePlan, Geometry, plan_features
 from .temporal import temporal_pair
@@ -47,6 +47,8 @@ class TrackerConfig:
     memory_redundancy: float = .95
     memory_ema_alpha: float = .85
     memory_top_k: int = 3
+    memory_write: str = "original"
+    memory_pending_seconds: float = .6
     feature_interval: int = 3
     max_feature_age: float = 1.0
     max_features: int | None = None
@@ -58,6 +60,8 @@ class TrackerConfig:
             raise ValueError("Unknown tracker association or scheduler policy")
         if self.memory_policy not in MEMORY_POLICIES:
             raise ValueError("Unknown tracker memory policy")
+        if self.memory_write not in ("original", "confirm"):
+            raise ValueError("Unknown memory write mode")
         if not 0 <= self.low_confidence <= self.high_confidence <= 1:
             raise ValueError("Confidence thresholds must be ordered in [0, 1]")
         probabilities = (
@@ -68,7 +72,7 @@ class TrackerConfig:
             raise ValueError("Costs, quality and similarity thresholds must be in [0, 1]")
         positive = (
             self.gate_threshold, self.ambiguity_margin, self.max_lost_seconds,
-            self.memory_half_life, self.max_feature_age,
+            self.memory_half_life, self.max_feature_age, self.memory_pending_seconds,
         )
         if not all(isfinite(value) and value > 0 for value in positive):
             raise ValueError("Gating, age and ambiguity scales must be finite and positive")
@@ -142,6 +146,8 @@ class AdaptiveTracker:
         self.last_detection_outcomes: dict[int, dict] = {}
         self.last_feature_candidates = 0
         self.last_feature_budget = None
+        self.last_crop_counts = {}
+        self.last_memory_events = []
         self.last_feature_plan = FeaturePlan((), {})
         self.learned_pairs = 0
         self.temporal_visual_pairs = 0
@@ -156,6 +162,16 @@ class AdaptiveTracker:
             sum(track.misses > 0 for track in active) / max(1, len(active)),
             float(np.mean([track.motion.uncertainty for track in active])) if active else 0.,
         )
+
+    def memory_occupancy(self):
+        return {
+            "space": self._embedding_space, "write_mode": self.config.memory_write,
+            "formal_capacity_per_track": self.config.memory_capacity,
+            "total_capacity_per_track": self.config.memory_capacity + int(self.config.memory_write == "confirm"),
+            "formal_items": sum(len(track.memory.items) for track in self._tracks.values()),
+            "pending_items": sum(track.memory.pending is not None for track in self._tracks.values()),
+            "tracked_objects": len(self._tracks),
+        }
 
     def invalidate_appearance(self):
         """Discard all prototypes after switching to an incompatible encoder."""
@@ -175,12 +191,14 @@ class AdaptiveTracker:
         self._space_dimensions[self._embedding_space] = self._embedding_dimension
         self._embedding_dimension = self._space_dimensions.get(space)
         for track in self._tracks.values():
+            track.memory.pending = None
             track.memory_banks[self._embedding_space] = track.memory
             bank = track.memory_banks.get(space)
             if bank is None:
                 bank = copy(track.memory)
                 bank._items = []
                 bank.last_update = None
+            bank.pending = None
             track.memory = bank
         self._embedding_space = space
 
@@ -219,26 +237,38 @@ class AdaptiveTracker:
             self.temporal_visual_pairs, self.last_temporal = previous_temporal
             raise
 
-        high, selected, geometry, ambiguity, planned, features, feature_calls, qualities, high_matches, low_matches = step
+        (high, selected, geometry, ambiguity, planned, features, feature_calls, qualities, high_matches, low_matches,
+         crop_counts, write_margins) = step
         self._routing_ambiguity = ambiguity
         config = self.config
         if features:
             self._embedding_dimension = len(next(iter(features.values())))
         track_ids = list(self._tracks)
         self.last_assignments = {}
+        self.last_memory_events = []
+        for track_id, track in previous_tracks.items():
+            if track_id not in self._tracks:
+                self._discard_pending(track, "pending_track_deleted")
+            elif track.memory.pending is not None and (
+                timestamp - track.memory.pending.timestamp > config.memory_pending_seconds
+            ):
+                self._discard_pending(track, "pending_expired")
         matches = dict(high_matches + low_matches)
         matched_high = {index for _, index in high_matches}
         for track_id, index in high_matches + low_matches:
             track = self._tracks[track_id]
+            lost_gap = timestamp - track.observed_at if track.misses else 0.0
             track.observe(detections[index], timestamp)
             self.last_assignments[track_id] = index
             candidate_geometry = geometry[(track_id, index)]
             if index in matched_high and index in features:
-                self._update_memory(track, detections[index], features[index], qualities[index], timestamp, candidate_geometry)
+                self._update_memory(track, index, detections[index], features[index], qualities[index], timestamp,
+                                    candidate_geometry, write_margins.get(track_id, 0.0), lost_gap)
         for track_id in track_ids:
             if track_id not in self.last_assignments:
                 track = self._tracks[track_id]
                 track.misses += 1
+                self._discard_pending(track, "pending_missed")
                 if track.hits < config.confirm_hits:
                     del self._tracks[track_id]
         for index in high:
@@ -246,8 +276,9 @@ class AdaptiveTracker:
                 self._create_track(index, detections[index], timestamp, features.get(index), qualities[index])
 
         self.last_feature_plan = planned
-        self.last_feature_candidates = len(selected) - sum(index in embeddings for index in selected)
+        self.last_feature_candidates = crop_counts["eligible_crops"]
         self.last_feature_budget = self._feature_limit(feature_budget)
+        self.last_crop_counts = crop_counts
         self._last_timestamp = timestamp
         self.metrics.frames += 1
         self.metrics.detections += len(detections)
@@ -257,7 +288,7 @@ class AdaptiveTracker:
         if encoder is not None and frame is not None:
             cache_hits = sum(self.last_assignments.get(track_id) == index for index, track_id in planned.reused.items())
             self.metrics.cache_hits += cache_hits
-            self.metrics.cache_misses += len(selected) - sum(index in embeddings for index in selected) - cache_hits
+            self.metrics.cache_misses += self.last_feature_candidates - cache_hits
         eligible = set(selected)
         self.last_detection_outcomes = {
             index: {"state": "unassigned" if index in eligible else "below_tracker_threshold"}
@@ -286,23 +317,28 @@ class AdaptiveTracker:
         geometry, ranked = self._geometry(detections, selected)
         best_pair_ambiguity = [pairs[0][1].ambiguity for pairs in ranked.values() if pairs]
         ambiguity = float(np.mean(best_pair_ambiguity)) if best_pair_ambiguity else 0.
-        planned, features, feature_calls = self._appearance(
-            detections, selected, embeddings, ranked, timestamp, frame, encoder, feature_budget, refresh_features,
+        planned, features, feature_calls, crop_counts = self._appearance(
+            detections, high, low, embeddings, ranked, timestamp, frame, encoder, feature_budget, refresh_features,
         )
         self._check_dimensions(features)
-        requested = set(planned.requested)
         qualities = {
-            index: self._quality(detections[index], frame if index in requested else None)
+            index: self._quality(detections[index], frame if index in features else None)
             for index in selected
         }
         track_ids = list(self._tracks)
-        high_matches = self._associate(track_ids, high, detections, geometry, features, qualities, timestamp, "high")
+        write_margins = {} if config.memory_write == "confirm" else None
+        high_matches = self._associate(
+            track_ids, high, detections, geometry, features, qualities, timestamp, "high", embeddings, write_margins,
+        )
         assigned = {track_id for track_id, _ in high_matches}
         low_matches = self._associate(
             [track_id for track_id in track_ids if track_id not in assigned],
-            low, detections, geometry, features, qualities, timestamp, "low",
+            low, detections, geometry, features, qualities, timestamp, "low", embeddings,
         )
-        return high, selected, geometry, ambiguity, planned, features, feature_calls, qualities, high_matches, low_matches
+        return (
+            high, selected, geometry, ambiguity, planned, features, feature_calls, qualities, high_matches, low_matches,
+            crop_counts, write_margins or {},
+        )
 
     def _check_dimensions(self, embeddings):
         dimensions = {len(vector) for vector in embeddings.values()}
@@ -385,16 +421,30 @@ class AdaptiveTracker:
             limit = 16
         return limit
 
-    def _appearance(self, detections, selected, supplied, ranked, timestamp, frame, encoder, override, refresh):
+    def _appearance(self, detections, high, low, supplied, ranked, timestamp, frame, encoder, override, refresh):
+        features = {index: supplied[index] for index in high if index in supplied}
+        candidates = [index for index in high if index not in supplied]
+        low_crops = [index for index in low if index not in supplied]
+        crop_counts = {
+            "detections": len(detections), "high_detections": len(high), "low_detections": len(low),
+            "eligible_crops": 0, "encoded_crops": 0, "low_redundant_crops_omitted": 0,
+            "budget_slots_released": 0, "budget_slots_reused": 0,
+            "external_high_embeddings": len(features),
+        }
         if encoder is None or frame is None:
-            return FeaturePlan((), {}), supplied, 0
+            return FeaturePlan((), {}), features, 0, crop_counts
         limit = self._feature_limit(override)
-        candidates = [index for index in selected if index not in supplied]
+        policy = "full" if refresh else self.config.scheduler
+        controls = (ranked, self._tracks, detections, timestamp, self.metrics.frames, self.config.feature_interval,
+                    self.config.max_feature_age)
         planned = plan_features(
-            "full" if refresh else self.config.scheduler, candidates, ranked, self._tracks, detections, timestamp,
-            self.metrics.frames, self.config.feature_interval, self.config.max_feature_age, limit,
+            policy, candidates, *controls, limit, unused=low_crops,
         )
-        features = supplied.copy()
+        crop_counts["eligible_crops"] = len(candidates)
+        crop_counts["encoded_crops"] = len(planned.requested)
+        crop_counts["low_redundant_crops_omitted"] = planned.low_redundant_crops_omitted
+        crop_counts["budget_slots_released"] = planned.budget_slots_released
+        crop_counts["budget_slots_reused"] = planned.budget_slots_reused
         calls = 0
         batch_size = self.config.feature_batch_size
         encode = getattr(encoder, "encode", encoder)
@@ -407,7 +457,7 @@ class AdaptiveTracker:
             for index, vector in zip(indices, array):
                 features[index] = unit_embedding(vector)
             calls += 1
-        return planned, features, calls
+        return planned, features, calls, crop_counts
 
     @staticmethod
     def _quality(detection, frame):
@@ -449,7 +499,8 @@ class AdaptiveTracker:
             return "no_overlap_or_appearance"
         return None
 
-    def _associate(self, track_ids, indices, detections, geometry, embeddings, qualities, timestamp, stage):
+    def _associate(self, track_ids, indices, detections, geometry, embeddings, qualities, timestamp, stage, supplied,
+                   write_margins=None):
         if not track_ids or not indices:
             return []
         requested = self.config.association if stage == "high" else "iou"
@@ -467,7 +518,7 @@ class AdaptiveTracker:
                 detection = detections[index]
                 geom = geometry[(track_id, index)]
                 evidence = None
-                if track.class_id == detection.class_id and index in embeddings:
+                if stage == "high" and track.class_id == detection.class_id and index in embeddings:
                     evidence = track.memory.compare(embeddings[index], timestamp)
                 features = feature_vector(
                     geom.iou, geom.distance, self.config.gate_threshold, track.motion.uncertainty,
@@ -510,6 +561,13 @@ class AdaptiveTracker:
                 costs[key] = 1 - probability
         limit = self.config.max_cost if stage == "high" else self.config.low_max_cost
         matched = assign(costs, limit)
+        if write_margins is not None:
+            for row, col in matched:
+                if indices[col] not in embeddings:
+                    continue
+                next_row = np.min(np.delete(costs[row], col), initial=limit)
+                next_col = np.min(np.delete(costs[:, col], row), initial=limit)
+                write_margins[track_ids[row]] = float(min(next_row, next_col) - costs[row, col])
         if not self.config.record_candidates:
             return [(track_ids[row], indices[col]) for row, col in matched]
         matched_pairs = set(matched)
@@ -517,7 +575,11 @@ class AdaptiveTracker:
             cost = float(costs[key]) if isfinite(costs[key]) else None
             if reason is None and cost > limit:
                 reason = "cost_threshold"
-            record = AssociationCandidate(track_id, index, features, reason is None, reason, cost, source, stage, mode)
+            current = "external" if index in supplied else ("encoded" if index in embeddings else "missing")
+            record = AssociationCandidate(
+                track_id, index, features, reason is None, reason, cost, source, stage, mode,
+                current, bool(self._tracks[track_id].memory.items),
+            )
             self.last_candidates.append(record)
             debug = asdict(record)
             debug["features"] = dict(zip(ASSOCIATION_FEATURE_NAMES, features))
@@ -529,22 +591,66 @@ class AdaptiveTracker:
             self.last_debug.append(debug)
         return [(track_ids[row], indices[col]) for row, col in matched]
 
-    def _update_memory(self, track, detection, embedding, quality, timestamp, geometry):
+    def _memory_event(self, track, action, index=None):
+        self.last_memory_events.append({"track_id": track.track_id, "detection_index": index, "action": action})
+
+    def _discard_pending(self, track, action, index=None):
+        if track.memory.pending is not None:
+            track.memory.pending = None
+            self._memory_event(track, action, index)
+
+    def _update_memory(self, track, index, detection, embedding, quality, timestamp, geometry, margin, lost_gap):
         evidence = track.memory.compare(embedding, timestamp)
+        reliability = 1 - .55 * geometry.ambiguity
+        if self.config.memory_write == "confirm":
+            self._confirm_memory(track, index, detection, embedding, quality, timestamp,
+                                 geometry, margin, lost_gap, evidence, reliability)
+            return
         if geometry.ambiguity > .45 and (evidence is None or evidence.similarity < .78):
             return
         if evidence is not None and evidence.similarity < .58:
             return
-        track.memory.admit(
-            embedding, quality, timestamp, detection.confidence,
-            reliability=1 - .55 * geometry.ambiguity,
-        )
+        if track.memory.admit(embedding, quality, timestamp, detection.confidence, reliability):
+            self._memory_event(track, "direct_write", index)
+
+    def _confirm_memory(self, track, index, detection, embedding, quality, timestamp,
+                        geometry, margin, lost_gap, evidence, reliability):
+        memory = track.memory
+        if (quality < max(.5, memory.min_quality) or lost_gap > self.config.memory_pending_seconds
+                or evidence is not None and evidence.similarity < .55):
+            self._discard_pending(track, "pending_conflict", index)
+            self._memory_event(track, "write_rejected", index)
+            return
+        reliable_match = margin >= .04 and geometry.distance <= .5 * self.config.gate_threshold
+        if reliable_match and geometry.ambiguity <= .45 and (evidence is None or evidence.similarity >= .78):
+            self._discard_pending(track, "pending_superseded", index)
+            if memory.admit(embedding, quality, timestamp, detection.confidence, reliability):
+                self._memory_event(track, "direct_write", index)
+            return
+        if not reliable_match or evidence is None:
+            self._discard_pending(track, "pending_conflict", index)
+            self._memory_event(track, "write_rejected", index)
+            return
+        pending = memory.pending
+        if pending is None:
+            memory.pending = MemoryItem(unit_embedding(embedding), quality, timestamp, detection.confidence, reliability)
+            self._memory_event(track, "pending_staged", index)
+        elif timestamp > pending.timestamp:
+            cosine = pending.embedding @ embedding
+            if cosine < .90:
+                self._discard_pending(track, "pending_conflict", index)
+            else:
+                memory.pending = None
+                if memory.admit(embedding, quality, timestamp, detection.confidence, min(pending.reliability, reliability)):
+                    self._memory_event(track, "pending_committed", index)
+                else:
+                    self._memory_event(track, "pending_admission_rejected", index)
 
     def _create_track(self, index, detection, timestamp, embedding, quality):
         track_id = self._next_id
         self._next_id += 1
         track = _TrackState(track_id, detection, timestamp, self.config)
-        if embedding is not None:
-            track.memory.admit(embedding, quality, timestamp, detection.confidence)
+        if embedding is not None and track.memory.admit(embedding, quality, timestamp, detection.confidence):
+            self._memory_event(track, "initial_write", index)
         self._tracks[track_id] = track
         self.last_assignments[track_id] = index

@@ -56,15 +56,20 @@ def require_tracking_inputs(cfg):
 
 def tracking_modules(cfg, tracker, encoder, forecast):
     association = getattr(getattr(tracker, "config", None), "association", None)
+    tracking = getattr(tracker, "config", None)
+    scorer = getattr(tracker, "scorer", None)
     if association == "learned" and getattr(tracker, "scorer", None) is None:
         association = "heuristic"
     return {
         "tracker": cfg.tracker_kind, "association": association,
-        "association_architecture": getattr(getattr(tracker, "scorer", None), "architecture", None),
+        "association_architecture": getattr(scorer, "architecture", None),
+        "association_training_objective": getattr(scorer, "training_objective", None),
         "appearance_encoder": type(encoder).__name__ if encoder is not None else None,
         "baseline_reid_weights": Path(cfg.baseline_weights).suffix if cfg.baseline_weights else None,
-        "memory_policy": getattr(getattr(tracker, "config", None), "memory_policy", None) if encoder is not None else None,
-        "scheduler": getattr(getattr(tracker, "config", None), "scheduler", None) if encoder is not None else None,
+        "memory_policy": getattr(tracking, "memory_policy", None) if encoder is not None else None,
+        "memory_write": getattr(tracking, "memory_write", None) if encoder is not None else None,
+        "memory_capacity": getattr(tracking, "memory_capacity", None) if encoder is not None else None,
+        "scheduler": getattr(tracking, "scheduler", None) if encoder is not None else None,
         "camera_motion": cfg.camera_motion if cfg.tracker_kind == "adaptive" else "upstream",
         "forecast": cfg.forecast if forecast is not None else None,
     }
@@ -77,8 +82,11 @@ def validate_modules(expect, result, *, metadata_only=False):
         "appearance_backbone": appearance.get("backbone"),
         "appearance_mode": appearance.get("mode"),
         "association_architecture": effective.get("association_architecture"),
+        "association_training_objective": effective.get("association_training_objective"),
         "routing": effective.get("routing"),
         "scheduler": effective.get("scheduler"),
+        "memory_write": effective.get("memory_write"),
+        "memory_capacity": effective.get("memory_capacity"),
         "association": effective.get("association"),
     }
     measured = {

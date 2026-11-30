@@ -31,6 +31,14 @@ def save_checkpoint(torch, destination: Path, state: dict):
         torch.save(state, handle)
 
 
+def require_resume_metadata(resume, state, amp):
+    if bool(resume["scaler"]) != amp:
+        raise ValueError("Resume precision must match the saved AMP training mode")
+    for key, value in state.items():
+        if resume.get(key) != value:
+            raise ValueError(f"Resume checkpoint has different {key} metadata")
+
+
 def run_epochs(torch, model, config, state, batch_source, objective):
     device = torch.device(config.device)
     if config.epochs < 1 or config.accumulate < 1 or config.lr <= 0:
@@ -48,11 +56,7 @@ def run_epochs(torch, model, config, state, batch_source, objective):
     start = 0
     if config.resume is not None:
         resume = load_checkpoint(config.resume, state["kind"])
-        if bool(resume["scaler"]) != config.amp:
-            raise ValueError("Resume precision must match the saved AMP training mode")
-        for key, value in state.items():
-            if resume.get(key) != value:
-                raise ValueError(f"Resume checkpoint has different {key} metadata")
+        require_resume_metadata(resume, state, config.amp)
         model.load_state_dict(resume["model"])
         optimizer.load_state_dict(resume["optimizer"])
         scaler.load_state_dict(resume["scaler"])
@@ -99,11 +103,16 @@ def run_epochs(torch, model, config, state, batch_source, objective):
             optimizer.zero_grad(set_to_none=True)
             if device.type == "cuda":
                 torch.cuda.empty_cache()
-            raise RuntimeError(
-                f"Memory exhausted. Resume with {last} and reduce the batch size or increase accumulation."
-            ) from exc
+            recovery = ("Resume with identical controls or start a separately versioned run with a smaller batch."
+                        if state["kind"] == "association" else
+                        "Reduce the batch size or increase accumulation if the saved protocol permits it.")
+            raise RuntimeError(f"Memory exhausted. Checkpoint: {last}. {recovery}") from exc
         save(epoch + 1)
         row = {"epoch": epoch + 1, "loss": total / count, "steps": count}
+        effective = getattr(batches, "effective_examples", None)
+        if effective:
+            row.update(optimizer_groups=len(effective), actual_effective_batch_min=min(effective),
+                       actual_effective_batch_max=max(effective))
         with (output / "train.jsonl").open("a", encoding="utf-8") as log:
             log.write(json_line(row) + "\n")
         print(json_line(row), flush=True)

@@ -365,7 +365,8 @@ def create_tracker(cfg: ExperimentConfig):
         if cfg.association_checkpoint:
             from .learning import load_association_scorer
 
-            scorer = load_association_scorer(cfg.association_checkpoint, device=cfg.device)
+            scorer = load_association_scorer(cfg.association_checkpoint, device=cfg.device,
+                                             allow_legacy=cfg.run_profile == "demo")
             expected = getattr(scorer, "appearance_sha256", None)
             if cfg.run_profile != "demo" and cfg.tracker.get("association") == "learned" and (
                 not expected or getattr(scorer, "completed_epochs", 0) < 1
@@ -402,7 +403,9 @@ def create_encoder(cfg: ExperimentConfig):
         return ONNXAppearance(cfg.encoder_checkpoint, device=cfg.device, precision=cfg.precision)
     from .learning import load_appearance_encoder
 
-    return load_appearance_encoder(cfg.encoder_checkpoint, device=cfg.device, precision=cfg.precision)
+    batch_size = TrackerConfig(**cfg.tracker).feature_batch_size if cfg.tracker_kind == "adaptive" else 64
+    return load_appearance_encoder(cfg.encoder_checkpoint, device=cfg.device, precision=cfg.precision,
+                                   batch_size=batch_size)
 
 
 def printable(value):
@@ -549,6 +552,10 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
         manifest["detection_cache_sha256"] = digest_file(cache_path)["sha256"]
     manifest["source"] = {"path": args.source, "kind": args.source_kind}
     scope = getattr(args, "evaluation_scope", None)
+    if learned and cfg.run_profile != "demo" and (not scope or scope.get("role") not in ("development", "final")):
+        raise ValueError("Formal learned association requires a development or final sequence scope")
+    if cfg.association_memory_probe and (not learned or not scope or scope.get("role") != "development"):
+        raise ValueError("An association memory probe is development-only and requires a learned checkpoint")
     if scope is not None:
         manifest["evaluation_scope"] = scope
         if (set(encoder_meta.get("train_sequences", ())) | set(refresh_meta.get("train_sequences", ()))) & set(scope["sequences"]):
@@ -585,6 +592,8 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
     detect_batches_ms, ready_latency = [], []
     arrival_latency, queue_latency = [], []
     frame_statuses, feature_limits = Counter(), Counter()
+    crop_candidates = Counter()
+    memory_write_totals = Counter()
     eligible_crops = skipped_by_cap = 0
     encoder_calls, encoder_crops, throttled_frames = 0, 0, 0
     cache_hits, cache_misses = 0, 0
@@ -608,6 +617,25 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
         if cache_path is not None:
             cache = CacheReader(cache_path, cfg, args, getattr(args, "cache_pin", None))
             manifest["detection_cache"] = cache.header
+        if learned and cfg.run_profile != "demo":
+            from .cache_contract import configured_identities, detector_contract
+            from .learning.contract import detector_signature, operational_contract, require_same_inputs, validate_contract
+
+            contract = getattr(tracker.scorer, "input_contract", None)
+            validate_contract(contract)
+            detector = detector_signature(cache.contract, cache.models) if cache else detector_signature(
+                detector_contract(cfg, args), configured_identities(cfg),
+            )
+            appearance_sha = tracker.scorer.appearance_sha256  # create_tracker has verified the actual artifact digest.
+            actual = operational_contract(cfg, detector, appearance_sha)
+            if getattr(tracker.scorer, "temporal_slots", 0):
+                encoder_dimension = getattr(getattr(encoder, "model", encoder), "dimension", None)
+                if encoder_dimension is not None and encoder_dimension != tracker.scorer.embedding_dimension:
+                    raise ValueError("Temporal checkpoint and encoder embedding dimensions differ")
+            require_same_inputs(contract["inputs"], actual, compare_memory_write=cfg.association_memory_probe)
+            manifest["association_input_contract"] = contract
+            manifest["association_training_objective"] = tracker.scorer.training_objective
+            manifest["association_memory_probe"] = cfg.association_memory_probe
         setup_ms = milliseconds(setup_started)
         start = perf_counter()
         with atomic_file(output) as handle:
@@ -719,6 +747,15 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                         "eligible_crops": eligible, "encoded_crops": extracted, "skipped_by_cap": capped,
                         "effective_crop_cap": tracker.last_feature_budget, "limit_reasons": throttle_reasons,
                     }
+                if cfg.tracker_kind == "adaptive":
+                    row["crop_candidates"] = {"detector_boxes": len(detected), **tracker.last_crop_counts}
+                    crop_candidates.update(row["crop_candidates"])
+                    if encoder is not None:
+                        events = tracker.last_memory_events
+                        memory_write_totals.update(event["action"] for event in events)
+                        row["memory_work"] = tracker.memory_occupancy()
+                        if cfg.event_audit or args.debug:
+                            row["memory_work"]["events"] = events
                 if cfg.refresh_interval:
                     row["appearance_refresh"] = {"requested": refresh, "new_crops": encoder_crops - before,
                                                  "space": "refresh" if refresh and refresh_encoder is active_encoder else "primary"}
@@ -823,6 +860,9 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
             "coverage": encoder_crops / eligible_crops if eligible_crops else None,
             "limited_frames_by_reason": dict(feature_limits),
         } if encoder is not None and adaptive else None),
+        "crop_candidates": ({**crop_candidates, "coverage": encoder_crops / eligible_crops if eligible_crops else None}
+                            if adaptive else None),
+        "memory_write_events": dict(memory_write_totals) if adaptive and encoder is not None else None,
         "appearance_backbone_forwards": getattr(encoder, "forward_calls", None),
         "refresh_appearance_backbone_forwards": getattr(refresh_encoder, "forward_calls", None),
         "feature_cache_hits": cache_hits if adaptive else None,

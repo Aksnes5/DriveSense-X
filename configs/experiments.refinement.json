@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "protocol": "drivesense-frozen-core-v1",
+  "cases": {
+    "ranking-bce-full": {
+      "label": "Grouped BCE Cross-Attention with full crops",
+      "expect": {"routing": null, "scheduler": "full", "association_architecture": "temporal-cross-attention", "association_training_objective": "weighted-bce-v1"},
+      "overrides": {"run_profile": "learned-association", "tracker": {"association": "learned"}, "association_checkpoint": "../runs/refinement-bce/last.pt"}
+    },
+    "ranking-competition-full": {
+      "label": "Grouped BCE plus competition with full crops",
+      "expect": {"routing": null, "scheduler": "full", "association_architecture": "temporal-cross-attention", "association_training_objective": "bidirectional-competition-v1"},
+      "overrides": {"run_profile": "learned-association", "tracker": {"association": "learned"}, "association_checkpoint": "../runs/refinement-rank/last.pt"}
+    },
+    "memory-original-5": {
+      "label": "Original writes with five formal slots",
+      "expect": {"routing": null, "scheduler": "full", "association": "heuristic", "memory_write": "original", "memory_capacity": 5},
+      "overrides": {"tracker": {"memory_policy": "diversity", "memory_capacity": 5, "memory_write": "original"}}
+    },
+    "memory-confirm-5": {
+      "label": "Five formal slots and one pending confirmation slot",
+      "expect": {"routing": null, "scheduler": "full", "association": "heuristic", "memory_write": "confirm", "memory_capacity": 5},
+      "overrides": {"tracker": {"memory_policy": "diversity", "memory_capacity": 5, "memory_write": "confirm"}}
+    },
+    "memory-original-6": {
+      "label": "Original writes with six formal slots",
+      "expect": {"routing": null, "scheduler": "full", "association": "heuristic", "memory_write": "original", "memory_capacity": 6},
+      "overrides": {"tracker": {"memory_policy": "diversity", "memory_capacity": 6, "memory_write": "original"}}
+    }
+  }
+}

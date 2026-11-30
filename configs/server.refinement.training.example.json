@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "jobs": [
+    {
+      "id": "temporal-grouped-bce",
+      "stage": "S2",
+      "gpu": true,
+      "argv": ["-m", "drivesense.learning", "train-temporal", "--input", "artifacts/refinement/temporal-train.npz", "--device", "cuda:0", "--seed", "19", "--batch-size", "128", "--accumulate", "1", "--epochs", "20", "--ranking-weight", "0", "--output", "runs/refinement-bce"],
+      "resume_if": "runs/refinement-bce/last.pt",
+      "resume_argv": ["-m", "drivesense.learning", "train-temporal", "--input", "artifacts/refinement/temporal-train.npz", "--device", "cuda:0", "--seed", "19", "--batch-size", "128", "--accumulate", "1", "--epochs", "20", "--ranking-weight", "0", "--output", "runs/refinement-bce", "--resume", "runs/refinement-bce/last.pt"]
+    },
+    {
+      "id": "temporal-grouped-rank",
+      "stage": "S2",
+      "gpu": true,
+      "argv": ["-m", "drivesense.learning", "train-temporal", "--input", "artifacts/refinement/temporal-train.npz", "--device", "cuda:0", "--seed", "19", "--batch-size", "128", "--accumulate", "1", "--epochs", "20", "--ranking-weight", "0.25", "--output", "runs/refinement-rank"],
+      "resume_if": "runs/refinement-rank/last.pt",
+      "resume_argv": ["-m", "drivesense.learning", "train-temporal", "--input", "artifacts/refinement/temporal-train.npz", "--device", "cuda:0", "--seed", "19", "--batch-size", "128", "--accumulate", "1", "--epochs", "20", "--ranking-weight", "0.25", "--output", "runs/refinement-rank", "--resume", "runs/refinement-rank/last.pt"]
+    },
+    {
+      "id": "temporal-grouped-bce-dev",
+      "stage": "S3",
+      "needs": ["temporal-grouped-bce"],
+      "gpu": true,
+      "argv": ["-m", "drivesense.learning", "eval-association", "--input", "artifacts/refinement/temporal-dev.npz", "--device", "cuda:0", "--checkpoint", "runs/refinement-bce/last.pt", "--output", "artifacts/refinement/bce-dev-{attempt}.json"]
+    },
+    {
+      "id": "temporal-grouped-rank-dev",
+      "stage": "S3",
+      "needs": ["temporal-grouped-rank"],
+      "gpu": true,
+      "argv": ["-m", "drivesense.learning", "eval-association", "--input", "artifacts/refinement/temporal-dev.npz", "--device", "cuda:0", "--checkpoint", "runs/refinement-rank/last.pt", "--output", "artifacts/refinement/rank-dev-{attempt}.json"]
+    }
+  ]
+}

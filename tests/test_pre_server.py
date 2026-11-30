@@ -195,7 +195,8 @@ def test_proposals_handle_misses_duplicates_class_errors_crowd_and_conflicts():
     assert anchors == {} and quarantined == {1} and statistics["contaminated_tracks"] == 1
 
 
-def test_detector_cache_mining_checks_raw_ids_and_accounts_for_empty_detections(tmp_path, monkeypatch):
+@pytest.mark.parametrize("kind", ["yolo", "rfdetr"])
+def test_detector_cache_mining_checks_raw_ids_and_accounts_for_empty_detections(tmp_path, monkeypatch, kind):
     raw = tmp_path / "bdd"
     train = raw / "images/track/train/sequence"
     train.mkdir(parents=True)
@@ -217,8 +218,12 @@ def test_detector_cache_mining_checks_raw_ids_and_accounts_for_empty_detections(
     create_policy(raw, policy, seed=19, development_fraction=.5)
     assert load_policy(policy)["train"] == {"sequence"}
     cfg_path = tmp_path / "config.json"
-    weight(tmp_path, "detector.pt", b"synthetic detector identity")
-    write_json(cfg_path, {"detector": {"weights": "detector.pt"}})
+    extension = "pth" if kind == "rfdetr" else "pt"
+    weight(tmp_path, f"detector.{extension}", b"synthetic detector identity")
+    detector = {"weights": f"detector.{extension}", "kind": kind}
+    if kind == "rfdetr":
+        detector["rf_variant"] = "small"
+    write_json(cfg_path, {"detector": detector})
     cache = tmp_path / "train.cache.jsonl"
     cache_detections(NS(source=str(train.parent), source_kind="mot", output=cache),
                      load_config(cfg_path), detector_factory=SyntheticDetector)
@@ -227,15 +232,48 @@ def test_detector_cache_mining_checks_raw_ids_and_accounts_for_empty_detections(
     monkeypatch.setattr(association, "load_appearance_encoder",
                         lambda *_args, **_kwargs: lambda _image, boxes: np.tile([1., 0.], (len(boxes), 1)))
     args = NS(root=raw, index=index, split="train", checkpoint=checkpoint, output=tmp_path / "pairs.npz",
-              device="cpu", precision="fp32", batch_size=4, observation_noise=0,
+              device="cpu", precision="fp32", batch_size=32, observation_noise=0,
               negatives_per_positive=2, max_frames=0, seed=19,
               detection_cache=cache, detector_config=cfg_path, split_policy=policy,
-              minimum_iou=.5, identity_margin=.08)
+              minimum_iou=.5, identity_margin=.08, temporal_slots=2)
     summary = association.build_association_data(args)
     assert summary["matched"] == 6 and summary["unassigned_ground_truth"] == 2
     assert summary["positive_pairs"] and summary["negative_pairs"]
-    assert summary["frames"] == 4 and summary["observation_source"] == "yolo-cache"
-    assert association.read_candidate_data(args.output, "train")[2]["split_policy_sha256"]
+    assert summary["frames"] == 4 and summary["observation_source"] == f"{kind}-cache"
+    _, _, metadata = association.read_candidate_data(args.output, "train", formal=True)
+    assert metadata["split_policy_sha256"]
+    assert metadata["input_contract"]["inputs"]["detector"]["options"]["kind"] == kind
+    from drivesense.learning.temporal import dataset
+
+    arrays, _, grouping = dataset(args.output, "train")
+    assert arrays[2].shape[1:] == (2, 8) and arrays[3].any()
+    assert sum(map(len, grouping[2])) == summary["edges_retained"]
+    from drivesense.learning.contract import require_same_inputs, validate_checkpoint_contract
+
+    protocol = {"batch_size": 128, "seed": 19, "accumulate": 2, "nominal_effective_batch": 256,
+                "sampling": "frame-components-v1", "ranking_weight": 0.0}
+    state = metadata | {
+        "architecture": "temporal-cross-attention", "slots": 2, "embedding_dimension": 2,
+        "data_sha256": "f" * 64, "training_objective": "weighted-bce-v1", "training_protocol": protocol,
+    }
+    validate_checkpoint_contract(state)
+    with pytest.raises(ValueError, match="objective"):
+        validate_checkpoint_contract(state | {"training_objective": "bidirectional-competition-v1"})
+    with pytest.raises(ValueError, match="provenance"):
+        validate_checkpoint_contract(state | {"slots": 3})
+    with pytest.raises(ValueError, match="feature schema"):
+        validate_checkpoint_contract(state | {"input_contract": None})
+    original = metadata["input_contract"]["inputs"]
+    probe = original | {"tracker": original["tracker"] | {"memory_write": "confirm", "memory_capacity": 5}}
+    require_same_inputs(original, probe, compare_memory_write=True)
+    with pytest.raises(ValueError, match="tracker"):
+        require_same_inputs(original, probe)
+    with pytest.raises(ValueError, match="detector"):
+        require_same_inputs(original, original | {"detector": original["detector"] | {"preprocessing": "wrong"}})
+    weight(tmp_path, f"detector.{extension}", b"other detector identity")
+    with pytest.raises(ValueError, match="model SHA-256"):
+        association.build_association_data(args)
+    weight(tmp_path, f"detector.{extension}", b"synthetic detector identity")
     frames[0]["labels"][0]["id"] = "rewritten"
     write_json(annotation, frames)
     with pytest.raises(ValueError, match="raw identities"):

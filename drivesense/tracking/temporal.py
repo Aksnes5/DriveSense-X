@@ -2,7 +2,8 @@
 
 import numpy as np
 
-TOKEN_METADATA = 6
+TOKEN_FIELDS = ("relative_age", "quality", "confidence", "reliability", "normalized_vx", "normalized_vy")
+TOKEN_METADATA = len(TOKEN_FIELDS)
 
 
 def temporal_pair(items, embedding, timestamp, slots, dimension, observed=()):

@@ -18,28 +18,63 @@ python -m drivesense experiment-plan \
 
 预览只解析配置。跟踪序列与标注属于 BDD100K MOT 2020 原生采样。避免按目录复制裁切验证集以凑指标，数据门禁仍要求原始完整分区。
 
-## S2 · 单编码器与单 Attention 训练
+## S2 · 固定输入与共享候选训练
 
-保留 `train-appearance` 的 DINO 领域适配入口。如果已有可用权重，先确认其训练分区和编码器身份。模型训练另外授权后才可开始。不需要训练全部编码器或时序架构。
+先完成 S0/S1 门禁。开发期固定一个 YOLO 或 RF-DETR 和一个合法 DINO checkpoint，包括投影、预处理、类别及置信过滤。`build-association` 支持两种原生固定后端。真实权重、类别及精度门禁继续生效。训练与开发使用不同 Cache V2 文件与 pin，验证必须匹配后端、权重摘要和配置。历史 NPZ/checkpoint 留在历史 SHA `26037711dc5f0008d29b8ee21c494de8612cfd31` 的产物目录。
 
-优先训练一个自主 Cross-Attention 关联模型。先在开发集选择可用固定检测器。若选 YOLO，用同一权重、类别映射、置信度过滤、预处理和精度，在 train 与 val 单独生成 Cache V2，固定同一外观编码器和投影。执行 `build-association --temporal-slots 6` 和 `train-temporal`，开发挖样只能使用 development 序列，final 仅用于冻结后的评估。四个质量 case 共用验证缓存，两个 Attention case 共用一个关联 checkpoint。记录数据角色、检测器和缓存摘要、投影、编码器和关联 checkpoint 的身份。
+在新目录准备一个绝对模型路径配置 `$CORE_CONFIG`（示例为 `configs/mot.core.example.json`）。此配置同时用于缓存生成、挖样和评价。工作目录变化时不要让相对模型路径指向不同文件。缓存挖样使用无路由、刷新、限流或节拍的原生 5 Hz 设置。下面以已有训练/开发索引为输入。train 索引只来自 train。若缺开发索引，用 `index-val --split-policy "$POLICY" --evaluation-role development` 生成，不能改用整个 val 划分。
 
-当前 `CacheReader` 和 Cache V2 已支持固定 RF-DETR，但 `detector_frames` 限制 YOLO，挖样产物还使用 `yolo-cache` 来源标签。若 RF-DETR 胜出且需要同源训练，先另行批准最小兼容调整，再运行原入口。范围为明确允许固定 RF-DETR，保留 Cache V2 契约、原生 MOT/帧内容校验及既有身份分配，按实际后端写来源标签并验证兼容。若只能使用 YOLO 训练、RF-DETR 评价，单列跨检测器限制并尽量跑同 YOLO 的匹配开发对照，避免把类别、置信度和候选分布差异误归于 Attention 或外观策略。缓存或权重门禁失败时保留记录，继续运行不受影响的对照。 [P0 兼容审查](P0_EVENT_EVALUATION_CORRECTION.md#检测器与关联训练的一致性) · [关联训练](TEMPORAL_ATTENTION_ASSOCIATION.md)
+~~~bash
+export CORE_CONFIG=configs/mot.core.example.json
+export POLICY=artifacts/server/sequence-policy.json
+export PREP=artifacts/server/prepared
+export MOT_TRAIN="$BDD_ROOT/images/track/train"
+export MOT_VAL="$BDD_ROOT/images/track/val"
+export CORE_CACHE=artifacts/refinement/detector-val.cache.jsonl
+export TRAIN_CACHE=artifacts/refinement/detector-train.cache.jsonl
+export APPEARANCE=runs/appearance-dinov3-projection/last.pt
+
+python -m drivesense cache-detections --config "$CORE_CONFIG" \
+  --source "$MOT_TRAIN" --source-kind mot --output "$TRAIN_CACHE"
+python -m drivesense cache-detections --config "$CORE_CONFIG" \
+  --source "$MOT_VAL" --source-kind mot --output "$CORE_CACHE"
+
+COMMON=(--root "$BDD_ROOT" --checkpoint "$APPEARANCE" --split-policy "$POLICY" \
+  --detector-config "$CORE_CONFIG" --temporal-slots 6 --component-edge-limit 128 \
+  --temporal-limit 40000 --seed 19 --device cuda:0 --precision fp32)
+python -m drivesense.learning build-association "${COMMON[@]}" --split train \
+  --index "$PREP/reid-train.jsonl" --detection-cache "$TRAIN_CACHE" \
+  --cache-pin "$TRAIN_CACHE.pin.json" --output artifacts/refinement/temporal-train.npz
+python -m drivesense.learning build-association "${COMMON[@]}" --split val \
+  --index "$PREP/reid-dev.jsonl" --detection-cache "$CORE_CACHE" \
+  --cache-pin "$CORE_CACHE.pin.json" --output artifacts/refinement/temporal-dev.npz
+
+python -m drivesense.server_stages --plan configs/server.refinement.training.example.json \
+  --output artifacts/refinement/state --stage S2 --stage S3
+~~~
+
+最后一条只预览。另行授权后才按现有服务器运行门禁带上 `--execute`、允许的 GPU 和资源条件。计划先训练 BCE（λ=0），再训练竞争排序（λ=.25），二者共享同一 NPZ、模型结构、seed、原始写入、组顺序、优化器和训练预算。S3 对二者分别读同一个开发 NPZ。若只有少量资源，优先保住这两组。恢复命令绑定相同 NPZ、objective、batch、accumulate、随机种子和 AMP。在资源受限时若需改 batch，使用新运行目录和新的配对预算。保留失败与组件排除统计。 [精细化报告](ALGORITHM_DEEP_REFINEMENT_REPORT.md) · [关联训练](TEMPORAL_ATTENTION_ASSOCIATION.md)
 
 ## S3 与 S4 · 开发对照
 
-按 [冻结核心协议](FINAL_SCOPE_IMPLEMENTATION.md) 预先定义主要类别、首次可见指标、身份指标容许差、截止时间和最低有意义的计算收益。先运行同缓存的质量对照，再运行有节拍固定检测对照。ByteTrack 可继续按 V1.1 入口作为共用检测输入的质量参考。历史 E0–E16 配置仍可按需使用。
+按 [冻结核心协议](FINAL_SCOPE_IMPLEMENTATION.md) 预登记主要类别、首次可见指标、身份容许差、截止时间和最低值得的资源收益。先跑同缓存的 `ranking-bce-full` 和 `ranking-competition-full`，比较排名、门控分母、真实关联及拒绝。然后运行冻结四格。两组 Attention 必须指向同一在开发阶段选出的 checkpoint；排名提升但没有稳定 AssA、IDF1 或重现同 ID 收益时保留 BCE。沿用 ByteTrack 为同源对照。历史 E0–E16 配置文件保留，需旧输入语义的运行使用对应历史 SHA；不要用新权重覆盖旧叙事。
 
 ~~~bash
-export CORE_MATRIX=configs/experiments.core.json
-export CORE_CONFIG=configs/mot.core.example.json
-export MOT_VAL="$BDD_ROOT/images/track/val"
 export MOT_LABELS="$BDD_ROOT/labels/box_track_20/val"
-export POLICY=artifacts/server/sequence-policy.json
-export CORE_CACHE=artifacts/core/reference-val.cache.jsonl
+DEVELOPMENT=(--config "$CORE_CONFIG" --source "$MOT_VAL" --source-kind mot \
+  --ground-truth "$MOT_LABELS" --split-policy "$POLICY" --evaluation-role development)
+CACHED=(--cache "$CORE_CACHE" --cache-pin "$CORE_CACHE.pin.json")
 
-python -m drivesense cache-detections --config "$CORE_CONFIG" \
-  --source "$MOT_VAL" --source-kind mot --output "$CORE_CACHE"
+python -m drivesense run-experiments --matrix configs/experiments.refinement.json \
+  "${DEVELOPMENT[@]}" "${CACHED[@]}" --case ranking-bce-full --case ranking-competition-full \
+  --output artifacts/refinement/ranking-dev
+
+python -m drivesense run-experiments --matrix configs/experiments.refinement.json \
+  "${DEVELOPMENT[@]}" "${CACHED[@]}" --case memory-original-5 --case memory-confirm-5 --case memory-original-6 \
+  --output artifacts/refinement/memory-dev
+
+# CORE_MATRIX 是准备好的工作副本，两个 Attention case 指向同一已选 checkpoint 的绝对路径。
+test -f "$CORE_MATRIX"
 
 python -m drivesense run-experiments --matrix "$CORE_MATRIX" --config "$CORE_CONFIG" \
   --source "$MOT_VAL" --source-kind mot --ground-truth "$MOT_LABELS" \
@@ -54,6 +89,10 @@ python -m drivesense run-experiments --matrix "$CORE_MATRIX" --config "$CORE_CON
   --case paced-reference-full --case paced-reference-selective \
   --case paced-alternate-full --output artifacts/core/paced-dev
 ~~~
+
+制作 `CORE_MATRIX` 工作副本时保留七个 case 的因素定义。若副本移动目录，覆盖项用绝对权重路径。若参考选择 YOLO，明确指定真正不同的固定替代检测器。可先解析计划核对检测、编码器、objective、裁剪和时限口径。正式运行保存逐 case 配置和权重摘要。
+
+记忆消融先固定启发式。原五正式与五正式加一暂存对照写入行为，原六正式与五正式加一暂存对照总槽数。`memory_work` 包含正式和暂存占用及帧/轨迹/检测索引事件。离线按同一 GT 匹配规则查上一帧已建立的可信身份与当前入库检测身份，记录污染数 / 可归因写入数、不确定写入数、重复观测及真视角代理（例如受控尺度变化与遮挡后重现）。分析要求分母对齐，不以历史相似度代替人工身份真值。若用同一 Attention checkpoint 单独试记忆，开发专用工作副本设置 `association_memory_probe: true`，仅允许五/六槽与写入模式变化，不能封存成正式 final。训练适配需另立对照。
 
 比较同一设备上的冷启动和预热状态。记录每组计划、处理、及时、超时、丢弃的分母与真实 crop 覆盖率。按类别、序列与标注支持的场景报告事件，并做序列级配对差异。处理成本与 BDD 标注帧数须分别解释。缓存回放用于质量对照，不能使用其 FPS 论证检测实时性。若固定检测有足够余量，就停止扩张。只有固定方案确实碰到资源上限时才对照已有周期或一个路由策略，保留无切换、失败和超时的证据。
 
@@ -87,7 +126,7 @@ python -m drivesense run-experiments --matrix "$CORE_MATRIX" --config "$CORE_CON
 | P1-B　运动预测辅助计算分配 | 现有 Kalman、运动状态和轨迹预测接口已足以分析残差。只有当前运动信息确实不足，且因果的图像平面残差提供独立信息时申请测试一个额外因素。保持已有预测模型入口，按需单独授权选一个模型。 | 报告重现同 ID、错误刷新/漏刷新、额外 crop 与延迟。同时间预算无独立收益时停止。像素轨迹不支持真实速度、碰撞风险或驾驶行为推断。 |
 | P1-C　可学习的目标级资源分配 | 固定全画面检测，先运行真实启发式调度。反复出现优先级错误、资源浪费或身份退化且可由训练角色构造可信监督时，再提出一个轻量打分方案。 | 同预算比较真实 crop/时延及难例身份和首次发现，保留完整分母。监督不足、限时或质量收益不成立即回到原规则。 |
 
-**决策顺序。** 先过 S0/S1 的数据、检测类别与真实模型门禁，按开发集选可与训练共同使用的固定检测器和编码器。S2 训练一个关联模型，S3 完成四组质量与必要记忆对照，S4 验证实际时限并决定最终完整候选。固定系统达不到已定约束才开既有路由对照。若出现条件问题，先记录证据并提出独立申请。S5 在最终结果可见之前封存并跑一次，保留所有负结果、失败与退出记录。
+**决策顺序。** S0/S1 过数据、类、权重和真实前向门禁，固定一个检测器与 encoder。S2 重挖组版数据，依次训练 BCE 与竞争排序。S3 比较真实追踪，再完成四格；记忆用独立对照。S4 实际运行完整候选，若 Attention 入选则补同一 checkpoint 的全量和按需节拍配对。达到条件才重审 P1-A/B/C 或既有检测路由。S5 在最终结果可见前封存并跑一次，保留全部负结果、失败样本、退出记录和获准的运行视频。
 
 ## S5 · 单次封存与交付
 

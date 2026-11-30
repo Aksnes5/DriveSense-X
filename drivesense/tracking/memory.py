@@ -51,6 +51,7 @@ class AppearanceMemory:
         self.top_k = top_k
         self._items: list[MemoryItem] = []
         self.last_update: float | None = None
+        self.pending: MemoryItem | None = None
 
     @property
     def items(self) -> tuple[MemoryItem, ...]:
@@ -59,6 +60,7 @@ class AppearanceMemory:
     def clear(self) -> None:
         self._items.clear()
         self.last_update = None
+        self.pending = None
 
     def _weight(self, item: MemoryItem, timestamp: float) -> float:
         decay = 2.0 ** (-max(0.0, timestamp - item.timestamp) / self.half_life)

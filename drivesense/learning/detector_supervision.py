@@ -6,9 +6,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..core import load_config
 from ..datasets.bdd100k import ALIASES, TRACK_CLASSES, attributes, boxes_for, flag, frames, pixel_box, track_annotations
-from ..runtime import CacheReader, ready_frames
+from ..runtime import ready_frames
 from ..tracking.association import assign, pairwise_iou
 
 
@@ -83,17 +82,13 @@ def ignored_regions(row, width, height):
     return boxes
 
 
-def detector_frames(args, root: Path, samples, sequences):
+def detector_frames(args, root: Path, samples, sequences, cache, cfg):
     """Replay every cache row against raw frames, preserving empty detections and misses."""
-    cfg = load_config(args.detector_config.resolve())
-    if cfg.detector.kind != "yolo" or cfg.frame_stride != 1 or cfg.perturbation or cfg.fps not in (5, None):
-        raise ValueError("Association training requires unperturbed YOLO MOT detection caches at the original 5 FPS")
     observations = SimpleNamespace(source=str(root / "images" / "track" / args.split), source_kind="mot")
     truth = {}
     for sample in samples:
         truth.setdefault((sample.sequence, Path(sample.image).name), []).append(sample)
     annotations = track_annotations(root, args.split)
-    cache = CacheReader(args.detection_cache, cfg, observations, getattr(args, "cache_pin", None))
     current, labels = None, {}
     stream = ready_frames(observations, cfg)
     try:
@@ -124,10 +119,9 @@ def detector_frames(args, root: Path, samples, sequences):
             ignored = ignored_regions(raw, width, height)
             ids, states, counts = identify_proposals(keep, gt, ignored, args.minimum_iou, args.identity_margin)
             counts["outside_mot_classes"] += len(detections) - len(keep)
-            yield current, frame.timestamp, frame.image, keep, ids, states, counts
+            yield current, frame.index, frame.timestamp, frame.image, keep, ids, states, counts
         if labels or truth:
             raise ValueError("Detector cache did not cover the raw annotations or selected crop index")
         cache.finish()
     finally:
         stream.close()
-        cache.close()

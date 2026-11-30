@@ -18,16 +18,21 @@ class FeaturePlan:
     requested: tuple[int, ...]
     reused: dict[int, int]
     budget_skipped: int = 0
+    low_redundant_crops_omitted: int = 0
+    budget_slots_released: int = 0
+    budget_slots_reused: int = 0
 
 
 def plan_features(
     policy: str, available: list[int], ranked: dict[int, list[tuple[int, Geometry]]],
     tracks, detections, timestamp: float, frame_index: int, interval: int,
     max_feature_age: float, budget: int | None,
+    *, unused=(),
 ) -> FeaturePlan:
     priorities = {}
     reused = {}
-    for index in available:
+    unused_set = set(unused)
+    for index in (*available, *unused):
         candidates = ranked[index]
         best_id, geometry = candidates[0] if candidates else (None, None)
         track = tracks.get(best_id)
@@ -54,9 +59,15 @@ def plan_features(
             priority = 0.0
         if priority:
             priorities[index] = priority + .10 * detections[index].confidence
-        elif has_memory:
+        elif has_memory and index not in unused_set:
             reused[index] = best_id
     ordered = sorted(priorities, key=lambda index: (-priorities[index], index))
+    considered = [index for index in ordered if index not in unused_set]
+    omitted = len(ordered) - len(considered)
+    released = reused_slots = 0
     if budget is not None:
-        ordered = ordered[:budget]
-    return FeaturePlan(tuple(sorted(ordered)), reused, len(priorities) - len(ordered))
+        previous = ordered[:budget]
+        released = sum(index in unused_set for index in previous)
+        reused_slots = min(len(considered), budget) - len(previous) + released
+    requested = considered[:budget]
+    return FeaturePlan(tuple(sorted(requested)), reused, len(considered) - len(requested), omitted, released, reused_slots)

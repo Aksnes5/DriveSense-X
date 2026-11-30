@@ -1,10 +1,13 @@
 """Motion-conditioned detection-to-history cross-attention and supervised training."""
 
+from math import isfinite
+
 import numpy as np
 
 from ..datasets.common import digest_file
 from ..tracking import ASSOCIATION_FEATURE_NAMES
 from ..tracking.temporal import TOKEN_METADATA
+from .competition import GROUP_FORMAT, competition_groups, component_batches, ranking_loss, validate_groups
 from .training import run_epochs, seed_training
 
 
@@ -40,48 +43,89 @@ def build_temporal(torch, geometry, dimension, hidden, heads, *, contextual=Fals
 def dataset(path, split):
     from .association import read_candidate_data
 
-    vectors, targets, meta = read_candidate_data(path, split)
+    vectors, targets, meta = read_candidate_data(path, split, formal=True)
     with np.load(path, allow_pickle=False) as bundle:
-        if not {"query", "history", "valid"} <= set(bundle.files):
-            raise ValueError("Mine temporal candidates with --temporal-slots")
+        if not {"query", "history", "valid", "group_keys", "rank_trusted", "component"} <= set(bundle.files):
+            raise ValueError("Mine current grouped temporal candidates with --temporal-slots")
         query, history, valid = (bundle[key] for key in ("query", "history", "valid"))
+        keys, trusted, component = (bundle[key] for key in ("group_keys", "rank_trusted", "component"))
     if (query.ndim != 2 or query.shape[0] != len(vectors) or history.ndim != 3
             or not 1 <= history.shape[1] <= 16 or history.shape[0] != len(vectors)
             or history.shape[-1] != query.shape[-1] + TOKEN_METADATA
             or valid.shape != history.shape[:2] or valid.dtype != np.bool_
             or not np.isfinite(query).all() or not np.isfinite(history).all()
-            or not valid.any() or not meta.get("split_policy_sha256")):
+            or query.shape[-1] < 1 or history.shape[1] != meta["input_contract"]["slots"]
+            or not valid.any()):
         raise ValueError("Invalid temporal token dimensions, visual evidence or split policy")
+    mining = meta["input_contract"]["mining"]
+    components = validate_groups(keys, component, trusted, targets, meta["sequences"])
+    audit = meta.get("audit", {})
+    if (mining["sampling"] != GROUP_FORMAT or len(targets) != audit.get("edges_retained")
+            or len(components) != audit.get("components_retained") or audit.get("partial_components_retained") != 0
+            or len(targets) > mining["edge_capacity"] or max(map(len, components)) > mining["component_edge_limit"]):
+        raise ValueError("Invalid complete component sampling record")
     arrays = (vectors, query.astype(np.float32), history.astype(np.float32), valid, targets)
-    return arrays, meta
+    return arrays, meta, (keys, trusted, components)
+
+
+def temporal_objective(torch, logits, labels, positive_weight, groups, weight, margin, temperature):
+    bce = torch.nn.functional.binary_cross_entropy_with_logits(
+        logits, labels, pos_weight=logits.new_tensor(float(positive_weight)),
+    )
+    if weight == 0:
+        return bce
+    return bce + weight * ranking_loss(torch, logits, groups, margin, temperature)
 
 
 def train_temporal(args):
-    if args.batch_size < 2:
-        raise ValueError("Temporal association requires batch size at least two")
+    if args.batch_size < 2 or not all(isfinite(value) for value in
+                                      (args.ranking_weight, args.ranking_margin, args.ranking_temperature)):
+        raise ValueError("Temporal association requires batch size >=2 and finite ranking controls")
+    if args.ranking_weight < 0 or args.ranking_margin < 0 or args.ranking_temperature <= 0:
+        raise ValueError("Require nonnegative ranking weight/margin and positive temperature")
+    arrays, meta, grouping = dataset(args.input, "train")
+    keys, trusted, components = grouping
+    component_batches(components, args.batch_size, args.seed)
+    if args.ranking_weight and not any(competition_groups(keys, trusted, arrays[-1])):
+        raise ValueError("Ranking requires at least one complete trusted competition group")
     torch = seed_training(args.seed, args.deterministic)
-    arrays, meta = dataset(args.input, "train")
     slots, dimension = arrays[2].shape[1], arrays[1].shape[-1]
     architecture = "temporal-transformer" if args.contextual else "temporal-cross-attention"
     state = {"kind": "association", "schema_version": 1, "architecture": architecture,
              "hidden": args.hidden, "heads": args.heads, "slots": slots, "embedding_dimension": dimension,
-             "data_sha256": digest_file(args.input)["sha256"], **meta,
-             "training_protocol": {"seed": args.seed, "lr": args.lr, "deterministic": args.deterministic}}
+              "data_sha256": digest_file(args.input)["sha256"], **meta,
+              "training_objective": "bidirectional-competition-v1" if args.ranking_weight else "weighted-bce-v1",
+              "training_protocol": {
+                  "seed": args.seed, "lr": args.lr, "deterministic": args.deterministic,
+                  "batch_size": args.batch_size, "accumulate": args.accumulate,
+                  "nominal_effective_batch": args.batch_size * args.accumulate,
+                  "sampling": GROUP_FORMAT, "ranking_weight": args.ranking_weight,
+                  "ranking_margin": args.ranking_margin, "ranking_temperature": args.ranking_temperature,
+              }}
     model = build_temporal(torch, len(ASSOCIATION_FEATURE_NAMES), dimension, args.hidden, args.heads,
                            contextual=args.contextual)
-    tensors = torch.utils.data.TensorDataset(*(torch.from_numpy(array) for array in arrays))
+    tensors = torch.utils.data.TensorDataset(torch.arange(len(keys)), *(torch.from_numpy(array) for array in arrays))
     positive_weight = (len(arrays[-1]) - arrays[-1].sum()) / arrays[-1].sum()
 
     def batches(epoch, device):
-        generator = torch.Generator().manual_seed(args.seed + epoch)
-        return torch.utils.data.DataLoader(tensors, batch_size=args.batch_size, shuffle=True, generator=generator,
-                                           pin_memory=device.type == "cuda")
+        batches_by_component = component_batches(components, args.batch_size, args.seed + epoch)
+        loader = torch.utils.data.DataLoader(tensors, batch_sampler=batches_by_component,
+                                             generator=torch.Generator().manual_seed(args.seed + epoch),
+                                             pin_memory=device.type == "cuda")
+        loader.effective_examples = [
+            sum(map(len, batches_by_component[start:start + args.accumulate]))
+            for start in range(0, len(batches_by_component), args.accumulate)
+        ]
+        return loader
 
     def objective(net, batch, device):
-        *inputs, labels = (value.to(device, non_blocking=True) for value in batch)
+        indices = batch[0].numpy()
+        *inputs, labels = (value.to(device, non_blocking=True) for value in batch[1:])
         logits = net(*inputs).float()
-        return torch.nn.functional.binary_cross_entropy_with_logits(
-            logits, labels, pos_weight=logits.new_tensor(float(positive_weight)),
+        groups = competition_groups(keys[indices], trusted[indices], arrays[-1][indices]) if args.ranking_weight else None
+        return temporal_objective(
+            torch, logits, labels, positive_weight, groups,
+            args.ranking_weight, args.ranking_margin, args.ranking_temperature,
         )
 
     return run_epochs(torch, model, args, state, batches, objective)
