@@ -29,6 +29,8 @@ The example offers 5 frames/s with a 200 ms processed-result deadline. This is a
 
 Detection misses are measured against the normalized boxes after detector thresholds. A matching input rejected by the tracker confidence threshold has its own count. An eligible unmatched detection is an association failure. A tentative ID lacks sufficient confirmation hits. An emitted ID that differs from the prior visible episode is a reappearance identity failure. Missing labels without an explicit occlusion flag are visibility gaps. Initial-frame identities are left-censored. Follow-up counters at 0, 1 and 2 annotation intervals include hits, observed misses, end-of-visibility and sequence-boundary censoring.
 
+The offline event protocol is now `bdd-mot-visible-events-v2`. It maximizes class-aware coverage at IoU ≥ 0.5 before optimizing total IoU. Equal optima can leave individual coverage, stage or identity unresolved. Those cases have explicit observation and follow-up counters. Per-frame eligible and matched totals aggregate by class across episodes. Late and dropped observations stay in the event denominators and are excluded from that detector coverage total. The final seal binds the event protocol and implementation. Use one protocol per comparison and keep legacy results versioned. [P0 correction and compatibility](P0_EVENT_EVALUATION_CORRECTION.md)
+
 ## Acceptance and stopping rules
 
 - Freeze the detector class panel, thresholds, deadline, acceptable onset miss and identity deltas, and minimum worthwhile resource benefit on development. The routed COCO-to-BDD path has no dedicated rider class. Disclose class coverage and compare per-class and per-sequence observations.

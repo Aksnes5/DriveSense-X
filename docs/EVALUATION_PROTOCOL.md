@@ -11,6 +11,10 @@ python -m drivesense evaluate-mot --ground-truth "$RAW/labels/box_track_20/val" 
 
 For QDTrack, pass the baseline run's `predictions/` folder. It uses validated per-sequence BDD JSON. The wrapper maps newer/older schema fields and supplies legacy NumPy dtype names inside the pinned evaluator modules. Source files in the pinned archive stay untouched.
 
+## Offline visible events
+
+Use `evaluate-events` with native-stride, attribution-enabled MOT predictions and their original annotations. The `bdd-mot-visible-events-v2` report records class-gated maximum coverage at IoU ≥ 0.5 and uses total IoU to break coverage ties. If equally optimal assignments disagree on whether an individual object has coverage, its event attribution is unresolved. If they only disagree on the track stage or ID, detection coverage is still known. Use `detector_coverage` for class and sequence totals over timely or unpaced observations. Compare events under one protocol version. [Geometry example, denominators and seal compatibility](P0_EVENT_EVALUATION_CORRECTION.md)
+
 ## Detection and conditions
 
 ~~~bash

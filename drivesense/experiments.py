@@ -255,7 +255,10 @@ def execute(args):
                     events = evaluate_events(Namespace(
                         ground_truth=args.ground_truth, predictions=prediction, output=event_file,
                     ))
-                    metrics["events"] = {"output": str(event_file), "by_class": events["by_class"]}
+                    metrics["events"] = {
+                        "output": str(event_file), "protocol": events["protocol"],
+                        "by_class": events["by_class"], "detector_coverage": events["detector_coverage"],
+                    }
             record.update({"status": "passed", "result": metrics})
         except Exception as exc:
             # Separate process-level stage jobs can retry a failed case without invalidating successful siblings.

@@ -1,6 +1,6 @@
 # Ubuntu 24.04 和 RTX A6000 服务器交接
 
-当前交付以冻结单车核心方案为准。先读 [本版执行说明](SERVER_EXECUTION_PROMPT.md) 与 [核心协议](FINAL_SCOPE_IMPLEMENTATION.md)，按单独批准的验证范围选择任务。下文保留 V1.2 环境与历史实验参考。所有真实数据、GPU 与性能验证仍为 `SERVER_VALIDATION_PENDING`。
+当前交付以冻结单车核心方案为准。先读 [本版执行说明](SERVER_EXECUTION_PROMPT.md) 与 [事件 v2 兼容说明](P0_EVENT_EVALUATION_CORRECTION.md)，按单独批准的验证范围选择任务。下文保留 V1.2 环境与历史实验参考。所有真实数据、GPU 与性能验证仍为 `SERVER_VALIDATION_PENDING`。
 
 ## 检出交付版本
 
