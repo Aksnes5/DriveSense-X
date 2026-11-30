@@ -139,6 +139,9 @@ class AdaptiveTracker:
         self.last_debug: list[dict] = []
         self.last_candidates: list[AssociationCandidate] = []
         self.last_assignments: dict[int, int] = {}
+        self.last_detection_outcomes: dict[int, dict] = {}
+        self.last_feature_candidates = 0
+        self.last_feature_budget = None
         self.last_feature_plan = FeaturePlan((), {})
         self.learned_pairs = 0
         self.temporal_visual_pairs = 0
@@ -151,7 +154,7 @@ class AdaptiveTracker:
         return (
             self._routing_ambiguity,
             sum(track.misses > 0 for track in active) / max(1, len(active)),
-            min(1., float(np.mean([track.motion.uncertainty for track in active])) / 10.) if active else 0.,
+            float(np.mean([track.motion.uncertainty for track in active])) if active else 0.,
         )
 
     def invalidate_appearance(self):
@@ -216,13 +219,14 @@ class AdaptiveTracker:
             self.temporal_visual_pairs, self.last_temporal = previous_temporal
             raise
 
-        high, selected, geometry, planned, features, feature_calls, qualities, high_matches, low_matches = step
-        self._routing_ambiguity = max((item.ambiguity for item in geometry.values()), default=0.)
+        high, selected, geometry, ambiguity, planned, features, feature_calls, qualities, high_matches, low_matches = step
+        self._routing_ambiguity = ambiguity
         config = self.config
         if features:
             self._embedding_dimension = len(next(iter(features.values())))
         track_ids = list(self._tracks)
         self.last_assignments = {}
+        matches = dict(high_matches + low_matches)
         matched_high = {index for _, index in high_matches}
         for track_id, index in high_matches + low_matches:
             track = self._tracks[track_id]
@@ -242,6 +246,8 @@ class AdaptiveTracker:
                 self._create_track(index, detections[index], timestamp, features.get(index), qualities[index])
 
         self.last_feature_plan = planned
+        self.last_feature_candidates = len(selected) - sum(index in embeddings for index in selected)
+        self.last_feature_budget = self._feature_limit(feature_budget)
         self._last_timestamp = timestamp
         self.metrics.frames += 1
         self.metrics.detections += len(detections)
@@ -252,10 +258,22 @@ class AdaptiveTracker:
             cache_hits = sum(self.last_assignments.get(track_id) == index for index, track_id in planned.reused.items())
             self.metrics.cache_hits += cache_hits
             self.metrics.cache_misses += len(selected) - sum(index in embeddings for index in selected) - cache_hits
-        return [
-            self._tracks[track_id].snapshot() for track_id in sorted(self.last_assignments)
-            if self._tracks[track_id].hits >= config.confirm_hits
-        ]
+        eligible = set(selected)
+        self.last_detection_outcomes = {
+            index: {"state": "unassigned" if index in eligible else "below_tracker_threshold"}
+            for index in range(len(detections))
+        }
+        emitted = []
+        for track_id, index in sorted(self.last_assignments.items()):
+            track = self._tracks[track_id]
+            confirmed = track.hits >= config.confirm_hits
+            self.last_detection_outcomes[index] = {
+                "state": "confirmed" if confirmed else "tentative",
+                "track_id": track_id, "assignment": "matched" if track_id in matches else "new",
+            }
+            if confirmed:
+                emitted.append(track.snapshot())
+        return emitted
 
     def _associate_frame(self, detections, embeddings, timestamp, frame, encoder, feature_budget, refresh_features):
         config = self.config
@@ -266,6 +284,8 @@ class AdaptiveTracker:
         ]
         selected = high + low
         geometry, ranked = self._geometry(detections, selected)
+        best_pair_ambiguity = [pairs[0][1].ambiguity for pairs in ranked.values() if pairs]
+        ambiguity = float(np.mean(best_pair_ambiguity)) if best_pair_ambiguity else 0.
         planned, features, feature_calls = self._appearance(
             detections, selected, embeddings, ranked, timestamp, frame, encoder, feature_budget, refresh_features,
         )
@@ -282,7 +302,7 @@ class AdaptiveTracker:
             [track_id for track_id in track_ids if track_id not in assigned],
             low, detections, geometry, features, qualities, timestamp, "low",
         )
-        return high, selected, geometry, planned, features, feature_calls, qualities, high_matches, low_matches
+        return high, selected, geometry, ambiguity, planned, features, feature_calls, qualities, high_matches, low_matches
 
     def _check_dimensions(self, embeddings):
         dimensions = {len(vector) for vector in embeddings.values()}
@@ -339,11 +359,10 @@ class AdaptiveTracker:
         for index, column in columns.items():
             column.sort(reverse=True)
             for score, track_id in column:
-                competitor_col = self._competitor(column, track_id)
-                competitor_row = self._competitor(rows[track_id], index)
-                competitor = max(competitor_col, competitor_row)
-                gap = max(0.0, score - competitor)
-                ambiguity = max(0.0, 1 - gap / config.ambiguity_margin) if competitor >= 0 else 0.0
+                ambiguity = max(
+                    self._ambiguity(column, score, config.ambiguity_margin),
+                    self._ambiguity(rows[track_id], score, config.ambiguity_margin),
+                )
                 original = lookup[(track_id, index)]
                 updated = Geometry(original.iou, original.distance, ambiguity)
                 lookup[(track_id, index)] = updated
@@ -351,21 +370,25 @@ class AdaptiveTracker:
         return lookup, ranked
 
     @staticmethod
-    def _competitor(scores, index):
-        if not scores:
-            return -1.0
-        if scores[0][1] != index:
-            return scores[0][0]
-        return scores[1][0] if len(scores) > 1 else -1.0
+    def _ambiguity(scores, score, margin):
+        if len(scores) < 2:
+            return 0.
+        best, runner_up = scores[0][0], scores[1][0]
+        # A distant alternative cannot make either the best pair or the scene ambiguous.
+        return max(0., 1 - max(best - runner_up, best - score) / margin)
 
-    def _appearance(self, detections, selected, supplied, ranked, timestamp, frame, encoder, override, refresh):
-        if encoder is None or frame is None:
-            return FeaturePlan((), {}), supplied, 0
+    def _feature_limit(self, override):
         limit = self.config.max_features
         if override is not None:
             limit = min(limit, override) if limit is not None else override
         if self.config.scheduler == "budget" and limit is None:
             limit = 16
+        return limit
+
+    def _appearance(self, detections, selected, supplied, ranked, timestamp, frame, encoder, override, refresh):
+        if encoder is None or frame is None:
+            return FeaturePlan((), {}), supplied, 0
+        limit = self._feature_limit(override)
         candidates = [index for index in selected if index not in supplied]
         planned = plan_features(
             "full" if refresh else self.config.scheduler, candidates, ranked, self._tracks, detections, timestamp,

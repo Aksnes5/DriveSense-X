@@ -9,6 +9,7 @@ from scipy.optimize import linear_sum_assignment
 from .memory import AppearanceEvidence
 
 
+ASSOCIATION_FEATURE_SCHEMA = "geometry-best-competition-v2"
 ASSOCIATION_FEATURE_NAMES = (
     "iou", "appearance_similarity", "motion_consistency", "uncertainty", "detection_confidence",
     "track_age", "lost_duration", "feature_quality", "memory_consistency", "ambiguity", "has_appearance",

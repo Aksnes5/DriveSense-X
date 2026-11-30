@@ -27,7 +27,7 @@ def natural_key(path: Path) -> tuple:
                  for part in re.split(r"(\d+)", path.name))
 
 
-def image_frames(directory: Path, fps: float, stride: int):
+def image_frames(directory: Path, fps: float, stride: int, before_decode=None):
     from PIL import Image
 
     images = sorted(
@@ -38,6 +38,8 @@ def image_frames(directory: Path, fps: float, stride: int):
         raise ValueError(f"No images found in {directory}")
     for index in range(0, len(images), stride):
         path = images[index]
+        if before_decode is not None:
+            before_decode()
         with Image.open(path) as image:
             rgb = np.asarray(image.convert("RGB"))
         yield Frame(directory.name, index, path.name, index / fps, rgb)
@@ -68,7 +70,7 @@ def video_frames(source: Path | int, fps: float | None, stride: int):
         capture.release()
 
 
-def source_frames(source: str, kind: str, *, fps=None, stride=1):
+def source_frames(source: str, kind: str, *, fps=None, stride=1, selected_sequences=None, before_decode=None):
     if kind == "camera":
         yield from video_frames(int(source), fps, stride)
         return
@@ -81,14 +83,15 @@ def source_frames(source: str, kind: str, *, fps=None, stride=1):
     if not path.is_dir():
         raise ValueError(f"Missing local image directory: {path}")
     if kind == "sequence":
-        yield from image_frames(path, fps or 30.0, stride)
+        yield from image_frames(path, fps or 30.0, stride, before_decode)
         return
     sequences = [folder for folder in sorted(path.iterdir(), key=natural_key)
                  if folder.is_dir() and not folder.name.startswith(".")]
     if not sequences:
         raise ValueError(f"No sequences in {path}")
     for directory in sequences:
-        yield from image_frames(directory, fps or 5.0, stride)
+        if selected_sequences is None or directory.name in selected_sequences:
+            yield from image_frames(directory, fps or 5.0, stride, before_decode)
 
 
 @dataclass(frozen=True)

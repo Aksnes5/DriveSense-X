@@ -1,0 +1,29 @@
+{
+  "detector": {
+    "kind": "rfdetr",
+    "rf_variant": "small",
+    "weights": "../weights/rf-detr-small.pth",
+    "class_space": "coco",
+    "resolution": 512,
+    "confidence": 0.1
+  },
+  "encoder_checkpoint": "../runs/appearance-dinov3-projection/last.pt",
+  "run_profile": "trained-appearance",
+  "tracker_kind": "adaptive",
+  "tracker": {
+    "association": "heuristic",
+    "scheduler": "full",
+    "max_features": null,
+    "memory_policy": "diversity",
+    "memory_capacity": 6,
+    "record_candidates": false
+  },
+  "event_audit": true,
+  "device": "cuda:0",
+  "precision": "fp32",
+  "seed": 19,
+  "fps": 5,
+  "frame_stride": 1,
+  "batch_size": 1,
+  "queue_size": 2
+}

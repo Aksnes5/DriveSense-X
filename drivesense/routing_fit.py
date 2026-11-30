@@ -14,7 +14,7 @@ from .datasets.bdd100k import TRACK_CLASSES, frames, pixel_box
 from .datasets.common import digest_file, read_json, write_json
 from .datasets.partitions import load_policy
 from .evaluation import mot_ground_truth, recorded_results
-from .routing import SIGNALS
+from .routing import ROUTER_FORMAT, SIGNALS
 from .tracking.association import assign, pairwise_iou
 
 
@@ -64,6 +64,8 @@ def fit(args):
     if (role not in ("train", "development") or scope.get("policy_sha256") != digest or not selected
             or selected - policy[role] or selected & policy["final"]):
         raise ValueError("Router fitting cannot read final sequences and requires an explicit training or development scope")
+    if left.get("routing_signal_schema") != ROUTER_FORMAT:
+        raise ValueError("Capture both fixed-model traces with the current routing signal schema")
     classes = left["config"]["routing"].get("shared_classes") or TRACK_CLASSES
     x, y, counts, annotations, observed = [], [], {}, {}, set()
     previous, expected = None, 0
@@ -123,7 +125,7 @@ def fit(args):
     if not result.success:
         raise ValueError(f"Router optimizer failed: {result.message}")
     state = {
-        "format": "drivesense-logistic-router-v1", "feature_names": list(SIGNALS), "weights": result.x.tolist(),
+        "format": ROUTER_FORMAT, "feature_names": list(SIGNALS), "weights": result.x.tolist(),
         "detectors": left["routing_detectors"], "precision": left["config"]["precision"],
         "policy_sha256": digest, "sequences": sorted(selected), "role": role,
         "shared_classes": left["config"]["routing"].get("shared_classes"),
@@ -139,9 +141,14 @@ def fit(args):
 
 def pareto(args):
     points, scope = [], None
+    mode = getattr(args, "mode", "offline")
+    latency_field = "ready_p95_ms" if mode == "offline" else "scheduled_p95_ms"
     for record in read_json(args.results):
         result = record.get("result", {})
-        if record["status"] != "passed" or result.get("wall_fps") is None or not result.get("mot"):
+        observed_mode = result.get("measurement_mode", "offline")
+        if record["status"] != "passed" or observed_mode != mode or not result.get("mot"):
+            continue
+        if mode == "offline" and result.get("wall_fps") is None:
             continue
         contract = (result["evaluation_scope"], result.get("source_contract"))
         if not all(contract) or scope is not None and contract != scope:
@@ -150,19 +157,25 @@ def pareto(args):
         value = result["mot"]
         for key in args.metric.split("."):
             value = value[key]
-        latency = result["ready_to_result_latency"]["p95_ms"]
-        if not np.isfinite([value, latency]).all():
-            raise ValueError("Pareto comparison requires finite accuracy and online p95 latency")
-        points.append({"case": record["case"], "accuracy": value, "ready_p95_ms": latency,
-                       "wall_fps": result["wall_fps"]})
+        stats = (result["ready_to_result_latency"] if mode == "offline"
+                 else result["paced_replay"]["scheduled_to_result_latency"])
+        latency = stats["p95_ms"]
+        if latency is None or not np.isfinite([value, latency]).all():
+            raise ValueError("Pareto comparison requires finite accuracy and measured p95 latency")
+        point = {"case": record["case"], "accuracy": value, latency_field: latency}
+        if mode == "offline":
+            point["wall_fps"] = result["wall_fps"]
+        else:
+            point["frame_counts"] = result["frame_counts"]
+        points.append(point)
     if not points:
         raise ValueError("No comparable live MOT results")
     best, frontier = float("-inf"), []
-    for point in sorted(points, key=lambda p: (p["ready_p95_ms"], -p["accuracy"], p["case"])):
+    for point in sorted(points, key=lambda p: (p[latency_field], -p["accuracy"], p["case"])):
         if point["accuracy"] > best:
             best = point["accuracy"]
             frontier.append(point)
-    result = {"metric": args.metric, "points": points, "pareto": frontier}
+    result = {"metric": args.metric, "measurement_mode": mode, "points": points, "pareto": frontier}
     write_json(args.output, result)
     return result
 
@@ -182,6 +195,7 @@ def main():
     report.add_argument("--results", type=Path, required=True)
     report.add_argument("--output", type=Path, required=True)
     report.add_argument("--metric", required=True, help="Dot-delimited path in result.mot")
+    report.add_argument("--mode", choices=("offline", "paced_replay"), default="offline")
     args = entry.parse_args()
     print(json.dumps(args.handler(args), indent=2))
 

@@ -4,14 +4,14 @@ import gc
 import math
 from hashlib import sha256
 from collections import Counter
-from dataclasses import asdict, is_dataclass, replace
+from dataclasses import asdict, dataclass, is_dataclass, replace
 from itertools import groupby, islice
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter, sleep
 
 import numpy as np
 
-from .core import CudaMeasurements, ExperimentConfig, Frame, array_sha256, read_lines, runtime_manifest
+from .core import CudaMeasurements, ExperimentConfig, Frame, array_sha256, read_lines, runtime_manifest, validate_replay
 from .core import summarize_latencies
 from .datasets.bdd100k import DET_CLASSES, TRACK_CLASSES
 from .datasets.common import atomic_file, digest_file, json_line, write_json
@@ -223,9 +223,40 @@ class CacheReader:
         self.records.close()
 
 
-def ready_frames(args, cfg: ExperimentConfig, selected_sequences=None):
+class ReplaySchedule:
+    """Clock a fixed offered workload even when decoding or inference falls behind."""
+
+    def __init__(self, fps, deadline_ms):
+        self.fps = fps
+        self.deadline = deadline_ms / 1000
+        self.origin = None
+        self.scheduled = None
+        self.frames = 0
+
+    def next_arrival(self):
+        now = perf_counter()
+        if self.origin is None:
+            self.origin = now
+        self.scheduled = self.origin + self.frames / self.fps
+        self.frames += 1
+        if now < self.scheduled:
+            sleep(self.scheduled - now)
+
+    def milliseconds_from_origin(self, stamp):
+        return (stamp - self.origin) * 1000 if stamp is not None else None
+
+
+@dataclass(frozen=True)
+class ReadyFrame:
+    frame: Frame
+    ready: float
+    scheduled: float | None
+
+
+def ready_frames(args, cfg: ExperimentConfig, selected_sequences=None, replay=None):
     """Timestamp each decoded and perturbed frame before placing it in prefetch."""
-    source = source_frames(args.source, args.source_kind, fps=cfg.fps, stride=cfg.frame_stride)
+    source = source_frames(args.source, args.source_kind, fps=cfg.fps, stride=cfg.frame_stride,
+                           selected_sequences=selected_sequences, before_decode=replay.next_arrival if replay else None)
     perturb = PerturbedSource(**cfg.perturbation)
 
     def stamped():
@@ -234,7 +265,7 @@ def ready_frames(args, cfg: ExperimentConfig, selected_sequences=None):
                 if selected_sequences is not None and frame.sequence not in selected_sequences:
                     continue
                 frame = perturb.apply(frame, cfg.seed)
-                yield frame, perf_counter()
+                yield ReadyFrame(frame, perf_counter(), replay.scheduled if replay else None)
         finally:
             source.close()
 
@@ -243,29 +274,31 @@ def ready_frames(args, cfg: ExperimentConfig, selected_sequences=None):
 
 def ordered_batches(frames, size: int):
     """Yield bounded detector batches without mixing video sequences."""
-    for _, sequence in groupby(frames, key=lambda pair: pair[0].sequence):
+    for _, sequence in groupby(frames, key=lambda item: item.frame.sequence):
         while batch := list(islice(sequence, size)):
             yield batch
 
 
-def detection_batches(frames, policy, source_kind, cache=None):
+def detection_batches(frames, policy, source_kind, cache=None, replay=None):
     """Emit sequential rows with amortized detector time and batch-level timings."""
-    size = 1 if cache is not None else policy.batch_limit(source_kind)
+    size = 1 if cache is not None or replay is not None else policy.batch_limit(source_kind)
     sequence = None
     for batch in ordered_batches(frames, size):
-        if batch[0][0].sequence != sequence:
-            sequence = batch[0][0].sequence
+        if batch[0].frame.sequence != sequence:
+            sequence = batch[0].frame.sequence
             policy.reset()
         started = perf_counter()
-        if cache is not None:
-            frame, ready_at = batch[0]
-            detections, choice = cache.take(frame)
-            yield frame, ready_at, detections, choice, milliseconds(started), None
+        if replay is not None and started >= batch[0].scheduled + replay.deadline:
+            yield batch[0], None, [], None, None, None
             continue
-        outputs, choice = policy.predict_batch([frame for frame, _ in batch])
+        if cache is not None:
+            detections, choice = cache.take(batch[0].frame)
+            yield batch[0], started, detections, choice, milliseconds(started), None
+            continue
+        outputs, choice = policy.predict_batch([item.frame for item in batch])
         batch_ms = milliseconds(started)
-        for index, ((frame, ready_at), detections) in enumerate(zip(batch, outputs, strict=True)):
-            yield frame, ready_at, detections, {
+        for index, (arrival, detections) in enumerate(zip(batch, outputs, strict=True)):
+            yield arrival, started, detections, {
                 **choice, "batch_size": len(batch), "cold_load_ms": choice["cold_load_ms"] if index == 0 else 0.0,
             }, batch_ms / len(batch), batch_ms if index == 0 else None
 
@@ -273,6 +306,8 @@ def detection_batches(frames, policy, source_kind, cache=None):
 def cache_detections(args, cfg: ExperimentConfig, detector_factory=create_detector) -> dict:
     from .cache_contract import CACHE_VERSION, configured_identities, detector_contract
 
+    if cfg.replay_fps is not None or cfg.replay_deadline_ms is not None:
+        raise ValueError("Generate detection caches with unpaced, complete inputs")
     contract = detector_contract(cfg, args)
     models = configured_identities(cfg)
     if "detector" not in models:
@@ -295,7 +330,8 @@ def cache_detections(args, cfg: ExperimentConfig, detector_factory=create_detect
         }) + "\n")
         frames = ready_frames(args, cfg)
         try:
-            for frame, ready_at, detections, choice, elapsed, batch_ms in detection_batches(frames, policy, args.source_kind):
+            for arrival, _, detections, choice, elapsed, batch_ms in detection_batches(frames, policy, args.source_kind):
+                frame = arrival.frame
                 policy.observe(detections, frame.image.shape[0] * frame.image.shape[1], elapsed)
                 latencies.append(elapsed)
                 if batch_ms is not None:
@@ -306,7 +342,7 @@ def cache_detections(args, cfg: ExperimentConfig, detector_factory=create_detect
                     "detections": [{"bbox": detection.bbox, "confidence": detection.confidence,
                                     "class_id": detection.class_id} for detection in detections],
                 }) + "\n")
-                ready_latency.append(milliseconds(ready_at))
+                ready_latency.append(milliseconds(arrival.ready))
             if not latencies:
                 raise ValueError("Source produced no frames")
         finally:
@@ -460,6 +496,12 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
     if output.exists():
         raise ValueError(f"Output already exists: {output}")
     required_appearance, learned = require_tracking_inputs(cfg)
+    validate_replay(cfg)
+    replay = None
+    if cfg.replay_fps is not None:
+        if args.cache or args.video or args.source_kind not in ("mot", "sequence"):
+            raise ValueError("Paced replay requires a live model on an image sequence, without cache or video rendering")
+        replay = ReplaySchedule(cfg.replay_fps, cfg.replay_deadline_ms)
     if cfg.run_profile not in ("demo", "geometry-smoke") and args.video:
         raise ValueError("Render videos through the demo workflow, outside the formal measurement")
     if getattr(args, "cache_pin", None) and not args.cache:
@@ -492,6 +534,11 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
         raise ValueError("Formal refresh requires trained or explicitly frozen pretrained weights")
     if learned and cfg.run_profile != "demo" and getattr(tracker, "scorer", None) is None:
         raise ValueError("Required learned association scorer did not load")
+    if learned and cfg.event_audit and cfg.run_profile != "demo":
+        from .tracking.association import ASSOCIATION_FEATURE_SCHEMA
+
+        if getattr(tracker.scorer, "feature_schema", None) != ASSOCIATION_FEATURE_SCHEMA:
+            raise ValueError("Formal event attribution requires an association checkpoint built from the current feature schema")
     forecast = build_forecaster(cfg.forecast, cfg.device)
     policy = DetectorPolicy(cfg, timing, detector_factory)
     manifest = runtime_manifest(cfg, include_models=cache_path is None)
@@ -516,6 +563,9 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
     modules["appearance_provenance"] = encoder_meta if encoder is not None else None
     modules["refresh_appearance_provenance"] = refresh_meta if refresh_encoder is not None else None
     if policy.router is not None:
+        from .routing import ROUTER_FORMAT
+
+        manifest["routing_signal_schema"] = ROUTER_FORMAT
         modules["routing"] = policy.router.spec.strategy
         manifest["routing_detectors"] = policy.router.identities
         if policy.router.training is not None and scope is not None:
@@ -523,12 +573,19 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
             if training.get("policy_sha256") != scope["policy_sha256"] or set(training["sequences"]) & set(scope["sequences"]):
                 raise ValueError("Router checkpoint violates the sealed sequence policy")
     manifest.update({"run_profile": cfg.run_profile, "effective_modules": modules})
+    mode = "paced_replay" if replay is not None else "cache_replay" if cache_path is not None else "offline"
+    manifest["measurement_mode"] = mode
+    if cfg.event_audit:
+        manifest["detection_attribution"] = 1
     expected_modules = getattr(args, "expected_modules", {})
     validate_modules(expected_modules, {"effective_modules": modules}, metadata_only=True)
     sequence, time_previous = None, 0.0
     timing.start()
     detector_ms, tracker_ms, per_frame_ms = [], [], []
     detect_batches_ms, ready_latency = [], []
+    arrival_latency, queue_latency = [], []
+    frame_statuses, feature_limits = Counter(), Counter()
+    eligible_crops = skipped_by_cap = 0
     encoder_calls, encoder_crops, throttled_frames = 0, 0, 0
     cache_hits, cache_misses = 0, 0
     learned_pairs = temporal_visual_pairs = 0
@@ -545,7 +602,7 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
 
     writer = VideoWriter(args.video.resolve()) if args.video else None
     cache = None
-    frames = ready_frames(args, cfg, selected if cache_path is None else None)
+    frames = ready_frames(args, cfg, selected if cache_path is None else None, replay=replay)
     try:
         fps = video_rate(args, cfg) if writer else None
         if cache_path is not None:
@@ -555,10 +612,28 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
         start = perf_counter()
         with atomic_file(output) as handle:
             handle.write(json_line({"type": "tracks", "version": 1, "manifest": manifest}) + "\n")
-            for frame, ready_at, detections, choice, detect_ms, batch_ms in detection_batches(
-                frames, policy, args.source_kind, cache,
+            for arrival, started, detections, choice, detect_ms, batch_ms in detection_batches(
+                frames, policy, args.source_kind, cache, replay,
             ):
+                frame, ready_at = arrival.frame, arrival.ready
                 if selected is not None and frame.sequence not in selected:
+                    continue
+                signature = frame_signature(frame)
+                row = {"frame": signature}
+                if cfg.routing or replay is not None or getattr(args, "measure_source_identity", False):
+                    row["rgb_sha256"] = array_sha256(frame.image)
+                    source_identity.update(json_line([signature, row["rgb_sha256"]]).encode())
+                if replay is not None:
+                    row["replay"] = {
+                        "scheduled_ms": replay.milliseconds_from_origin(arrival.scheduled),
+                        "ready_ms": replay.milliseconds_from_origin(ready_at),
+                        "started_ms": replay.milliseconds_from_origin(started),
+                    }
+                if choice is None:
+                    frame_statuses["dropped"] += 1
+                    row["replay"].update(status="dropped", reason="deadline_before_detection", finished_ms=None)
+                    row.update(detector=None, tracks=[], detections=[])
+                    handle.write(json_line(row) + "\n")
                     continue
                 frame_started = perf_counter()
                 if frame.sequence != sequence:
@@ -580,10 +655,13 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                 active_encoder = encoder
                 refresh = False
                 before = encoder_crops
+                throttle_reasons = []
                 if cfg.tracker_kind == "adaptive":
-                    filtered = policy.memory_pressure() or bool(
-                        cfg.latency_budget_ms and time_previous > cfg.latency_budget_ms
-                    )
+                    if policy.memory_pressure():
+                        throttle_reasons.append("gpu_memory_floor")
+                    if cfg.latency_budget_ms and time_previous > cfg.latency_budget_ms:
+                        throttle_reasons.append("previous_frame_latency")
+                    filtered = bool(throttle_reasons)
                     throttled_frames += int(filtered)
                     if cfg.refresh_interval:
                         stats = tracker.routing_observation()
@@ -616,20 +694,43 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                 current_ms = detect_ms + milliseconds(frame_started)
                 if writer:
                     writer.write(frame, tracks, rows, fps=fps, elapsed=current_ms, detector=choice, label=cfg.tracker_kind)
-                row = {
-                    "frame": frame_signature(frame), "detector": choice, "tracks": rows,
+                row.update({
+                    "detector": choice, "tracks": rows,
                     "track_ms": track_ms, "detect_ms": detect_ms, "compute_ms": current_ms,
                     "frame_ready_to_result_ms": milliseconds(ready_at),
                     "metrics": printable(getattr(tracker, "metrics", {})),
-                }
-                if cfg.routing or getattr(args, "measure_source_identity", False):
-                    row["rgb_sha256"] = array_sha256(frame.image)
-                    source_identity.update(json_line([row["frame"], row["rgb_sha256"]]).encode())
+                })
+                if cfg.event_audit:
+                    row["detections"] = [
+                        {"class_id": item.class_id, "bbox": item.bbox, "confidence": item.confidence,
+                         **tracker.last_detection_outcomes[index]}
+                        for index, item in enumerate(detections)
+                    ]
+                if encoder is not None and cfg.tracker_kind == "adaptive":
+                    extracted = encoder_crops - before
+                    eligible = tracker.last_feature_candidates
+                    capped = tracker.last_feature_plan.budget_skipped
+                    eligible_crops += eligible
+                    skipped_by_cap += capped
+                    if capped and not throttle_reasons:
+                        throttle_reasons.append("refresh_or_tracker_crop_cap" if refresh else "tracker_crop_cap")
+                    feature_limits.update(throttle_reasons)
+                    row["appearance_work"] = {
+                        "eligible_crops": eligible, "encoded_crops": extracted, "skipped_by_cap": capped,
+                        "effective_crop_cap": tracker.last_feature_budget, "limit_reasons": throttle_reasons,
+                    }
                 if cfg.refresh_interval:
                     row["appearance_refresh"] = {"requested": refresh, "new_crops": encoder_crops - before,
                                                  "space": "refresh" if refresh and refresh_encoder is active_encoder else "primary"}
                 if args.debug:
                     row["association_debug"] = printable(getattr(tracker, "last_debug", []))
+                if replay is not None:
+                    finished = perf_counter()
+                    status = "timely" if finished <= arrival.scheduled + replay.deadline else "late"
+                    frame_statuses[status] += 1
+                    row["replay"].update(status=status, finished_ms=replay.milliseconds_from_origin(finished))
+                    arrival_latency.append((finished - arrival.scheduled) * 1000)
+                    queue_latency.append((started - ready_at) * 1000)
                 handle.write(json_line(row) + "\n")
                 time_previous = detect_ms + milliseconds(frame_started)
                 signal = tracker.routing_observation() if policy.router is not None and hasattr(tracker, "routing_observation") else None
@@ -640,14 +741,17 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                 ready_latency.append(milliseconds(ready_at))
                 if batch_ms is not None:
                     detect_batches_ms.append(batch_ms)
-            if not per_frame_ms:
+            if not per_frame_ms and not frame_statuses["dropped"]:
                 raise ValueError("Source produced no frames")
+            if replay is not None and replay.frames != sum(frame_statuses.values()):
+                raise RuntimeError("Paced replay accounting lost a scheduled input frame")
             if cache is not None:
                 cache.finish()
             learned_pairs += getattr(tracker, "learned_pairs", 0)
             temporal_visual_pairs += getattr(tracker, "temporal_visual_pairs", 0)
             if required_appearance and encoder_crops == 0:
-                raise ValueError("Formal visual run produced no embeddings; check detections and feature budget")
+                raise ValueError(f"Formal visual run produced no embeddings; check detections and feature budget "
+                                 f"(processed={len(per_frame_ms)}, dropped={frame_statuses['dropped']})")
             if learned and cfg.run_profile != "demo" and learned_pairs == 0:
                 raise ValueError("Formal learned run scored no association candidates")
             if cfg.run_profile != "demo" and getattr(getattr(tracker, "scorer", None), "temporal_slots", 0) and not temporal_visual_pairs:
@@ -672,17 +776,30 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
     cache_misses += getattr(metrics, "cache_misses", 0)
     adaptive = cfg.tracker_kind == "adaptive"
     throughput = len(per_frame_ms) / (perf_counter() - start)
+    processed = len(per_frame_ms)
+    dropped, timely, late = (frame_statuses[key] for key in ("dropped", "timely", "late"))
     result = {
-        "output": str(output), "wall_fps": throughput if cache is None else None,
+        "output": str(output), "measurement_mode": mode,
+        "wall_fps": throughput if mode == "offline" else None,
+        "offline_throughput_fps": throughput if mode == "offline" else None,
         "cache_replay_fps": throughput if cache is not None else None, "setup_ms": setup_ms,
+        "paced_replay": ({
+            "offered_fps": replay.fps, "deadline_ms": cfg.replay_deadline_ms,
+            "scheduled_to_result_latency": summarize_latencies(arrival_latency),
+            "ready_to_start_latency": summarize_latencies(queue_latency),
+        } if replay is not None else None),
+        "frame_counts": {"planned": processed + dropped, "processed": processed, "dropped": dropped,
+                         "timely": timely if replay else None, "late": late if replay else None,
+                         "timeouts": late + dropped if replay else None},
         "run_profile": cfg.run_profile, "effective_modules": modules, "learned_pairs": learned_pairs,
         "temporal_visual_pairs": temporal_visual_pairs,
         "appearance_refresh_frames": refresh_frames, "appearance_refresh_crops": refresh_crops,
         "evaluation_scope": scope,
         "source_contract": ({"frames_sha256": source_identity.hexdigest(), "frame_stride": cfg.frame_stride,
                              "configured_fps": cfg.fps, "source_kind": args.source_kind, "device": cfg.device,
-                             "precision": cfg.precision, "queue_size": cfg.queue_size}
-                            if cfg.routing or getattr(args, "measure_source_identity", False) else None),
+                             "precision": cfg.precision, "queue_size": cfg.queue_size,
+                             "replay_fps": cfg.replay_fps, "replay_deadline_ms": cfg.replay_deadline_ms}
+                            if cfg.routing or replay is not None or getattr(args, "measure_source_identity", False) else None),
         "detector_calls": dict(policy.model_calls) if cache is None else None,
         "detector_frames": dict(policy.model_frames) if cache is None else None,
         "foundation_detector_calls": policy.model_calls["rfdetr"] if cache is None else None,
@@ -701,6 +818,11 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
         "peak_torch_reserved_vram_mb": timing.peak_reserved_mb(),
         "feature_call_scope": "external_crop_encoder_callbacks",
         "encoded_crops": encoder_crops, "average_embedding_batch": encoder_crops / encoder_calls if encoder_calls else None,
+        "appearance_coverage": ({
+            "eligible_crops": eligible_crops, "encoded_crops": encoder_crops, "skipped_by_cap": skipped_by_cap,
+            "coverage": encoder_crops / eligible_crops if eligible_crops else None,
+            "limited_frames_by_reason": dict(feature_limits),
+        } if encoder is not None and adaptive else None),
         "appearance_backbone_forwards": getattr(encoder, "forward_calls", None),
         "refresh_appearance_backbone_forwards": getattr(refresh_encoder, "forward_calls", None),
         "feature_cache_hits": cache_hits if adaptive else None,

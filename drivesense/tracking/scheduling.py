@@ -17,6 +17,7 @@ class Geometry:
 class FeaturePlan:
     requested: tuple[int, ...]
     reused: dict[int, int]
+    budget_skipped: int = 0
 
 
 def plan_features(
@@ -58,4 +59,4 @@ def plan_features(
     ordered = sorted(priorities, key=lambda index: (-priorities[index], index))
     if budget is not None:
         ordered = ordered[:budget]
-    return FeaturePlan(tuple(sorted(ordered)), reused)
+    return FeaturePlan(tuple(sorted(ordered)), reused, len(priorities) - len(ordered))

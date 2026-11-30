@@ -1,15 +1,14 @@
-# DriveSense-X: Foundation Model-Enhanced Adaptive Temporal Perception for Autonomous Driving
+# DriveSense-X: Resource-Aware Temporal Perception for Autonomous Driving
 
-DriveSense-X is a research framework for visual perception in driving videos. It combines foundation-model appearance, causal cross-architecture detection, temporal identity memory and attention-based association. Road scenes change with traffic, lighting and occlusion. The framework measures how selective computation and visual history affect tracking accuracy and online latency under the same evaluation conditions.
+DriveSense-X studies resource-aware single-vehicle perception in driving videos. Its core compares fixed full-frame detection with exhaustive or selective appearance extraction, temporal memory and identity association. It measures first-visible detection, track confirmation, identity continuity and latency under the same inputs. Cross-architecture detector routing remains an experimental comparison. [Core protocol](docs/FINAL_SCOPE_IMPLEMENTATION.md)
 
 ## Architecture
 
 ~~~mermaid
 flowchart LR
-    A[Video or image sequence] --> B[Causal selection of YOLO or RF-DETR, or verified fixed cache]
-    B --> C[Motion prediction and selective DINO appearance encoding]
-    C --> D[Temporal memory and attention association]
-    D -->|Prior tracking uncertainty| B
+    A[Video or image sequence] --> B[Fixed detection or verified detector cache]
+    B --> C[Motion prediction and exhaustive or selective appearance encoding]
+    C --> D[Temporal memory and heuristic or attention association]
     D --> E[Tracks and optional 2D forecasts]
     E --> F[Evaluation, runtime reports, and annotated video]
 ~~~

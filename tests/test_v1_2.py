@@ -17,7 +17,7 @@ from drivesense.gates import require_tracking_inputs, validate_modules
 from drivesense.learning.foundation import pool_tokens, token_layout
 from drivesense.prototypes import feature_boxes, mask_box
 from drivesense.rf_detr import RFDETRDetector, prepare
-from drivesense.routing import CrossArchitectureRouter
+from drivesense.routing import CrossArchitectureRouter, ROUTER_FORMAT, SIGNALS
 from drivesense.routing_fit import fit, pareto
 from drivesense.runtime import infer, cache_detections
 from drivesense.tracking import AdaptiveTracker, Detection, TrackerConfig
@@ -150,7 +150,7 @@ def test_learned_route_trains_with_matching_causal_traces(tmp_path):
         header = {"type": "tracks", "version": 1, "manifest": {
             "config": {"routing": {"strategy": f"fixed-{slot}"}, "frame_stride": 1, "precision": "fp32"},
             "source": {"kind": "mot"}, "effective_modules": {"routing": f"fixed-{slot}"},
-            "routing_detectors": identities, "evaluation_scope": scope,
+            "routing_detectors": identities, "evaluation_scope": scope, "routing_signal_schema": ROUTER_FORMAT,
         }}
         rows = [header]
         for i in range(6):
@@ -159,7 +159,7 @@ def test_learned_route_trains_with_matching_causal_traces(tmp_path):
                 "frame": {"sequence": "road", "name": f"{i}.jpg", "index": i, "width": 1280, "height": 720},
                 "rgb_sha256": f"{i:064x}", "compute_ms": 3. if slot == "light" else 12.,
                 "detector": {"name": slot, "model_sha256": identities[slot]["sha256"], "cold_load_ms": 0.,
-                             "routing": {"features": [float(i % 2)] * 10}},
+                             "routing": {"features": [float(i % 2)] * len(SIGNALS)}},
                 "tracks": [{"bbox": [100, 100, 200, 200], "class_id": 2}] if found else [],
             })
         traces[slot] = tmp_path / f"{slot}.jsonl"

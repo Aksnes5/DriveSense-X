@@ -15,8 +15,9 @@ from .datasets.common import read_json
 
 SIGNALS = (
     "count", "small_fraction", "low_confidence", "ambiguity", "lost_fraction", "motion_uncertainty",
-    "darkness", "softness", "scene_change", "previous_latency",
+    "darkness", "softness", "scene_change", "previous_latency", "empty_observation",
 )
+ROUTER_FORMAT = "drivesense-logistic-router-v2"
 STRATEGIES = ("fixed-light", "fixed-heavy", "periodic", "confidence", "scene", "uncertainty", "budget", "learned")
 MODEL_SLOTS = ("light", "heavy")
 
@@ -101,7 +102,7 @@ class CrossArchitectureRouter:
         if self.spec.checkpoint:
             self.training = read_json(local_file(self.spec.checkpoint, "learned router"))
             if (
-                self.training.get("format") != "drivesense-logistic-router-v1"
+                self.training.get("format") != ROUTER_FORMAT
                 or self.training.get("feature_names") != list(SIGNALS)
                 or self.training.get("detectors") != self.identities
                 or self.training.get("precision") != cfg.precision
@@ -110,7 +111,7 @@ class CrossArchitectureRouter:
                 or self.training.get("role") not in ("train", "development")
                 or not self.training.get("sequences")
             ):
-                raise ValueError("Router checkpoint is incompatible with these detector identities or precision")
+                raise ValueError("Router checkpoint is incompatible with the current signal schema or detector contract")
             self.weights = np.asarray(self.training["weights"], dtype=np.float64)
             if self.weights.shape != (len(SIGNALS) + 1,) or not np.isfinite(self.weights).all():
                 raise ValueError("Invalid router coefficients")
@@ -123,11 +124,13 @@ class CrossArchitectureRouter:
         self.last_heavy = -1
         self.previous_image = None
         self.past = np.zeros(7, dtype=np.float64)
+        self.empty_observation = None
 
     def observe(self, boxes, area, elapsed, tracking=None):
         small = sum((d.bbox[2] - d.bbox[0]) * (d.bbox[3] - d.bbox[1])
                     < self.cfg.detector.small_object_area * area for d in boxes)
         tracking = tracking or (0., 0., 0.)
+        self.empty_observation = not boxes
         latency_reference = self.cfg.latency_budget_ms or 33.33
         self.past[:] = (
             min(1., len(boxes) / 40.), small / max(1, len(boxes)),
@@ -141,7 +144,7 @@ class CrossArchitectureRouter:
         change = float(np.abs(current - previous).mean()) if previous is not None and current.shape == previous.shape else 0.
         gradient = (np.abs(np.diff(current, axis=0)).mean() + np.abs(np.diff(current, axis=1)).mean()) / 2
         return np.asarray([*self.past[:6], 1 - current.mean(), 1 - min(1., 8 * gradient),
-                           min(1., 3 * change), self.past[6]], dtype=np.float64)
+                           min(1., 3 * change), self.past[6], float(self.empty_observation is True)], dtype=np.float64)
 
     def choose(self, image, *, pressure=False, elapsed_ms=0.):
         features = self.features(image)
@@ -163,16 +166,16 @@ class CrossArchitectureRouter:
             target = "heavy" if self.frame_count - self.last_heavy >= self.spec.refresh_interval else "light"
             reason = "periodic_refresh" if target == "heavy" else "between_refreshes"
         else:
-            count, small, low, ambiguity, lost, uncertainty, dark, soft, change, latency = features
+            count, small, low, ambiguity, lost, uncertainty, dark, soft, change, latency, empty = features
             if mode == "confidence":
-                typed_score = .8 * low + .2 * small
+                typed_score = .45 if empty else .8 * low + .2 * small
             elif mode == "scene":
                 typed_score = .3 * count + .3 * small + .15 * dark + .1 * soft + .15 * change
             elif mode == "uncertainty":
                 typed_score = .30 * ambiguity + .25 * lost + .25 * uncertainty + .20 * small
             elif mode == "budget":
                 typed_score = .18 * count + .22 * small + .16 * low + .28 * max(ambiguity, uncertainty, lost) + .16 * change
-                typed_score = max(0., typed_score - .15 * latency)
+                typed_score = max(0., typed_score + .10 * empty - .15 * latency)
             else:
                 typed_score = float(expit(features @ self.weights[:-1] + self.weights[-1]))
             if self.current == "heavy":
@@ -186,7 +189,8 @@ class CrossArchitectureRouter:
         if target == "heavy":
             self.last_heavy = self.frame_count
         self.frame_count += 1
-        return target, {"reason": reason, "switched": switched, "score": typed_score, "features": features.tolist()}
+        return target, {"reason": reason, "switched": switched, "score": typed_score, "features": features.tolist(),
+                        "prior_detection_empty": self.empty_observation}
 
     def normalize(self, slot, detections):
         calibration = (self.spec.calibration or {}).get(slot)

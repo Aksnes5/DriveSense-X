@@ -12,6 +12,8 @@ def require_tracking_inputs(cfg):
     association = cfg.tracker.get("association", "heuristic")
     appearance_required = cfg.run_profile in VISUAL_PROFILES
     learned = association == "learned" and cfg.tracker_kind == "adaptive"
+    if cfg.event_audit and cfg.tracker_kind != "adaptive":
+        raise ValueError("Detection-stage attribution requires the adaptive tracker")
     if (type(cfg.refresh_interval) is not int or cfg.refresh_interval < 0
             or not 0 <= cfg.refresh_uncertainty <= 1 or type(cfg.refresh_budget) is not int or cfg.refresh_budget < 1):
         raise ValueError("Invalid active appearance refresh schedule")
@@ -76,6 +78,8 @@ def validate_modules(expect, result, *, metadata_only=False):
         "appearance_mode": appearance.get("mode"),
         "association_architecture": effective.get("association_architecture"),
         "routing": effective.get("routing"),
+        "scheduler": effective.get("scheduler"),
+        "association": effective.get("association"),
     }
     measured = {
         "require_switches": bool(result.get("model_switches")),

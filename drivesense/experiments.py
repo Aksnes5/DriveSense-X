@@ -11,6 +11,41 @@ from .core import load_config, runtime_manifest
 from .datasets.common import digest_file, file_name, json_line, read_json, write_json
 from .gates import require_tracking_inputs
 
+CORE_PROTOCOL = "drivesense-frozen-core-v1"
+
+
+def core_evidence(args, policy):
+    """Bind the selected final RGB files, raw annotations and implemented event protocol."""
+    from .datasets.acquisition import IMAGE_SUFFIXES
+    from .datasets.partitions import verified_membership
+    from .events import EVENT_PROTOCOL
+
+    if not getattr(args, "source", None) or not getattr(args, "ground_truth", None):
+        raise ValueError("The core final seal requires --source and --ground-truth")
+    source = Path(args.source).resolve()
+    if source.name != "val" or source.parent.name != "track":
+        raise ValueError("The core final seal uses the official images/track/val directory")
+    verified_membership(source, policy, "val")
+    image_identity = sha256()
+    labels, counts = {}, {}
+    for name in sorted(policy["final"]):
+        images = sorted(path for path in (source / name).iterdir()
+                        if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES)
+        if not images:
+            raise ValueError(f"No final input images in {name}")
+        counts[name] = len(images)
+        for path in images:
+            image_identity.update(json_line([name, path.name, digest_file(path)["sha256"]]).encode())
+        labels[name] = digest_file(args.ground_truth / f"{name}.json")["sha256"]
+    package = Path(__file__).resolve().parent
+    implementation = sha256()
+    for path in sorted(package.rglob("*.py")):
+        implementation.update(json_line([path.relative_to(package).as_posix(), digest_file(path)["sha256"]]).encode())
+    return {
+        "images_sha256": image_identity.hexdigest(), "frames_per_sequence": counts, "labels_sha256": labels,
+        "event_protocol": EVENT_PROTOCOL, "implementation_sha256": implementation.hexdigest(),
+    }
+
 
 def merge(base: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
     result = dict(base)
@@ -26,6 +61,9 @@ def resolve(matrix: Path, base_config: Path, selected: list[str] | None) -> list
     definitions = read_json(matrix)
     if definitions.get("version") != 1 or not isinstance(definitions.get("cases"), dict):
         raise ValueError("Expected an experiment matrix with version 1 and a cases object")
+    protocol = definitions.get("protocol")
+    if protocol not in (None, CORE_PROTOCOL):
+        raise ValueError("Unknown experiment matrix protocol")
     cases = definitions["cases"]
     names = list(dict.fromkeys(selected)) if selected else list(cases)
     missing = set(names) - cases.keys()
@@ -57,6 +95,8 @@ def resolve(matrix: Path, base_config: Path, selected: list[str] | None) -> list
                 overrides[key] = str((matrix.parent / overrides[key]).resolve())
         config = merge(base, overrides)
         case = {"case": name, "label": item["label"], "cache": item.get("cache", True), "config": config}
+        if protocol:
+            case["protocol"] = protocol
         # Preserve the sealed identity of legacy cases.
         for key in ("expect", "unavailable"):
             if key in item:
@@ -90,6 +130,9 @@ def case_identity(case, cfg, args):
     if not config.get("refresh_interval") and not config.get("refresh_encoder_checkpoint"):
         for key in ("refresh_encoder_checkpoint", "refresh_interval", "refresh_uncertainty", "refresh_budget"):
             config.pop(key, None)
+    for key, default in (("event_audit", False), ("replay_fps", None), ("replay_deadline_ms", None)):
+        if config.get(key, default) == default:
+            config.pop(key, None)
     canonical["config"] = config
     return {
         "case_sha256": sha256(json_line(canonical).encode()).hexdigest(),
@@ -101,6 +144,7 @@ def case_identity(case, cfg, args):
 
 def execute(args):
     plan = resolve(args.matrix.resolve(), args.config.resolve(), args.case)
+    is_core = any(case.get("protocol") == CORE_PROTOCOL for case in plan)
     if args.command == "run-experiments" and (args.output / "results.json").exists():
         raise ValueError("Use a new output directory for a new attempt; previous results are preserved")
     if getattr(args, "seal_final", False) and (args.output / "final-seal.json").exists():
@@ -120,13 +164,15 @@ def execute(args):
 
             if not args.split_policy:
                 raise ValueError("A final seal requires --split-policy")
-            load_policy(args.split_policy)
+            policy = load_policy(args.split_policy)
             seal = {
                 "version": 1, "policy_sha256": digest_file(args.split_policy)["sha256"],
                 "cases": {
                     case["case"]: case_identity(case, configs[case["case"]], args) for case in plan
                 },
             }
+            if is_core:
+                seal["core_evidence"] = core_evidence(args, policy)
             seal_path = args.output / "final-seal.json"
             write_json(seal_path, seal)
             result.update({"final_seal": str(seal_path), "final_seal_sha256": digest_file(seal_path)["sha256"]})
@@ -139,6 +185,9 @@ def execute(args):
         raise ValueError("Tracking metrics require --source-kind mot")
     if getattr(args, "cache_pin", None) and not args.cache:
         raise ValueError("--cache-pin requires --cache")
+    if is_core and (args.source_kind != "mot" or not args.ground_truth
+                    or getattr(args, "evaluation_role", None) not in ("development", "final")):
+        raise ValueError("Core cases require official BDD MOT annotations and a development or final scope")
     scope = None
     seal = None
     if args.source_kind == "mot":
@@ -163,6 +212,11 @@ def execute(args):
             if seal.get("version") != 1 or seal.get("policy_sha256") != scope["policy_sha256"]:
                 raise ValueError("Final seal does not match the selected sequence policy")
             scope["final_seal_sha256"] = digest_file(args.final_seal)["sha256"]
+            if is_core:
+                evidence = core_evidence(args, policy)
+                if seal.get("core_evidence") != evidence:
+                    raise ValueError("Core final inputs, implementation or event protocol changed after sealing")
+                scope["core_evidence"] = evidence
     records = []
     for case in plan:
         name = case["case"]
@@ -194,6 +248,14 @@ def execute(args):
                 metrics["mot"] = evaluate_mot(Namespace(
                     ground_truth=args.ground_truth, predictions=prediction, output=args.output / f"{name}.mot.json",
                 ))["metrics"]
+                if cfg.event_audit:
+                    from .events import evaluate_events
+
+                    event_file = args.output / f"{name}.events.json"
+                    events = evaluate_events(Namespace(
+                        ground_truth=args.ground_truth, predictions=prediction, output=event_file,
+                    ))
+                    metrics["events"] = {"output": str(event_file), "by_class": events["by_class"]}
             record.update({"status": "passed", "result": metrics})
         except Exception as exc:
             # Separate process-level stage jobs can retry a failed case without invalidating successful siblings.

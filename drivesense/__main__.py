@@ -83,11 +83,12 @@ def parser():
     appearance.add_argument("--device", default="cpu")
     appearance.add_argument("--precision", choices=("fp32", "fp16"), default="fp32")
 
-    for name in ("evaluate-mot", "evaluate-detection"):
+    for name in ("evaluate-mot", "evaluate-detection", "evaluate-events"):
         evaluator = sub.add_parser(name, help=f"Compute established metrics for {name.split('-')[1]}")
         evaluator.add_argument("--ground-truth", type=Path, required=True)
-        evaluator.add_argument("--predictions", type=Path, required=True,
-                               help="DriveSense-X JSONL, or a QDTrack prediction directory for MOT")
+        prediction_help = ("DriveSense-X JSONL or a QDTrack prediction directory" if name == "evaluate-mot"
+                           else "DriveSense-X JSONL")
+        evaluator.add_argument("--predictions", type=Path, required=True, help=prediction_help)
         evaluator.add_argument("--output", type=Path, required=True)
         if name == "evaluate-detection":
             evaluator.add_argument("--group-by", nargs="*", choices=("weather", "scene", "timeofday"), default=[])
@@ -126,6 +127,8 @@ def parser():
             experiment.add_argument("--final-seal", type=Path)
         else:
             experiment.add_argument("--seal-final", action="store_true", help="Freeze case configs and model/cache digests")
+            experiment.add_argument("--source", help="BDD image directory for the core final seal")
+            experiment.add_argument("--ground-truth", type=Path, help="BDD raw annotations for the core final seal")
 
     split = sub.add_parser("make-sequence-policy", help="Seal disjoint BDD100K MOT train, development and final sequences")
     split.add_argument("--root", type=Path, required=True)
@@ -191,6 +194,10 @@ def run(args):
         from .evaluation import evaluate_detection, evaluate_mot
 
         return (evaluate_mot if args.command == "evaluate-mot" else evaluate_detection)(args)
+    if args.command == "evaluate-events":
+        from .events import evaluate_events
+
+        return evaluate_events(args)
     if args.command in ("experiment-plan", "run-experiments"):
         from .experiments import execute
 

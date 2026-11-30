@@ -45,7 +45,8 @@ def mot_ground_truth(row: dict, index: int, identities: dict) -> dict:
 
 def mot_prediction(row: dict, index: int) -> dict:
     labels = []
-    for item in row["tracks"]:
+    timely = row.get("replay", {}).get("status") not in ("late", "dropped")
+    for item in row["tracks"] if timely else ():
         class_id = item["class_id"]
         if not 0 <= class_id < len(TRACK_CLASSES):
             continue
@@ -163,8 +164,14 @@ def evaluate_mot(args) -> dict:
         stride = header["manifest"]["config"]["frame_stride"]
         prediction_digests = {args.predictions.name: digest_file(args.predictions)["sha256"]}
         method = header["manifest"]
+    scope = method.get("evaluation_scope")
+    paths = (sorted(args.ground_truth.glob("*.json")) if scope is None else
+             [args.ground_truth / f"{file_name(name, 'BDD sequence')}.json" for name in scope["sequences"]])
+    annotation_digests = {path.name: digest_file(path)["sha256"] for path in paths}
+    sealed = (scope or {}).get("core_evidence", {}).get("labels_sha256")
+    if sealed is not None and annotation_digests != {f"{name}.json": digest for name, digest in sealed.items()}:
+        raise ValueError("Tracking annotations changed after core sealing")
     with TemporaryDirectory(prefix="drivesense-trackeval-") as directory:
-        scope = method.get("evaluation_scope")
         gt_root, trackers, counts = format_mot(
             args.ground_truth, rows, Path(directory), stride, None if scope is None else scope["sequences"],
         )
@@ -209,7 +216,7 @@ def evaluate_mot(args) -> dict:
     result = {
         "method": "TrackEval BDD100K validation", "frame_stride": stride, "frames_per_sequence": counts,
         "predictions_sha256": prediction_digests, "run_provenance": method, "evaluator": installation,
-        "annotation_sha256": {path.name: digest_file(path)["sha256"] for path in sorted(args.ground_truth.glob("*.json"))},
+        "annotation_sha256": annotation_digests,
         "metrics": {category: stats(entry) for category, entry in combined.items()},
     }
     write_json(args.output, result)

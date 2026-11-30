@@ -9,6 +9,7 @@ from PIL import Image
 
 from ..datasets.bdd100k import TRACK_CLASSES, find_root
 from ..datasets.common import atomic_file, digest_file, write_json
+from ..tracking.association import ASSOCIATION_FEATURE_SCHEMA
 from .appearance import load_appearance_encoder, load_checkpoint, torch_module
 from .data import read_samples
 from .training import run_epochs, seed_training
@@ -57,6 +58,7 @@ def load_association_scorer(checkpoint, device="cpu"):
             return model(*inputs).sigmoid().cpu().numpy()
 
     score.architecture = architecture
+    score.feature_schema = state.get("feature_schema")
     score.temporal_slots = state.get("slots", 0)
     score.embedding_dimension = state.get("embedding_dimension")
     score.appearance_sha256 = state["appearance_sha256"]
@@ -229,6 +231,7 @@ def build_association_data(args):
         raise ValueError(f"Need both positive and negative admissible pairs: {dict(statistics)}")
     metadata = {
         "split": args.split, "features": feature_names, "sequences": sorted(observed_sequences),
+        "feature_schema": ASSOCIATION_FEATURE_SCHEMA,
         "appearance_sha256": digest_file(args.checkpoint)["sha256"],
         "index_sha256": digest_file(args.index)["sha256"],
         "seed": args.seed, "observation_source": "yolo-cache" if cache_path else "jittered-ground-truth",
@@ -243,6 +246,7 @@ def build_association_data(args):
         np.savez_compressed(
             handle, x=np.concatenate(result_features), y=np.concatenate(result_labels),
             split=np.asarray(args.split), features=np.asarray(feature_names), sequences=np.asarray(sorted(observed_sequences)),
+            feature_schema=np.asarray(ASSOCIATION_FEATURE_SCHEMA),
             appearance_sha256=np.asarray(metadata["appearance_sha256"]), index_sha256=np.asarray(metadata["index_sha256"]),
             split_policy_sha256=np.asarray(policy_sha or ""), capped=np.asarray(bool(args.max_frames)),
             observation_source=np.asarray(metadata["observation_source"]),
@@ -274,7 +278,7 @@ def read_candidate_data(path, split):
             "appearance_sha256": bundle["appearance_sha256"].item(),
             "index_sha256": bundle["index_sha256"].item(),
             **{key: bundle[key].item() or None for key in (
-                "split_policy_sha256", "observation_source", "detection_cache_sha256",
+                "split_policy_sha256", "observation_source", "detection_cache_sha256", "feature_schema",
             ) if key in bundle},
         }
     return x.astype(np.float32, copy=False), y.astype(np.float32), metadata
@@ -361,6 +365,8 @@ def evaluate_association(args):
         inputs = [x]
     if set(metadata["sequences"]) & set(state["sequences"]):
         raise ValueError("Sequence leakage between association training and validation")
+    if metadata.get("feature_schema") != state.get("feature_schema"):
+        raise ValueError("Association validation candidates use a different feature schema")
     if metadata["appearance_sha256"] != state["appearance_sha256"]:
         raise ValueError("Association evaluation requires the appearance checkpoint used in training")
     if not metadata.get("split_policy_sha256") or metadata["split_policy_sha256"] != state.get("split_policy_sha256"):

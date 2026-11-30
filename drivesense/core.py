@@ -89,6 +89,20 @@ class ExperimentConfig:
     refresh_interval: int = 0
     refresh_uncertainty: float = .25
     refresh_budget: int = 8
+    replay_fps: float | None = None
+    replay_deadline_ms: float | None = None
+    event_audit: bool = False
+
+
+def validate_replay(cfg):
+    if (cfg.replay_fps is None) != (cfg.replay_deadline_ms is None):
+        raise ConfigurationError("Paced replay requires both replay_fps and replay_deadline_ms")
+    if cfg.replay_fps is not None:
+        if not all(type(value) in (int, float) and math.isfinite(value) and value > 0
+                   for value in (cfg.replay_fps, cfg.replay_deadline_ms)):
+            raise ConfigurationError("Paced replay requires finite positive cadence and deadline")
+        if cfg.batch_size != 1:
+            raise ConfigurationError("Paced replay runs one scheduled frame per detector call")
 
 
 def config_values(cls, data: dict) -> dict:
@@ -139,6 +153,9 @@ def load_config(path: Path) -> ExperimentConfig:
                                "trained-appearance", "learned-association", "full-system"):
         raise ConfigurationError("Unknown run_profile")
     validate_detector_config(settings)
+    validate_replay(cfg)
+    if type(cfg.event_audit) is not bool:
+        raise ConfigurationError("event_audit must be a boolean")
     if cfg.routing:
         from .routing import load_routing
 

@@ -97,7 +97,8 @@ def detector_frames(args, root: Path, samples, sequences):
     current, labels = None, {}
     stream = ready_frames(observations, cfg)
     try:
-        for frame, _ in stream:
+        for arrival in stream:
+            frame = arrival.frame
             detections, _ = cache.take(frame)
             if frame.sequence not in sequences:
                 continue

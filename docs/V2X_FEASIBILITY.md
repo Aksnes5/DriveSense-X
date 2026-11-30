@@ -1,0 +1,10 @@
+# Optional vehicle-to-infrastructure replay design
+
+The frozen system is single-vehicle and uses 2D image coordinates. This design records a future independent feasibility gate for genuinely unobserved targets near intersections. It has no runtime integration and cannot block the core experiments.
+
+1. Start only after separate authorization and a lawful, complete V2X-Seq-SPD held-out sequence with both camera sides, calibration, raw label timing and authentic pre-fusion predictions or matching model weights. The official ImVoxelNet camera baseline outputs 3D boxes for its Car setup. Verify data and weights terms independently of the Apache-2.0 software license. [SPD dataset and baseline](https://github.com/AIR-THU/DAIR-V2X/blob/c885c54af0c34bc515fa9ca8b5e8fda76a15462c/docs/get_started_spd.md)
+2. Export two actual detector streams before fusion and hash their provenance. The upstream single-side evaluation writes ground-truth boxes in its result pickles. Label-based Oracle experiments need their own source and outputs. [Upstream prediction output caveat](https://github.com/AIR-THU/DAIR-V2X/blob/c885c54af0c34bc515fa9ca8b5e8fda76a15462c/v2x/eval.py#L47-L62)
+3. Resolve source frame, time, units, camera and LiDAR extrinsics, vehicle pose and the paired SPD offset before matching in a common 3D frame. Verify the time relation of camera captures to target annotations. Two image-space boxes cannot be fused directly.
+4. An independent object replay can publish source, sequence, message ID, capture time, coordinate frame, calibration version, and typed 3D detections. Record actual serialized bytes and message age. Reject late, duplicate or unaligned packets. Compare vehicle-only, full roadside and byte-limited roadside on the same truth, with an empty-input fallback. Identify missed-to-caught and false additions. Label network effects as simulated.
+
+Missing authorization, real paired predictions or geometry stops the extension. Joint computation and communication would require a new approval and evidence on the same scene, modality and metric. BDD single-vehicle results and separate V2X 3D measurements cannot establish that joint benefit.

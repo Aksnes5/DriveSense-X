@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "protocol": "drivesense-frozen-core-v1",
+  "cases": {
+    "quality-full-heuristic": {
+      "label": "Fixed cache, full appearance, heuristic association",
+      "expect": {"routing": null, "scheduler": "full", "association": "heuristic"}
+    },
+    "quality-selective-heuristic": {
+      "label": "Fixed cache, selective appearance, heuristic association",
+      "expect": {"routing": null, "scheduler": "ambiguity", "association": "heuristic"},
+      "overrides": {"tracker": {"scheduler": "ambiguity", "max_features": 32}}
+    },
+    "quality-full-attention": {
+      "label": "Fixed cache, full appearance, trained cross-attention",
+      "expect": {"routing": null, "scheduler": "full", "association_architecture": "temporal-cross-attention"},
+      "overrides": {"run_profile": "learned-association", "tracker": {"association": "learned"}, "association_checkpoint": "../runs/temporal-cross-attention/last.pt"}
+    },
+    "quality-selective-attention": {
+      "label": "Fixed cache, selective appearance, trained cross-attention",
+      "expect": {"routing": null, "scheduler": "ambiguity", "association_architecture": "temporal-cross-attention"},
+      "overrides": {"run_profile": "learned-association", "tracker": {"association": "learned", "scheduler": "ambiguity", "max_features": 32}, "association_checkpoint": "../runs/temporal-cross-attention/last.pt"}
+    },
+    "paced-reference-full": {
+      "label": "Fixed detector, full appearance, paced input",
+      "cache": false,
+      "expect": {"routing": null, "scheduler": "full", "association": "heuristic"},
+      "overrides": {"replay_fps": 5, "replay_deadline_ms": 200}
+    },
+    "paced-reference-selective": {
+      "label": "Same fixed detector, selective appearance, paced input",
+      "cache": false,
+      "expect": {"routing": null, "scheduler": "ambiguity", "association": "heuristic"},
+      "overrides": {"tracker": {"scheduler": "ambiguity", "max_features": 32}, "replay_fps": 5, "replay_deadline_ms": 200}
+    },
+    "paced-alternate-full": {
+      "label": "Alternate fixed detector, full appearance, paced input",
+      "cache": false,
+      "expect": {"routing": null, "scheduler": "full", "association": "heuristic"},
+      "overrides": {"detector": {"kind": "yolo", "rf_variant": null, "weights": "../weights/yolo11n.pt", "resolution": 640}, "replay_fps": 5, "replay_deadline_ms": 200}
+    }
+  }
+}
