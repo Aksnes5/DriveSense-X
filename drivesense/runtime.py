@@ -1,0 +1,481 @@
+"""Run a detector and tracker on an ordered local frame stream."""
+
+import math
+from dataclasses import asdict, is_dataclass
+from itertools import groupby, islice
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+
+from .core import CudaMeasurements, ExperimentConfig, Frame, array_sha256, read_lines, runtime_manifest
+from .core import summarize_latencies
+from .datasets.bdd100k import DET_CLASSES, TRACK_CLASSES
+from .datasets.common import atomic_file, digest_file, json_line, write_json
+from .detectors import UltralyticsDetector
+from .sources import PerturbedSource, opencv, prefetch, source_frames
+from .tracking import AdaptiveTracker, Detection, TrackerConfig
+
+
+def milliseconds(start: float) -> float:
+    return (perf_counter() - start) * 1000
+
+
+def frame_signature(frame: Frame) -> dict:
+    return {
+        "sequence": frame.sequence, "index": frame.index, "name": frame.name,
+        "time_seconds": frame.timestamp, "width": frame.image.shape[1], "height": frame.image.shape[0],
+    }
+
+
+class DetectorPolicy:
+    """Select model and resolution from the previous frame's uncertainty proxies."""
+
+    def __init__(self, config: ExperimentConfig, timing: CudaMeasurements, factory=UltralyticsDetector):
+        self.config = config
+        self.timing = timing
+        self.factory = factory
+        self.models = {}
+        self.reset()
+
+    def reset(self):
+        self.count = 0
+        self.small_fraction = 0.0
+        self.previous_ms = 0.0
+
+    def observe(self, boxes, image_area: int, elapsed_ms: float) -> None:
+        self.count = len(boxes)
+        cutoff = self.config.detector.small_object_area * image_area
+        areas = ((d.bbox[2] - d.bbox[0]) * (d.bbox[3] - d.bbox[1]) for d in boxes)
+        self.small_fraction = sum(area < cutoff for area in areas) / self.count if self.count else 0
+        self.previous_ms = elapsed_ms
+
+    def memory_pressure(self) -> bool:
+        budget = self.config.gpu_memory_budget_mb
+        free = self.timing.free_bytes() if budget else None
+        return free is not None and free < budget * 2**20
+
+    def batch_limit(self, source_kind: str) -> int:
+        cfg = self.config
+        if (
+            source_kind == "camera" or cfg.detector.adaptive_resolution or cfg.detector.strong_weights
+            or cfg.latency_budget_ms is not None or cfg.gpu_memory_budget_mb is not None
+        ):
+            return 1
+        return cfg.batch_size
+
+    def predict_batch(self, frames: list[Frame]):
+        if not frames:
+            raise ValueError("Detector batch must contain a frame")
+        cfg = self.config.detector
+        latency = self.config.latency_budget_ms
+        available = not (latency and self.previous_ms > latency) and not self.memory_pressure()
+        resolution = cfg.resolution
+        if available and cfg.adaptive_resolution and self.small_fraction >= cfg.small_object_fraction:
+            resolution = cfg.adaptive_resolution
+        name = "base"
+        if available and cfg.strong_weights and self.count >= cfg.strong_at_detections:
+            name = "strong"
+        model_load_started = perf_counter()
+        loaded = name not in self.models
+        if loaded:
+            weights = cfg.weights if name == "base" else cfg.strong_weights
+            self.models[name] = self.factory(cfg, weights, self.config.device, self.config.precision)
+            self.timing.sync()
+        load_ms = milliseconds(model_load_started) if loaded else 0.0
+        detections = self.models[name].predict(frames, resolution)
+        if len(detections) != len(frames):
+            raise ValueError("Detector returned a different number of results than provided frames")
+        self.timing.sync()
+        return detections, {"name": name, "resolution": resolution, "cold_load_ms": load_ms}
+
+
+class PhaseMotion:
+    """Estimate camera translation by phase correlation; skip unreliable shifts."""
+
+    def __init__(self, mode: str):
+        self.mode = mode
+        self.previous = None
+        self.window = None
+
+    def step(self, image: np.ndarray) -> tuple[float, float] | None:
+        if self.mode == "none":
+            return None
+        cv2 = opencv()
+        width, height = image.shape[1], image.shape[0]
+        reduced = min(width, 320), min(height, 180)
+        gray = cv2.cvtColor(cv2.resize(image, reduced), cv2.COLOR_RGB2GRAY).astype(np.float32)
+        previous, self.previous = self.previous, gray
+        if previous is None or previous.shape != gray.shape:
+            self.window = cv2.createHanningWindow(reduced, cv2.CV_32F)
+            return None
+        (dx, dy), response = cv2.phaseCorrelate(previous, gray, self.window)
+        if not np.isfinite([dx, dy, response]).all() or response < 0.2 or math.hypot(dx, dy) > min(reduced) / 4:
+            return None
+        return dx * width / reduced[0], dy * height / reduced[1]
+
+
+class CacheReader:
+    def __init__(self, path: Path, config: ExperimentConfig):
+        self.records = read_lines(path)
+        self.header = next(self.records, None)
+        if not self.header or self.header.get("version") != 1 or self.header.get("type") != "detection_cache":
+            raise ValueError("Unsupported detection cache header")
+        expected = asdict(config.detector)
+        recorded = self.header["manifest"]["config"]["detector"]
+        # Drop physical path fields. Model digests remain in cache provenance.
+        for field in ("weights", "strong_weights"):
+            expected.pop(field)
+            recorded = {key: value for key, value in recorded.items() if key != field}
+        if recorded != expected:
+            raise ValueError("Detection cache and detector configuration disagree")
+
+    def take(self, frame: Frame):
+        row = next(self.records, None)
+        if row is None or row["frame"] != frame_signature(frame) or row["rgb_sha256"] != array_sha256(frame.image):
+            raise ValueError(f"Detection cache does not match {frame.sequence}/{frame.name}")
+        detections = [Detection(tuple(item["bbox"]), item["confidence"], item["class_id"]) for item in row["detections"]]
+        return detections, row["detector"]
+
+    def finish(self):
+        if next(self.records, None) is not None:
+            raise ValueError("Detection cache contains frames after the selected source")
+
+    def close(self):
+        self.records.close()
+
+
+def ready_frames(args, cfg: ExperimentConfig):
+    """Timestamp each decoded and perturbed frame before placing it in prefetch."""
+    source = source_frames(args.source, args.source_kind, fps=cfg.fps, stride=cfg.frame_stride)
+    perturb = PerturbedSource(**cfg.perturbation)
+
+    def stamped():
+        try:
+            for frame in source:
+                frame = perturb.apply(frame, cfg.seed)
+                yield frame, perf_counter()
+        finally:
+            source.close()
+
+    return prefetch(stamped(), cfg.queue_size)
+
+
+def ordered_batches(frames, size: int):
+    """Yield bounded detector batches without mixing video sequences."""
+    for _, sequence in groupby(frames, key=lambda pair: pair[0].sequence):
+        while batch := list(islice(sequence, size)):
+            yield batch
+
+
+def detection_batches(frames, policy, source_kind, cache=None):
+    """Emit sequential rows with amortized detector time and batch-level timings."""
+    size = 1 if cache is not None else policy.batch_limit(source_kind)
+    sequence = None
+    for batch in ordered_batches(frames, size):
+        if batch[0][0].sequence != sequence:
+            sequence = batch[0][0].sequence
+            policy.reset()
+        started = perf_counter()
+        if cache is not None:
+            frame, ready_at = batch[0]
+            detections, choice = cache.take(frame)
+            yield frame, ready_at, detections, choice, milliseconds(started), None
+            continue
+        outputs, choice = policy.predict_batch([frame for frame, _ in batch])
+        batch_ms = milliseconds(started)
+        for index, ((frame, ready_at), detections) in enumerate(zip(batch, outputs, strict=True)):
+            yield frame, ready_at, detections, {
+                **choice, "batch_size": len(batch), "cold_load_ms": choice["cold_load_ms"] if index == 0 else 0.0,
+            }, batch_ms / len(batch), batch_ms if index == 0 else None
+
+
+def cache_detections(args, cfg: ExperimentConfig, detector_factory=UltralyticsDetector) -> dict:
+    timing = CudaMeasurements(cfg.device)
+    policy = DetectorPolicy(cfg, timing, detector_factory)
+    manifest = runtime_manifest(cfg)
+    output = args.output.resolve()
+    if output.exists():
+        raise ValueError(f"Cache output already exists: {output}")
+    timing.start()
+    latencies, batches_ms, ready_latency = [], [], []
+    wall_start = perf_counter()
+    with atomic_file(output) as handle:
+        handle.write(json_line({"type": "detection_cache", "version": 1, "manifest": manifest}) + "\n")
+        frames = ready_frames(args, cfg)
+        try:
+            for frame, ready_at, detections, choice, elapsed, batch_ms in detection_batches(frames, policy, args.source_kind):
+                policy.observe(detections, frame.image.shape[0] * frame.image.shape[1], elapsed)
+                latencies.append(elapsed)
+                if batch_ms is not None:
+                    batches_ms.append(batch_ms)
+                handle.write(json_line({
+                    "frame": frame_signature(frame), "rgb_sha256": array_sha256(frame.image),
+                    "detector": choice,
+                    "detections": [{"bbox": detection.bbox, "confidence": detection.confidence,
+                                    "class_id": detection.class_id} for detection in detections],
+                }) + "\n")
+                ready_latency.append(milliseconds(ready_at))
+            if not latencies:
+                raise ValueError("Source produced no frames")
+        finally:
+            frames.close()
+    return {
+        "output": str(output), "detect_latency": summarize_latencies(latencies),
+        "detector_batch_latency": summarize_latencies(batches_ms),
+        "ready_to_cache_write_latency": summarize_latencies(ready_latency),
+        "average_detector_batch_size": len(latencies) / len(batches_ms),
+        "fps_with_decode_and_cache": len(latencies) / (perf_counter() - wall_start),
+        "peak_torch_vram_mb": timing.peak_mb(),
+    }
+
+
+def create_tracker(cfg: ExperimentConfig):
+    if cfg.tracker_kind == "adaptive":
+        if cfg.association_checkpoint:
+            from .learning import load_association_scorer
+
+            scorer = load_association_scorer(cfg.association_checkpoint, device=cfg.device)
+            expected = getattr(scorer, "appearance_sha256", None)
+            if expected and cfg.encoder_checkpoint:
+                artifact = Path(cfg.encoder_checkpoint)
+                if artifact.suffix.lower() == ".onnx":
+                    from .datasets.common import read_json
+
+                    actual = read_json(artifact.with_suffix(".onnx.json"))["checkpoint_sha256"]
+                else:
+                    actual = digest_file(artifact)["sha256"]
+                if actual != expected:
+                    raise ValueError("Association checkpoint and appearance encoder were trained against different digests")
+        else:
+            scorer = None
+        return AdaptiveTracker(TrackerConfig(**cfg.tracker), scorer=scorer)
+    from .baselines import BoxMOTTracker
+
+    return BoxMOTTracker(
+        cfg.tracker_kind, reid_weights=cfg.baseline_weights, device=cfg.device,
+        half=cfg.precision == "fp16", parameters=cfg.baseline_config,
+    )
+
+
+def create_encoder(cfg: ExperimentConfig):
+    if cfg.encoder_checkpoint is None:
+        return None
+    if Path(cfg.encoder_checkpoint).suffix.lower() == ".onnx":
+        from .deployment import ONNXAppearance
+
+        return ONNXAppearance(cfg.encoder_checkpoint, device=cfg.device, precision=cfg.precision)
+    from .learning import load_appearance_encoder
+
+    return load_appearance_encoder(cfg.encoder_checkpoint, device=cfg.device, precision=cfg.precision)
+
+
+def printable(value):
+    if is_dataclass(value) and not isinstance(value, type):
+        return printable(asdict(value))
+    if isinstance(value, np.ndarray):
+        return printable(value.tolist())
+    if isinstance(value, np.generic):
+        return printable(value.item())
+    if isinstance(value, (list, tuple)):
+        return [printable(entry) for entry in value]
+    if isinstance(value, dict):
+        return {str(key): printable(entry) for key, entry in value.items()}
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
+def track_record(track, forecast) -> dict:
+    return {
+        "track_id": int(track.track_id), "class_id": int(track.class_id), "bbox": list(map(float, track.bbox)),
+        "confidence": float(track.confidence), "forecast_xy": forecast(track.history) if forecast else [],
+    }
+
+
+class VideoWriter:
+    def __init__(self, path: Path):
+        if path.exists() or path.suffix != ".mp4":
+            raise ValueError("Choose a new .mp4 path for the visualization")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.cv2 = opencv()
+        self.path = path
+        self.writer = None
+        self.sequence = None
+        self.size = None
+
+    def write(self, frame: Frame, tracks, records, *, fps: float, elapsed: float, detector: dict, label: str):
+        cv2 = self.cv2
+        image = cv2.cvtColor(frame.image, cv2.COLOR_RGB2BGR)
+        size = image.shape[1], image.shape[0]
+        if self.writer is None:
+            self.writer = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
+            self.sequence, self.size = frame.sequence, size
+            if not self.writer.isOpened():
+                raise ValueError(f"Cannot start video writer for {self.path}")
+        if frame.sequence != self.sequence or size != self.size:
+            raise ValueError("Video output requires a single sequence with consistent dimensions")
+        for track, row in zip(tracks, records, strict=True):
+            x1, y1, x2, y2 = (round(x) for x in row["bbox"])
+            color = tuple(64 + (row["track_id"] * value) % 192 for value in (17, 73, 113))
+            cv2.rectangle(image, (x1, y1), (x2, y2), color, 2)
+            category = DET_CLASSES[row["class_id"]]
+            caption = f"{category} #{row['track_id']} {row['confidence']:.2f}"
+            cv2.putText(image, caption, (x1, max(y1 - 5, 14)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1)
+            trail = [(round((box[0] + box[2]) / 2), round((box[1] + box[3]) / 2))
+                     for _, box in track.history]
+            for point, next_point in zip(trail, trail[1:]):
+                cv2.line(image, point, next_point, color, 1, cv2.LINE_AA)
+            for x, y in row["forecast_xy"]:
+                cv2.circle(image, (round(x), round(y)), 3, (0, 210, 255), -1)
+        detail = f"{label} | {detector['name']} {detector['resolution']} | {elapsed:.1f} ms | {1000 / max(elapsed, 0.01):.1f} FPS"
+        cv2.putText(image, detail, (8, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (245, 245, 245), 1, cv2.LINE_AA)
+        self.writer.write(image)
+
+    def close(self):
+        if self.writer is not None:
+            self.writer.release()
+
+
+def video_rate(args, cfg: ExperimentConfig) -> float:
+    if cfg.fps:
+        return cfg.fps / cfg.frame_stride
+    if args.source_kind in ("video", "camera"):
+        cv2 = opencv()
+        source = int(args.source) if args.source_kind == "camera" else str(Path(args.source).expanduser().resolve())
+        cap = cv2.VideoCapture(source)
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        cap.release()
+        if fps <= 0 or not math.isfinite(fps):
+            raise ValueError("Provide fps in the experiment configuration to render video")
+        return fps / cfg.frame_stride
+    return (5.0 if args.source_kind == "mot" else 30.0) / cfg.frame_stride
+
+
+def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, tracker=None) -> dict:
+    from .forecasting import build_forecaster
+
+    setup_started = perf_counter()
+    output = args.output.resolve()
+    if output.exists():
+        raise ValueError(f"Output already exists: {output}")
+    timing = CudaMeasurements(cfg.device)
+    cache_path = args.cache.resolve() if args.cache else None
+    tracker = create_tracker(cfg) if tracker is None else tracker
+    encoder = create_encoder(cfg)
+    forecast = build_forecaster(cfg.forecast, cfg.device)
+    policy = DetectorPolicy(cfg, timing, detector_factory)
+    manifest = runtime_manifest(cfg, include_models=cache_path is None)
+    if cache_path is not None:
+        manifest["detection_cache_sha256"] = digest_file(cache_path)["sha256"]
+    manifest["source"] = {"path": args.source, "kind": args.source_kind}
+    sequence, time_previous = None, 0.0
+    timing.start()
+    detector_ms, tracker_ms, per_frame_ms = [], [], []
+    detect_batches_ms, ready_latency = [], []
+    encoder_calls, encoder_crops, throttled_frames = 0, 0, 0
+    cache_hits, cache_misses = 0, 0
+
+    def encode(rgb, boxes):
+        nonlocal encoder_calls, encoder_crops
+        result = encoder(rgb, boxes)
+        encoder_calls += 1
+        encoder_crops += len(boxes)
+        return result
+
+    writer = VideoWriter(args.video.resolve()) if args.video else None
+    cache = None
+    frames = ready_frames(args, cfg)
+    try:
+        fps = video_rate(args, cfg) if writer else None
+        if cache_path is not None:
+            cache = CacheReader(cache_path, cfg)
+            manifest["detection_cache"] = cache.header
+        setup_ms = milliseconds(setup_started)
+        start = perf_counter()
+        with atomic_file(output) as handle:
+            handle.write(json_line({"type": "tracks", "version": 1, "manifest": manifest}) + "\n")
+            for frame, ready_at, detections, choice, detect_ms, batch_ms in detection_batches(
+                frames, policy, args.source_kind, cache,
+            ):
+                frame_started = perf_counter()
+                if frame.sequence != sequence:
+                    if sequence is not None:
+                        metrics = getattr(tracker, "metrics", None)
+                        cache_hits += getattr(metrics, "cache_hits", 0)
+                        cache_misses += getattr(metrics, "cache_misses", 0)
+                    tracker.reset()
+                    camera = PhaseMotion(cfg.camera_motion)
+                    sequence, time_previous = frame.sequence, 0.0
+                detected = detections
+                if args.source_kind == "mot":
+                    detections = [item for item in detections if item.class_id < len(TRACK_CLASSES)]
+                tracking_started = perf_counter()
+                current_encoder = encode if encoder is not None else None
+                if cfg.tracker_kind == "adaptive":
+                    filtered = policy.memory_pressure() or bool(
+                        cfg.latency_budget_ms and time_previous > cfg.latency_budget_ms
+                    )
+                    throttled_frames += int(filtered)
+                    tracks = tracker.update(
+                        detections, frame.timestamp, frame.image, current_encoder,
+                        camera_shift=camera.step(frame.image), **({"feature_budget": 0} if filtered else {}),
+                    )
+                else:
+                    tracks = tracker.update(detections, frame.timestamp, frame.image, current_encoder)
+                timing.sync()
+                track_ms = milliseconds(tracking_started)
+                rows = [track_record(track, forecast) for track in tracks]
+                current_ms = detect_ms + milliseconds(frame_started)
+                if writer:
+                    writer.write(frame, tracks, rows, fps=fps, elapsed=current_ms, detector=choice, label=cfg.tracker_kind)
+                row = {
+                    "frame": frame_signature(frame), "detector": choice, "tracks": rows,
+                    "track_ms": track_ms, "detect_ms": detect_ms, "compute_ms": current_ms,
+                    "frame_ready_to_result_ms": milliseconds(ready_at),
+                    "metrics": printable(getattr(tracker, "metrics", {})),
+                }
+                if args.debug:
+                    row["association_debug"] = printable(getattr(tracker, "last_debug", []))
+                handle.write(json_line(row) + "\n")
+                time_previous = detect_ms + milliseconds(frame_started)
+                policy.observe(detected, frame.image.shape[0] * frame.image.shape[1], time_previous)
+                detector_ms.append(detect_ms)
+                tracker_ms.append(track_ms)
+                per_frame_ms.append(time_previous)
+                ready_latency.append(milliseconds(ready_at))
+                if batch_ms is not None:
+                    detect_batches_ms.append(batch_ms)
+            if not per_frame_ms:
+                raise ValueError("Source produced no frames")
+            if cache is not None:
+                cache.finish()
+    finally:
+        frames.close()
+        if cache is not None:
+            cache.close()
+        if writer:
+            writer.close()
+
+    metrics = getattr(tracker, "metrics", None)
+    cache_hits += getattr(metrics, "cache_hits", 0)
+    cache_misses += getattr(metrics, "cache_misses", 0)
+    adaptive = cfg.tracker_kind == "adaptive"
+    result = {
+        "output": str(output), "wall_fps": len(per_frame_ms) / (perf_counter() - start), "setup_ms": setup_ms,
+        "detect_or_cache_latency": summarize_latencies(detector_ms),
+        "detector_batch_latency": summarize_latencies(detect_batches_ms),
+        "average_detector_batch_size": len(per_frame_ms) / len(detect_batches_ms) if detect_batches_ms else None,
+        "tracking_latency": summarize_latencies(tracker_ms),
+        "per_frame_excluding_acquisition_latency": summarize_latencies(per_frame_ms),
+        "ready_to_result_latency": summarize_latencies(ready_latency),
+        "peak_torch_vram_mb": timing.peak_mb(), "feature_extraction_calls": encoder_calls,
+        "feature_call_scope": "external_crop_encoder_callbacks",
+        "encoded_crops": encoder_crops, "average_embedding_batch": encoder_crops / encoder_calls if encoder_calls else None,
+        "feature_cache_hits": cache_hits if adaptive else None,
+        "feature_cache_misses": cache_misses if adaptive else None,
+        "feature_cache_hit_rate": cache_hits / (cache_hits + cache_misses) if adaptive and cache_hits + cache_misses else None,
+        "throttled_frames": throttled_frames, "replayed_detections": cache is not None,
+    }
+    write_json(output.with_suffix(".runtime.json"), result)
+    return result

@@ -1,0 +1,252 @@
+"""MOT-supervised candidate mining and a lightweight association classifier."""
+
+from collections import Counter
+from itertools import groupby
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from ..datasets.bdd100k import TRACK_CLASSES, find_root
+from ..datasets.common import atomic_file, digest_file, write_json
+from .appearance import load_appearance_encoder, load_checkpoint, torch_module
+from .data import read_samples
+from .training import run_epochs, seed_training
+
+
+def build_scorer(torch, dimension, hidden):
+    if hidden < 4:
+        raise ValueError("Association hidden dimension must be at least four")
+    nn = torch.nn
+    return nn.Sequential(
+        nn.Linear(dimension, hidden), nn.LayerNorm(hidden), nn.GELU(),
+        nn.Linear(hidden, hidden // 2), nn.GELU(), nn.Linear(hidden // 2, 1), nn.Flatten(0),
+    )
+
+
+def load_association_scorer(checkpoint, device="cpu"):
+    from ..tracking import ASSOCIATION_FEATURE_NAMES
+
+    torch = torch_module()
+    state = load_checkpoint(Path(checkpoint), "association")
+    names = tuple(state["features"])
+    if names != tuple(ASSOCIATION_FEATURE_NAMES):
+        raise ValueError(f"Association feature schema mismatch: {names}")
+    device = torch.device(device)
+    model = build_scorer(torch, len(names), state["hidden"])
+    model.load_state_dict(state["model"])
+    model.to(device).eval()
+
+    def score(vectors):
+        vectors = np.asarray(vectors, dtype=np.float32)
+        if vectors.ndim != 2 or vectors.shape[1] != len(names) or not np.isfinite(vectors).all():
+            raise ValueError("Expected a finite association feature matrix using checkpoint feature order")
+        with torch.inference_mode():
+            return model(torch.from_numpy(vectors).to(device)).sigmoid().cpu().numpy()
+
+    score.appearance_sha256 = state["appearance_sha256"]
+    return score
+
+
+def appearance_observations(samples, frame, noise, rng):
+    h, w = frame.shape[:2]
+    boxes = np.asarray([sample.bbox for sample in samples], dtype=np.float32)
+    if noise:
+        sizes = np.tile(boxes[:, 2:] - boxes[:, :2], 2)
+        boxes += sizes * rng.uniform(-noise, noise, size=boxes.shape)
+    boxes[:, (0, 2)] = np.clip(boxes[:, (0, 2)], 0, w)
+    boxes[:, (1, 3)] = np.clip(boxes[:, (1, 3)], 0, h)
+    scores = np.asarray([0.66 if sample.occluded else 0.92 for sample in samples], dtype=np.float32)
+    scores += rng.uniform(-0.12, 0.06, size=len(samples))
+    return boxes, scores
+
+
+def build_association_data(args):
+    from ..tracking import ASSOCIATION_FEATURE_NAMES, AdaptiveTracker, Detection, TrackerConfig
+
+    if not 0 <= args.observation_noise <= 0.2 or args.negatives_per_positive < 1 or args.max_frames < 0:
+        raise ValueError("Invalid observation noise, negative ratio or frame cap")
+    if args.output.suffix != ".npz":
+        raise ValueError("Association candidate output must use .npz")
+    state = load_checkpoint(args.checkpoint, "appearance")
+    root = find_root(args.root.resolve())
+    samples = read_samples(args.index, args.split)
+    sequences = {sample.sequence for sample in samples}
+    if args.split == "val" and sequences & set(state["train_sequences"]):
+        raise ValueError("Sequence leakage between the appearance checkpoint and association validation")
+    encoder = load_appearance_encoder(args.checkpoint, args.device, args.precision, batch_size=args.batch_size)
+    rng = np.random.default_rng(args.seed)
+    feature_names = list(ASSOCIATION_FEATURE_NAMES)
+    appearance_index = feature_names.index("appearance_similarity")
+    iou_index = feature_names.index("iou")
+    statistics = Counter()
+    result_features, result_labels = [], []
+    observed_sequences = set()
+    samples.sort(key=lambda sample: (sample.sequence, sample.frame_index))
+    for sequence, rows in groupby(samples, key=lambda sample: sample.sequence):
+        if args.max_frames and statistics["frames"] >= args.max_frames:
+            break
+        tracker = AdaptiveTracker(TrackerConfig(association="heuristic", scheduler="full", confirm_hits=1))
+        previous_identities = {}
+        for _, detections in groupby(rows, key=lambda sample: sample.frame_index):
+            if args.max_frames and statistics["frames"] >= args.max_frames:
+                break
+            ground_truth = list(detections)
+            frame_path = (root / ground_truth[0].image).resolve()
+            if not frame_path.is_relative_to(root) or any(sample.image != ground_truth[0].image for sample in ground_truth):
+                raise ValueError(f"Inconsistent image for {ground_truth[0].image}")
+            with Image.open(frame_path) as image:
+                frame = np.asarray(image.convert("RGB"), dtype=np.uint8)
+            boxes, scores = appearance_observations(ground_truth, frame, args.observation_noise, rng)
+            embeddings = encoder(frame, boxes)
+            observations = [
+                Detection(box, float(score), TRACK_CLASSES.index(sample.category), embedding)
+                for box, score, sample, embedding in zip(boxes, scores, ground_truth, embeddings, strict=True)
+            ]
+            tracker.update(observations, ground_truth[0].time_seconds, frame=frame)
+            positives, negatives = [], []
+            for pair in tracker.last_candidates:
+                known_identity = previous_identities.get(pair.track_id)
+                if known_identity is None:
+                    continue
+                true_match = known_identity == ground_truth[pair.detection_index].key
+                if pair.stage != "high":
+                    continue
+                if not pair.eligible and pair.reason != "cost_threshold":
+                    statistics["gated_positives"] += int(true_match)
+                    continue
+                if true_match:
+                    positives.append(pair.features)
+                else:
+                    negatives.append(pair.features)
+            negatives.sort(key=lambda row: (row[appearance_index] + row[iou_index]), reverse=True)
+            negatives = negatives[:max(2, len(positives) * args.negatives_per_positive)]
+            if positives or negatives:
+                result_features.append(np.asarray(positives + negatives, dtype=np.float32))
+                result_labels.append(np.asarray([1] * len(positives) + [0] * len(negatives), dtype=np.uint8))
+                observed_sequences.add(sequence)
+            previous_identities.update({
+                track_id: ground_truth[index].key for track_id, index in tracker.last_assignments.items()
+            })
+            statistics.update({"frames": 1, "positive_pairs": len(positives), "negative_pairs": len(negatives)})
+    if not result_features or statistics["positive_pairs"] == 0 or statistics["negative_pairs"] == 0:
+        raise ValueError(f"Need both positive and negative admissible pairs: {dict(statistics)}")
+    metadata = {
+        "split": args.split, "features": feature_names, "sequences": sorted(observed_sequences),
+        "appearance_sha256": digest_file(args.checkpoint)["sha256"],
+        "index_sha256": digest_file(args.index)["sha256"],
+        "seed": args.seed, "observation_noise": args.observation_noise,
+        **statistics,
+    }
+    with atomic_file(args.output, binary=True) as handle:
+        np.savez_compressed(
+            handle, x=np.concatenate(result_features), y=np.concatenate(result_labels),
+            split=np.asarray(args.split), features=np.asarray(feature_names), sequences=np.asarray(sorted(observed_sequences)),
+            appearance_sha256=np.asarray(metadata["appearance_sha256"]), index_sha256=np.asarray(metadata["index_sha256"]),
+        )
+    write_json(args.output.with_suffix(".manifest.json"), metadata)
+    return metadata
+
+
+def read_candidate_data(path, split):
+    from ..tracking import ASSOCIATION_FEATURE_NAMES
+
+    with np.load(path, allow_pickle=False) as bundle:
+        features = bundle["features"].tolist()
+        x, y = bundle["x"], bundle["y"]
+        if bundle["split"].item() != split:
+            raise ValueError(f"Expected association {split} data")
+        if (
+            features != list(ASSOCIATION_FEATURE_NAMES) or x.ndim != 2 or x.shape[1] != len(features)
+            or y.shape != (len(x),) or not np.isfinite(x).all() or np.any((x < 0) | (x > 1))
+            or set(np.unique(y).tolist()) != {0, 1}
+        ):
+            raise ValueError("Invalid association feature schema, normalized values or binary labels")
+        metadata = {
+            "features": features, "sequences": bundle["sequences"].tolist(),
+            "appearance_sha256": bundle["appearance_sha256"].item(),
+            "index_sha256": bundle["index_sha256"].item(),
+        }
+    return x.astype(np.float32, copy=False), y.astype(np.float32), metadata
+
+
+def train_association(args):
+    if args.batch_size < 2 or args.ranking_weight < 0:
+        raise ValueError("Use batch size >=2 and a non-negative ranking weight")
+    torch = seed_training(args.seed, args.deterministic)
+    vectors, labels, metadata = read_candidate_data(args.input, "train")
+    model = build_scorer(torch, len(metadata["features"]), args.hidden)
+    dataset = torch.utils.data.TensorDataset(torch.from_numpy(vectors), torch.from_numpy(labels))
+    positive_weight = (len(labels) - labels.sum()) / labels.sum()
+
+    def batches(epoch, device):
+        generator = torch.Generator().manual_seed(args.seed + epoch)
+        return torch.utils.data.DataLoader(
+            dataset, batch_size=args.batch_size, shuffle=True, generator=generator, pin_memory=device.type == "cuda",
+        )
+
+    def objective(net, batch, device):
+        x, targets = (value.to(device, non_blocking=True) for value in batch)
+        logits = net(x).float()
+        bce = torch.nn.functional.binary_cross_entropy_with_logits(
+            logits, targets, pos_weight=logits.new_tensor(float(positive_weight)),
+        )
+        positive, negative = logits[targets == 1], logits[targets == 0]
+        if len(positive) and len(negative):
+            bce = bce + args.ranking_weight * (1.0 + negative.max() - positive.min()).clamp_min(0)
+        return bce
+
+    return run_epochs(torch, model, args, {
+        "kind": "association", "schema_version": 1, "hidden": args.hidden,
+        "data_sha256": digest_file(args.input)["sha256"], **metadata,
+        "training_protocol": {
+            "seed": args.seed, "ranking_weight": args.ranking_weight,
+            "lr": args.lr, "deterministic": args.deterministic,
+        },
+    }, batches, objective)
+
+
+def association_metrics(labels, probabilities) -> dict:
+    if set(np.unique(labels).tolist()) != {0, 1} or labels.shape != probabilities.shape:
+        raise ValueError("Association evaluation requires a score per label and both classes")
+    if not np.isfinite(probabilities).all() or np.any((probabilities < 0) | (probabilities > 1)):
+        raise ValueError("Association probabilities must be finite in [0,1]")
+    order = np.argsort(-probabilities, kind="stable")
+    sorted_probabilities = probabilities[order]
+    boundaries = np.flatnonzero(np.r_[sorted_probabilities[1:] != sorted_probabilities[:-1], True])
+    true_positives = np.cumsum(labels[order])[boundaries]
+    false_positives = boundaries + 1 - true_positives
+    positives = int(true_positives[-1])
+    negatives = len(labels) - positives
+    recall = true_positives / positives
+    precision = true_positives / (boundaries + 1)
+    fpr = np.r_[0, false_positives / negatives]
+    tpr = np.r_[0, recall]
+    predicted = probabilities >= 0.5
+    tp = int(np.sum(predicted & (labels == 1)))
+    fp = int(predicted.sum()) - tp
+    fn = positives - tp
+    return {
+        "roc_auc": float(np.sum(np.diff(fpr) * (tpr[1:] + tpr[:-1]) * 0.5)),
+        "average_precision": float(np.sum(np.diff(np.r_[0, recall]) * precision)),
+        "f1_at_0_5": 2 * tp / max(1, 2 * tp + fp + fn),
+        "brier": float(np.mean((probabilities - labels) ** 2)),
+        "positive_pairs": positives, "negative_pairs": negatives,
+    }
+
+
+def evaluate_association(args):
+    if args.batch_size < 1:
+        raise ValueError("Use a positive evaluation batch size")
+    x, y, metadata = read_candidate_data(args.input, "val")
+    state = load_checkpoint(args.checkpoint, "association")
+    if set(metadata["sequences"]) & set(state["sequences"]):
+        raise ValueError("Sequence leakage between association training and validation")
+    if metadata["appearance_sha256"] != state["appearance_sha256"]:
+        raise ValueError("Association evaluation requires the appearance checkpoint used in training")
+    scorer = load_association_scorer(args.checkpoint, args.device)
+    predictions = [scorer(x[start:start + args.batch_size]) for start in range(0, len(x), args.batch_size)]
+    metrics = association_metrics(y, np.concatenate(predictions))
+    metrics.update({"model_sha256": digest_file(args.checkpoint)["sha256"], "data_sha256": digest_file(args.input)["sha256"]})
+    write_json(args.output, metrics)
+    return metrics

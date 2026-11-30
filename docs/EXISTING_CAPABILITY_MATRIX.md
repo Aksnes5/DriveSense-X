@@ -1,0 +1,19 @@
+# Existing capability matrix
+
+The source paths below are relative to the revisions in [the upstream audit](UPSTREAM_AUDIT.md).
+
+| Capability | BoxMOT implementation | QDTrack implementation | DriveSense-X boundary |
+| --- | --- | --- | --- |
+| Detector and batches | Detector factory and YOLO/RT-DETR backends in `boxmot/detectors/` | Faster R-CNN with ResNet-50/FPN in `configs/_base_` | Uses locally supplied Ultralytics weights and controlled BDD100K detector configurations. |
+| Crop preprocessing and batched embeddings | `boxmot/reid/adapters.py`, `reid/core/runtime.py` | RoIAlign on shared FPN in `quasi_dense_roi_head.py` | Uses explicit per-frame crop selection and the same interface across backbones. |
+| ReID training, mining, optional transformer features | `boxmot/reid/training/`, `boxmot/reid/backbones/families/` | Paired-frame proposal assignment, multi-positive loss and auxiliary hard-mined L2 | Evaluates road-vehicle crops with sequence-scoped BDD IDs. Model architecture families and metric-learning objectives are established methods. |
+| Confidence-sensitive feature updates | Deep OC-SORT and OccluBoost `tracker.py` use `confidence_aware_alpha` | Confidence thresholds affect admission and association. Tracklets update with EMA | Quality admission can use crop characteristics and consistency with historical prototypes. |
+| Multiple observations and appearance galleries | BoT-SORT stores a bounded feature deque and an EMA. StrongSORT exposes a budgeted nearest-neighbor metric and track EMA | Bounded tracklet/backdrop structures in `quasi_dense_embed_tracker.py` | Compare latest, EMA, FIFO, quality and diversity policies under matched memory limits. |
+| Temporal trajectory and track-state recovery | Common lifecycle helpers, BoT-SORT reactivation, OC-SORT reassociation, OccluBoost GTA recovery | Time-limited retained tracklets and backdrop suppression | Recovery experiments test whether prototype admission and candidate evidence affect identity retention. |
+| Assignment, adaptive weighting, and motion gating | LAP/SciPy assignment, geometric gates and confidence fusion in `common/association`; Deep OC-SORT appearance separation and StrongSORT Mahalanobis gating | Class-aware bi-softmax followed by confidence-ordered matching | Uses shared geometry and adds an explicit score comparison and a trained association ablation. |
+| Camera motion compensation and variable timestamps | ECC/ORB/SIFT/SOF, timestamp-aware prediction and covariance calibration | Main BDD recipe is appearance-based | CMC algorithms and variable-time Kalman mechanics are upstream or established technique. |
+| Cached detections and features | Stage fingerprints and keyed immutable Parquet tables in `engine/materialization` | Benchmark writes predictions and exports Scalabel JSON | Detection cache replay shares identical detector outputs across tracker experiments. |
+| Lazy appearance extraction | `LiveReIDMixin` short-circuits empty batches or supplied embeddings and builds the backend on demand | Embedding branch runs on model detections | Request crops according to per-candidate difficulty, policy and available crop budget. Measure crop-count and latency differences. |
+| Dynamic resolution, model selection and sequence processing | Detector size is configurable and batched. Tracking runner, stage timing and frame-rate variants exist | Input test scale configured in BDD pipeline | Any online resolution/model selector or async comparison is an experiment-level policy. |
+| Export and deployment | Python/C++ tracker APIs, ONNX/TensorRT and other export backends, HTTP service | Isolation required for legacy compiled kernels | Uses standard deployment runtimes and benchmarks their impact. |
+| Benchmarking | Replay and evaluator in `boxmot/engine/eval` | COCO plus Scalabel output conversion for BDD100K | Uses pinned TrackEval and records counts, protocol, input hashes and environment. |

@@ -1,0 +1,460 @@
+"""Stateful multi-object tracker with bounded memory and optional crop scheduling."""
+
+from collections import deque
+from copy import copy
+from dataclasses import asdict, dataclass
+from math import exp, isfinite
+
+import numpy as np
+
+from .association import (
+    ASSOCIATION_FEATURE_NAMES,
+    ASSOCIATION_MODES,
+    AssociationCandidate,
+    assign,
+    feature_vector,
+    fusion_cost,
+    pairwise_iou,
+)
+from .memory import MEMORY_POLICIES, AppearanceMemory
+from .motion import MotionState
+from .scheduling import SCHEDULER_POLICIES, FeaturePlan, Geometry, plan_features
+from .types import Detection, InferenceBudget, RuntimeMetrics, Track, unit_embedding
+
+
+@dataclass(frozen=True)
+class TrackerConfig:
+    association: str = "heuristic"
+    scheduler: str = "ambiguity"
+    memory_policy: str = "diversity"
+    high_confidence: float = .50
+    low_confidence: float = .10
+    min_iou: float = .06
+    max_cost: float = .65
+    low_max_cost: float = .52
+    gate_threshold: float = 13.28
+    ambiguity_margin: float = .18
+    recovery_similarity: float = .82
+    recovery_iou: float = .55
+    max_lost_seconds: float = 1.5
+    confirm_hits: int = 1
+    history_size: int = 32
+    memory_capacity: int = 6
+    memory_half_life: float = 4.0
+    memory_update_interval: float = 0.0
+    min_feature_quality: float = .30
+    memory_redundancy: float = .95
+    memory_ema_alpha: float = .85
+    memory_top_k: int = 3
+    feature_interval: int = 3
+    max_feature_age: float = 1.0
+    max_features: int | None = None
+    feature_batch_size: int = 32
+    record_candidates: bool = True
+
+    def __post_init__(self):
+        if self.association not in ASSOCIATION_MODES or self.scheduler not in SCHEDULER_POLICIES:
+            raise ValueError("Unknown tracker association or scheduler policy")
+        if self.memory_policy not in MEMORY_POLICIES:
+            raise ValueError("Unknown tracker memory policy")
+        if not 0 <= self.low_confidence <= self.high_confidence <= 1:
+            raise ValueError("Confidence thresholds must be ordered in [0, 1]")
+        probabilities = (
+            self.min_iou, self.max_cost, self.low_max_cost, self.recovery_similarity, self.recovery_iou,
+            self.min_feature_quality, self.memory_redundancy, self.memory_ema_alpha,
+        )
+        if not all(0 <= probability <= 1 for probability in probabilities):
+            raise ValueError("Costs, quality and similarity thresholds must be in [0, 1]")
+        positive = (
+            self.gate_threshold, self.ambiguity_margin, self.max_lost_seconds,
+            self.memory_half_life, self.max_feature_age,
+        )
+        if not all(isfinite(value) and value > 0 for value in positive):
+            raise ValueError("Gating, age and ambiguity scales must be finite and positive")
+        if not isfinite(self.memory_update_interval) or self.memory_update_interval < 0:
+            raise ValueError("Memory update interval must be finite and nonnegative")
+        counts = (self.confirm_hits, self.history_size, self.memory_capacity, self.memory_top_k, self.feature_interval)
+        if not all(type(count) is int and count > 0 for count in counts):
+            raise ValueError("History, memory, extraction interval and confirmation counts must be positive integers")
+        InferenceBudget(self.max_features, self.feature_batch_size)
+        if type(self.record_candidates) is not bool:
+            raise ValueError("record_candidates must be a boolean")
+
+
+class _TrackState:
+    def __init__(self, track_id, detection, timestamp, config):
+        self.track_id = track_id
+        self.class_id = detection.class_id
+        self.confidence = detection.confidence
+        self.motion = MotionState(detection.bbox)
+        self.memory = AppearanceMemory(
+            policy=config.memory_policy, capacity=config.memory_capacity, half_life=config.memory_half_life,
+            update_interval=config.memory_update_interval, min_quality=config.min_feature_quality,
+            redundancy=config.memory_redundancy, ema_alpha=config.memory_ema_alpha, top_k=config.memory_top_k,
+        )
+        self.created_at = self.observed_at = timestamp
+        self.hits = 1
+        self.misses = 0
+        self.history = deque([(timestamp, detection.bbox)], maxlen=config.history_size)
+
+    def observe(self, detection, timestamp):
+        self.motion.update(detection.bbox)
+        self.confidence = detection.confidence
+        self.observed_at = timestamp
+        self.hits += 1
+        self.misses = 0
+        self.history.append((timestamp, detection.bbox))
+
+    def snapshot(self):
+        return Track(self.track_id, self.motion.bbox, self.confidence, self.class_id, tuple(self.history))
+
+
+class AdaptiveTracker:
+    """Associate RGB-frame detections with persistent tracks within one sequence.
+
+    An encoder callable or its encode method receives an RGB HWC frame and a
+    float32 (N,4) xyxy array and returns float embeddings of shape (N,D).
+    A learned scorer callable receives float32 (N,F) features in the order
+    ASSOCIATION_FEATURE_NAMES and returns same-identity probabilities (N,).
+    """
+
+    def __init__(self, config: TrackerConfig = TrackerConfig(), scorer=None):
+        self.config = config
+        self.scorer = scorer
+        self.reset()
+
+    def reset(self):
+        self._tracks: dict[int, _TrackState] = {}
+        self._next_id = 1
+        self._last_timestamp: float | None = None
+        self._embedding_dimension: int | None = None
+        self.metrics = RuntimeMetrics()
+        self.last_debug: list[dict] = []
+        self.last_candidates: list[AssociationCandidate] = []
+        self.last_assignments: dict[int, int] = {}
+        self.last_feature_plan = FeaturePlan((), {})
+
+    def invalidate_appearance(self):
+        """Discard all prototypes after switching to an incompatible encoder."""
+        for track in self._tracks.values():
+            track.memory.clear()
+        self._embedding_dimension = None
+        self.last_feature_plan = FeaturePlan((), {})
+
+    def update(
+        self, detections: list[Detection], timestamp: float, frame=None, encoder=None,
+        *, camera_shift: tuple[float, float] | None = None, feature_budget: int | None = None,
+    ) -> list[Track]:
+        timestamp = float(timestamp)
+        if not isfinite(timestamp) or (self._last_timestamp is not None and timestamp < self._last_timestamp):
+            raise ValueError("Frame timestamps must be finite and monotonic within a video")
+        if camera_shift is not None and (len(camera_shift) != 2 or not all(isfinite(value) for value in camera_shift)):
+            raise ValueError("Camera shift must contain finite dx and dy in pixels")
+        InferenceBudget(feature_budget, self.config.feature_batch_size)
+        detections = list(detections)
+        if not all(isinstance(detection, Detection) for detection in detections):
+            raise ValueError("Tracker detections must be Detection instances")
+        embeddings = {index: detection.embedding for index, detection in enumerate(detections) if detection.embedding is not None}
+        self._check_dimensions(embeddings)
+        previous_tracks = self._tracks
+        previous_debug = self.last_debug
+        previous_candidates = self.last_candidates
+        self.last_debug = []
+        self.last_candidates = []
+        try:
+            self._tracks = self._predict(timestamp, camera_shift)
+            step = self._associate_frame(detections, embeddings, timestamp, frame, encoder, feature_budget)
+        except Exception:
+            self._tracks = previous_tracks
+            self.last_debug = previous_debug
+            self.last_candidates = previous_candidates
+            raise
+
+        high, selected, geometry, planned, features, feature_calls, qualities, high_matches, low_matches = step
+        config = self.config
+        if features:
+            self._embedding_dimension = len(next(iter(features.values())))
+        track_ids = list(self._tracks)
+        self.last_assignments = {}
+        matched_high = {index for _, index in high_matches}
+        for track_id, index in high_matches + low_matches:
+            track = self._tracks[track_id]
+            track.observe(detections[index], timestamp)
+            self.last_assignments[track_id] = index
+            candidate_geometry = geometry[(track_id, index)]
+            if index in matched_high and index in features:
+                self._update_memory(track, detections[index], features[index], qualities[index], timestamp, candidate_geometry)
+        for track_id in track_ids:
+            if track_id not in self.last_assignments:
+                track = self._tracks[track_id]
+                track.misses += 1
+                if track.hits < config.confirm_hits:
+                    del self._tracks[track_id]
+        for index in high:
+            if index not in matched_high:
+                self._create_track(index, detections[index], timestamp, features.get(index), qualities[index])
+
+        self.last_feature_plan = planned
+        self._last_timestamp = timestamp
+        self.metrics.frames += 1
+        self.metrics.detections += len(detections)
+        self.metrics.feature_calls += feature_calls
+        self.metrics.features_extracted += len(planned.requested)
+        self.metrics.supplied_embeddings += len(embeddings)
+        if encoder is not None and frame is not None:
+            cache_hits = sum(self.last_assignments.get(track_id) == index for index, track_id in planned.reused.items())
+            self.metrics.cache_hits += cache_hits
+            self.metrics.cache_misses += len(selected) - sum(index in embeddings for index in selected) - cache_hits
+        return [
+            self._tracks[track_id].snapshot() for track_id in sorted(self.last_assignments)
+            if self._tracks[track_id].hits >= config.confirm_hits
+        ]
+
+    def _associate_frame(self, detections, embeddings, timestamp, frame, encoder, feature_budget):
+        config = self.config
+        high = [index for index, detection in enumerate(detections) if detection.confidence >= config.high_confidence]
+        low = [
+            index for index, detection in enumerate(detections)
+            if config.low_confidence <= detection.confidence < config.high_confidence
+        ]
+        selected = high + low
+        geometry, ranked = self._geometry(detections, selected)
+        planned, features, feature_calls = self._appearance(
+            detections, selected, embeddings, ranked, timestamp, frame, encoder, feature_budget,
+        )
+        self._check_dimensions(features)
+        requested = set(planned.requested)
+        qualities = {
+            index: self._quality(detections[index], frame if index in requested else None)
+            for index in selected
+        }
+        track_ids = list(self._tracks)
+        high_matches = self._associate(track_ids, high, detections, geometry, features, qualities, timestamp, "high")
+        assigned = {track_id for track_id, _ in high_matches}
+        low_matches = self._associate(
+            [track_id for track_id in track_ids if track_id not in assigned],
+            low, detections, geometry, features, qualities, timestamp, "low",
+        )
+        return high, selected, geometry, planned, features, feature_calls, qualities, high_matches, low_matches
+
+    def _check_dimensions(self, embeddings):
+        dimensions = {len(vector) for vector in embeddings.values()}
+        if self._embedding_dimension is not None:
+            dimensions.add(self._embedding_dimension)
+        if len(dimensions) > 1:
+            raise ValueError("Embedding dimension changed within a video. Reset the tracker between encoders.")
+
+    def _predict(self, timestamp, shift):
+        dt = timestamp - self._last_timestamp if self._last_timestamp is not None else 0.0
+        predicted = {}
+        for track_id, previous in self._tracks.items():
+            if timestamp - previous.observed_at > self.config.max_lost_seconds:
+                continue
+            track = copy(previous)
+            track.motion = copy(previous.motion)
+            track.motion.mean = previous.motion.mean.copy()
+            if shift is not None:
+                track.motion.translate(*shift)
+            track.motion.predict(dt)
+            predicted[track_id] = track
+        return predicted
+
+    def _geometry(self, detections, selected):
+        config = self.config
+        lookup = {}
+        ranked = {index: [] for index in selected}
+        if not selected or not self._tracks:
+            return lookup, ranked
+        states = list(self._tracks.values())
+        overlaps = pairwise_iou([track.motion.bbox for track in states], [detections[index].bbox for index in selected])
+        rows = {track.track_id: [] for track in states}
+        columns = {index: [] for index in selected}
+        columns_by_class = {}
+        for col, index in enumerate(selected):
+            columns_by_class.setdefault(detections[index].class_id, []).append(col)
+        for row, track in enumerate(states):
+            same_class_columns = columns_by_class.get(track.class_id, [])
+            distances = np.full(len(selected), config.gate_threshold * 5)
+            if same_class_columns:
+                boxes = [detections[selected[col]].bbox for col in same_class_columns]
+                distances[same_class_columns] = track.motion.distances(boxes)
+            for col, index in enumerate(selected):
+                distance = float(distances[col])
+                iou = float(overlaps[row, col])
+                same_class = track.class_id == detections[index].class_id
+                lookup[(track.track_id, index)] = Geometry(iou, distance)
+                if same_class and (iou >= config.min_iou or distance <= config.gate_threshold):
+                    rank = .60 * iou + .40 * exp(-.5 * distance / config.gate_threshold)
+                    rows[track.track_id].append((rank, index))
+                    columns[index].append((rank, track.track_id))
+        for ranked_row in rows.values():
+            ranked_row.sort(reverse=True)
+        for index, column in columns.items():
+            column.sort(reverse=True)
+            for score, track_id in column:
+                competitor_col = self._competitor(column, track_id)
+                competitor_row = self._competitor(rows[track_id], index)
+                competitor = max(competitor_col, competitor_row)
+                gap = max(0.0, score - competitor)
+                ambiguity = max(0.0, 1 - gap / config.ambiguity_margin) if competitor >= 0 else 0.0
+                original = lookup[(track_id, index)]
+                updated = Geometry(original.iou, original.distance, ambiguity)
+                lookup[(track_id, index)] = updated
+                ranked[index].append((track_id, updated))
+        return lookup, ranked
+
+    @staticmethod
+    def _competitor(scores, index):
+        if not scores:
+            return -1.0
+        if scores[0][1] != index:
+            return scores[0][0]
+        return scores[1][0] if len(scores) > 1 else -1.0
+
+    def _appearance(self, detections, selected, supplied, ranked, timestamp, frame, encoder, override):
+        if encoder is None or frame is None:
+            return FeaturePlan((), {}), supplied, 0
+        limit = self.config.max_features
+        if override is not None:
+            limit = min(limit, override) if limit is not None else override
+        if self.config.scheduler == "budget" and limit is None:
+            limit = 16
+        candidates = [index for index in selected if index not in supplied]
+        planned = plan_features(
+            self.config.scheduler, candidates, ranked, self._tracks, detections, timestamp,
+            self.metrics.frames, self.config.feature_interval, self.config.max_feature_age, limit,
+        )
+        features = supplied.copy()
+        calls = 0
+        batch_size = self.config.feature_batch_size
+        encode = getattr(encoder, "encode", encoder)
+        for start in range(0, len(planned.requested), batch_size):
+            indices = planned.requested[start : start + batch_size]
+            boxes = np.asarray([detections[index].bbox for index in indices], dtype=np.float32)
+            array = np.asarray(encode(frame, boxes), dtype=np.float32)
+            if array.ndim != 2 or len(array) != len(indices) or array.shape[1] < 1:
+                raise ValueError("Crop encoder must return an (N,D) matrix")
+            for index, vector in zip(indices, array):
+                features[index] = unit_embedding(vector)
+            calls += 1
+        return planned, features, calls
+
+    @staticmethod
+    def _quality(detection, frame):
+        if detection.quality is not None:
+            return detection.quality
+        if frame is None:
+            return detection.confidence
+        height, width = frame.shape[:2]
+        x1, y1, x2, y2 = detection.bbox
+        left, top = max(0, int(x1)), max(0, int(y1))
+        right, bottom = min(width, int(np.ceil(x2))), min(height, int(np.ceil(y2)))
+        if right <= left or bottom <= top:
+            return 0.0
+        step = max(1, (bottom - top) // 24, (right - left) // 24)
+        crop = frame[top:bottom:step, left:right:step].astype(np.float32)
+        gray = crop.mean(axis=2) if crop.ndim == 3 else crop
+        visible = float(((gray > 5) & (gray < 250)).mean())
+        texture = float(np.clip(gray.std() / 30, 0, 1))
+        scale = float(np.clip(min(right - left, bottom - top) / 32, 0, 1))
+        return float(detection.confidence * (.70 + .15 * visible + .10 * texture + .05 * scale))
+
+    def _gate(self, track, detection, geometry, evidence, features, stage, mode):
+        cfg = self.config
+        if track.class_id != detection.class_id:
+            return "class_mismatch"
+        if track.misses and stage == "low":
+            return "weak_detection_for_lost_track"
+        if mode == "iou":
+            return "low_iou" if geometry.iou < cfg.min_iou else None
+        if geometry.distance > cfg.gate_threshold:
+            return "motion_gate"
+        if track.misses and geometry.iou < cfg.recovery_iou and (
+            evidence is None or evidence.similarity < cfg.recovery_similarity
+        ):
+            return "insufficient_recovery_evidence"
+        if evidence is not None and evidence.similarity < .40 and (geometry.ambiguity > .5 or track.misses):
+            return "appearance_conflict"
+        if geometry.iou < cfg.min_iou and evidence is None and features[2] < .88:
+            return "no_overlap_or_appearance"
+        return None
+
+    def _associate(self, track_ids, indices, detections, geometry, embeddings, qualities, timestamp, stage):
+        if not track_ids or not indices:
+            return []
+        requested = self.config.association if stage == "high" else "iou"
+        mode = "heuristic" if requested == "learned" and self.scorer is None else requested
+        costs = np.full((len(track_ids), len(indices)), np.inf)
+        pairs = {}
+        eligible = []
+        for row, track_id in enumerate(track_ids):
+            track = self._tracks[track_id]
+            age = timestamp - track.created_at
+            lost = timestamp - track.observed_at if track.misses else 0.0
+            for col, index in enumerate(indices):
+                detection = detections[index]
+                geom = geometry[(track_id, index)]
+                evidence = None
+                if track.class_id == detection.class_id and index in embeddings:
+                    evidence = track.memory.compare(embeddings[index], timestamp)
+                features = feature_vector(
+                    geom.iou, geom.distance, self.config.gate_threshold, track.motion.uncertainty,
+                    detection.confidence, age, lost, qualities[index], evidence, geom.ambiguity,
+                )
+                reason = self._gate(track, detection, geom, evidence, features, stage, mode)
+                if self.config.record_candidates or mode == "learned" and reason is None:
+                    pairs[(row, col)] = (track_id, index, features, reason, evidence.source if evidence else None)
+                if reason is None:
+                    if mode == "learned":
+                        eligible.append((row, col))
+                    else:
+                        costs[row, col] = fusion_cost(features, evidence, mode)
+        if eligible:
+            matrix = np.asarray([pairs[key][2] for key in eligible], dtype=np.float32)
+            probabilities = np.asarray(self.scorer(matrix), dtype=np.float32)
+            if probabilities.shape != (len(eligible),) or not np.isfinite(probabilities).all() or (
+                (probabilities < 0) | (probabilities > 1)
+            ).any():
+                raise ValueError("Matcher must output one finite same-identity probability in [0,1] per pair")
+            for key, probability in zip(eligible, probabilities):
+                costs[key] = 1 - probability
+        limit = self.config.max_cost if stage == "high" else self.config.low_max_cost
+        matched = assign(costs, limit)
+        if not self.config.record_candidates:
+            return [(track_ids[row], indices[col]) for row, col in matched]
+        matched_pairs = set(matched)
+        for key, (track_id, index, features, reason, source) in pairs.items():
+            cost = float(costs[key]) if isfinite(costs[key]) else None
+            if reason is None and cost > limit:
+                reason = "cost_threshold"
+            record = AssociationCandidate(track_id, index, features, reason is None, reason, cost, source, stage, mode)
+            self.last_candidates.append(record)
+            debug = asdict(record)
+            debug["features"] = dict(zip(ASSOCIATION_FEATURE_NAMES, features))
+            debug["matched"] = key in matched_pairs
+            debug["recovery"] = (
+                ("appearance_and_motion" if source else "geometry")
+                if key in matched_pairs and self._tracks[track_id].misses else None
+            )
+            self.last_debug.append(debug)
+        return [(track_ids[row], indices[col]) for row, col in matched]
+
+    def _update_memory(self, track, detection, embedding, quality, timestamp, geometry):
+        evidence = track.memory.compare(embedding, timestamp)
+        if geometry.ambiguity > .45 and (evidence is None or evidence.similarity < .78):
+            return
+        if evidence is not None and evidence.similarity < .58:
+            return
+        track.memory.admit(
+            embedding, quality, timestamp, detection.confidence,
+            reliability=1 - .55 * geometry.ambiguity,
+        )
+
+    def _create_track(self, index, detection, timestamp, embedding, quality):
+        track_id = self._next_id
+        self._next_id += 1
+        track = _TrackState(track_id, detection, timestamp, self.config)
+        if embedding is not None:
+            track.memory.admit(embedding, quality, timestamp, detection.confidence)
+        self._tracks[track_id] = track
+        self.last_assignments[track_id] = index

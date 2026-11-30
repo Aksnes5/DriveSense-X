@@ -1,6 +1,51 @@
-# BDD100K 服务器准备说明
+# Ubuntu 24.04 和 RTX A6000 服务器交接
 
-在 Ubuntu 服务器的 DriveSense 仓库根目录执行。将下面的路径改成数据盘上的实际目录。目录应能同时容纳 ZIP 和解压文件。YOLO 默认用硬链接复用原图，原始目录与 YOLO 目录需位于同一文件系统。
+## 检出交付版本
+
+在新的服务器项目目录中执行。将 `RELEASE_SHA` 设置为交付报告里的完整提交 SHA，再检查当前提交。
+
+~~~bash
+git clone https://github.com/Aksnes5/DriveSense-X.git
+cd DriveSense-X
+RELEASE_SHA='<完整交付 SHA>'
+git checkout --detach "$RELEASE_SHA"
+git rev-parse HEAD
+~~~
+
+## 创建运行环境
+
+下列命令从 DriveSense-X 仓库根目录运行。将数据和模型放在服务器的数据盘或挂载盘。先检查空闲磁盘、A6000 使用情况和正在运行的任务。以独立虚拟环境安装依赖，并将分阶段日志保留在本地。长任务可在 tmux 中运行。
+
+~~~bash
+nvidia-smi
+df -h .
+python3 --version
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install torch==2.8.0 torchvision==0.23.0 \
+  --index-url https://download.pytorch.org/whl/cu128
+python -m pip install -r requirements-a6000.txt
+python -m pip check
+python -m drivesense doctor --require-cuda
+~~~
+
+若服务器驱动不支持所列 CUDA wheel，先确认 PyTorch 提供的兼容组合，再通过独立环境调整。记录最终 `pip freeze` 与 `nvidia-smi` 输出。配置路径相对于配置文件。 [PyTorch 历史 wheel 矩阵](https://pytorch.org/get-started/previous-versions/) · [ORT CUDA 依赖](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html)
+
+## 上游和可选运行环境
+
+从全新克隆按 `upstream.lock.json` 获取固定版本源码。下面的获取命令校验 SHA-256，并保留许可与来源记录。如果服务器已有匹配的上游归档，可将它们放在 `third_party/source-archives` 并使用 `python -m drivesense.baselines sources --archives third_party/source-archives` 离线获取。两种方式的安装路径相同。
+
+~~~bash
+python -m drivesense.baselines sources
+python -m pip install ./third_party/sources/trackeval
+python -m pip install ./third_party/sources/boxmot
+python -m pip check
+python -m pip freeze > requirements-resolved.server.txt
+~~~
+
+QDTrack 使用单独的 Python 3.10 环境，安装组合见[上游审查](UPSTREAM_AUDIT.md)。在主环境运行 QDTrack 包装器，指定旧环境的 Python 路径。DINOv2 可在包含 `transformers==4.55.4` 的专用外观环境运行。若同一个环境中的 BoxMOT 和 Transformers 对 Hugging Face Hub 依赖冲突，保留各自环境并用 ONNX 外观模型进行运行时交接。OSNet 可选安装 `torchreid==0.2.5`、`gdown`、`tensorboard`、`h5py` 和 `imageio`。运行 ONNX Runtime 时按机器选用 `onnxruntime==1.22.1` 或 `onnxruntime-gpu==1.22.0`。TensorRT 路径使用服务器已兼容安装的后端。
+
+## 数据获取和准备
 
 ~~~bash
 DATA="$PWD/data/bdd100k"
@@ -8,56 +53,42 @@ ARCHIVES="$DATA/archives"
 RAW="$DATA/raw/bdd100k"
 PREP="$DATA/prepared"
 SOURCES="$DATA/bdd100k.sources.local.json"
-mkdir -p "$ARCHIVES" "$PREP"
+mkdir -p "$ARCHIVES" "$PREP" artifacts weights
 cp -n configs/bdd100k.sources.example.json "$SOURCES"
 df -h "$DATA"
-python3 --version
-curl --version
+python -m drivesense.datasets plan --profile all --sources "$SOURCES" --archives "$ARCHIVES"
 ~~~
 
-## 核对来源和许可
+默认配置列出历史链接。DET 使用关键帧与 Detection 2020 标注，MOT 使用 5 Hz 帧与 MOT 2020 标注。可用 `mot-train` 或 `mot-val` 单独选择追踪切分。历史标注链接失效时，通过提供方授权途径取得数据，并把 ZIP 放进 `$ARCHIVES`，或更新本地配置中的 `url`。配置的 `file` 对应 ZIP 的真实文件名。重新打包时使用该包对应的 `md5`、`sha256` 或 `size_bytes`。带签名的 URL 留在本地。 [下载说明](https://github.com/bdd100k/bdd100k/blob/master/doc/source/download.rst) · [数据许可](https://github.com/bdd100k/bdd100k/blob/master/doc/source/license.rst) · [MOT 标注问题](https://github.com/bdd100k/bdd100k/issues/369) · [DET 标注问题](https://github.com/bdd100k/bdd100k/discussions/371)
 
-默认配置列出历史下载地址。DET 使用 100K 关键帧和 Detection 2020 标注。MOT 使用 5 Hz 追踪帧和 MOT 2020 标注。可用 `mot-train` 或 `mot-val` 单独选择所需切分。官方项目的下载入口曾报告中断，特别是 2020 标注包。地址失效时，将配置中的 `url` 换成数据提供方授权的直链，或通过提供方的登录界面下载 ZIP 后放入 `$ARCHIVES`。配置中的 `file` 对应本地真实文件名。若使用重新打包的 ZIP，将 `md5`、`sha256` 和 `size_bytes` 改成该包的校验值。带签名的 URL 留在本地配置。先阅读发布方的数据许可。 [BDD100K 发布说明](https://github.com/bdd100k/bdd100k/blob/master/doc/source/download.rst) · [数据许可](https://github.com/bdd100k/bdd100k/blob/master/doc/source/license.rst) · [MOT 标注下载问题](https://github.com/bdd100k/bdd100k/issues/369) · [DET 标注下载问题](https://github.com/bdd100k/bdd100k/discussions/371)
-
-## 下载、校验和解压
-
-用相同配置和目录重跑 `download` 即可从 `.part` 续传。来源确认正确但服务器拒绝 Range 时，可用 `--restart-partial` 重新获取未完成的文件。已手动下载全部 ZIP 时，从 `verify-archives` 开始即可。已有解压好的原始目录时，直接执行下一节的 `verify`。
-
-~~~bash
+~~~
+# 在准备好链接后运行，也可换为 mot、mot-train 或 mot-val。
 PROFILE=det
-python3 -m drivesense.datasets plan \
-  --profile "$PROFILE" --sources "$SOURCES" --archives "$ARCHIVES"
-python3 -m drivesense.datasets download \
-  --profile "$PROFILE" --sources "$SOURCES" --archives "$ARCHIVES"
-python3 -m drivesense.datasets unpack \
-  --profile "$PROFILE" --sources "$SOURCES" --archives "$ARCHIVES" --root "$RAW"
+python -m drivesense.datasets download --profile "$PROFILE" --sources "$SOURCES" --archives "$ARCHIVES"
+python -m drivesense.datasets unpack --profile "$PROFILE" --sources "$SOURCES" --archives "$ARCHIVES" --root "$RAW"
 ~~~
 
-将 `PROFILE` 改为 `mot` 后重复执行即可准备追踪训练和验证集。对手动导入的 ZIP，可运行下列命令检查完整 ZIP CRC 与已配置的发布方校验值。下载命令已执行同样的检查。
+重跑相同的下载命令会从 `.part` 续传。服务端不支持 Range 时，可使用 `--restart-partial` 重启未完成的包。已手动下载 ZIP 时可先运行 `verify-archives` 再 `unpack`。数据已解压时直接运行 `verify`。完整 DET 和 MOT 都已解压再执行下面的 `--task all`。只准备一个任务时使用 `--task det` 或 `--task mot`。仅有 MOT 训练或验证集时加上 `--splits train` 或 `--splits val`。
 
 ~~~bash
-python3 -m drivesense.datasets verify-archives \
-  --profile "$PROFILE" --sources "$SOURCES" --archives "$ARCHIVES" \
-  > "$PREP/bdd100k-$PROFILE-archives.json"
+python -m drivesense.datasets verify --root "$RAW" --task all --output "$PREP/bdd100k-2020.manifest.json"
+python -m drivesense.datasets convert-yolo --root "$RAW" --output "$PREP/yolo-bdd100k"
+python -m drivesense.datasets export-reid --root "$RAW" --output "$PREP/reid-train.jsonl"
+python -m drivesense.learning index-val --root "$RAW" --output "$PREP/reid-val.jsonl"
 ~~~
 
-## 检查数据并生成训练输入
+如需逐张解码检查，`verify` 加 `--decode-images`。YOLO 默认使用硬链接，跨文件系统时可选 `--image-mode copy` 或 `--image-mode symlink`。
+
+## 从冒烟验证到正式实验
+
+将本地检测权重放到 `weights/`。从 `configs/mot.adaptive.example.json` 创建 `configs/mot.local.json`，设置实际权重路径、GPU 和外观 checkpoint。首次验证几何跟踪可保留空外观配置。命令显式选择本地道路视频、图像序列或 MOT 验证目录。
 
 ~~~bash
-python3 -m venv .venv
-.venv/bin/python -m pip install Pillow
-
-# DET 和 MOT 都已解压后执行。只准备其中一种时使用 --task det 或 --task mot。
-.venv/bin/python -m drivesense.datasets verify \
-  --root "$RAW" --task all --output "$PREP/bdd100k-2020.manifest.json"
-
-.venv/bin/python -m drivesense.datasets convert-yolo \
-  --root "$RAW" --output "$PREP/yolo-bdd100k"
-
-.venv/bin/python -m drivesense.datasets export-reid \
-  --root "$RAW" --output "$PREP/reid-train.jsonl"
+bash scripts/server-smoke.sh configs/mot.local.json /data/example-road.mp4 artifacts/smoke-run
+python -m drivesense cache-detections --config configs/mot.local.json \
+  --source-kind mot --source "$RAW/images/track/val" --output artifacts/mot-val.detections.jsonl
+bash scripts/benchmark.sh configs/mot.local.json "$RAW" artifacts/mot-val.detections.jsonl \
+  artifacts/first-baseline E0-bytetrack E9-full
 ~~~
 
-使用 `mot-train` 或 `mot-val` 时，`verify` 可指定 `--task mot --splits train` 或 `--task mot --splits val`。用 `--decode-images` 检查全部已标注图像的解码。跨文件系统转换 YOLO 数据时，可加 `--image-mode copy` 或 `--image-mode symlink`。
-
-检测交接入口为 `$PREP/yolo-bdd100k/data.yaml`。外观学习入口为 `$PREP/reid-train.jsonl`，其中图片路径相对于 `$RAW`。保留准备目录中的 manifest 和原始目录中的 ZIP 校验记录。MOT 评测使用原始验证标注，相关类别和坐标规则见[数据协议](DATASET_PROTOCOL.md)。
+先完成冒烟及输入校验，再按[训练协议](TRAINING_PROTOCOL.md)、[实验矩阵](EXPERIMENT_MATRIX.md)和[评测协议](EVALUATION_PROTOCOL.md)执行。模型导出使用 `export-detector` 或 `export-appearance`。自动化服务器 Agent 可使用[交接提示](SERVER_EXECUTION_PROMPT.md)。

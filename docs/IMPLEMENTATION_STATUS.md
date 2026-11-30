@@ -1,0 +1,15 @@
+# Implementation status
+
+| Area | Current evidence | Next validation |
+| --- | --- | --- |
+| Data acquisition and integrity | Synthetic ZIP import, loopback range resume, checksum and CRC tests. BDD split leakage and annotation checks. | Real authorized archives, official split counts and complete manifests. |
+| Pinned upstream | Source archives and lock hashes, source review, isolated QDTrack command construction and mock integration. | Package install, actual GPU-enabled BoxMOT and legacy QDTrack baselines. |
+| Detection and demo | Local inference/training/export interfaces, class mapping, format tests, synthetic cache-to-tracking workflow. | Local weights, fine-tuning, ONNX/TensorRT parity, real videos and grouped detection AP. |
+| Appearance | Configurable backbones, scoped pairing, crop normalization, training/resume, retrieval and export implementation. | Torch model checks, real training and retrieval benchmark. |
+| Tracker | CPU tests on motion, memory, uncertainty, matching, occlusion, batch order and budget behavior. | Real BDD validation and selective ablations. |
+| Learned association and forecasting | Sample construction tests, shared feature interface, training/evaluation entry points and CPU motion baselines. | Learnable model execution and calibration/performance analysis. |
+| Evaluation | Real pinned TrackEval invoked on a synthetic sequence in CPU QA. COCO formatting tested on synthetic annotations. | Standard BDD validation protocol and reports on actual tracks. |
+| Performance | Batch ordering, bounded prefetch, clock instrumentation and reproducible perturbations exercised on synthetic inputs. | A6000 latency distributions, throughput, VRAM, cache rates and accuracy/cost trade-offs. |
+| Optional KITTI Tracking | Offline validation, split isolation and MOT interchange tested with small synthetic fixtures. | Real KITTI text and PNG coverage. |
+
+Status for model-, data- and GPU-dependent results is `SERVER_VALIDATION_PENDING`. The repository includes executable code paths and keeps unsupported extensions visible in [known limitations](KNOWN_LIMITATIONS.md).

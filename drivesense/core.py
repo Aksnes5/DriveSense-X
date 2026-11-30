@@ -1,0 +1,231 @@
+"""Configuration, frame contracts and measurement helpers."""
+
+import hashlib
+import json
+import math
+import platform
+import re
+import sys
+from dataclasses import asdict, dataclass, field, fields
+from importlib import metadata
+from pathlib import Path
+from typing import Protocol
+
+import numpy as np
+
+from .datasets.common import digest_file, read_json
+
+
+class ConfigurationError(ValueError):
+    """An experiment request violated its configurable interface."""
+
+
+class Encoder(Protocol):
+    def __call__(self, frame_rgb: np.ndarray, detections: list) -> np.ndarray:
+        """Return normalized embeddings with shape (len(detections), D)."""
+
+
+@dataclass(frozen=True)
+class Frame:
+    """Contiguous RGB uint8 image (H,W,3), zero-based source position and seconds."""
+
+    sequence: str
+    index: int
+    name: str
+    timestamp: float
+    image: np.ndarray
+
+    def __post_init__(self):
+        if not self.sequence or self.index < 0 or not math.isfinite(self.timestamp) or self.timestamp < 0:
+            raise ValueError("Invalid frame sequence, index or timestamp")
+        if (
+            self.image.ndim != 3 or self.image.shape[-1] != 3 or self.image.dtype != np.uint8
+            or not self.image.flags.c_contiguous or min(self.image.shape[:2]) < 2
+        ):
+            raise ValueError("Frames must contain contiguous RGB uint8 images with shape (H,W,3)")
+
+
+@dataclass(frozen=True)
+class DetectorConfig:
+    kind: str = "yolo"
+    weights: str | None = None
+    strong_weights: str | None = None
+    class_space: str = "coco"
+    resolution: int = 640
+    confidence: float = 0.1
+    iou: float = 0.7
+    max_detections: int = 300
+    adaptive_resolution: int | None = None
+    small_object_fraction: float = 0.25
+    small_object_area: float = 0.003
+    strong_at_detections: int = 60
+
+
+@dataclass(frozen=True)
+class ExperimentConfig:
+    detector: DetectorConfig = field(default_factory=DetectorConfig)
+    tracker: dict = field(default_factory=dict)
+    tracker_kind: str = "adaptive"
+    encoder_checkpoint: str | None = None
+    association_checkpoint: str | None = None
+    baseline_weights: str | None = None
+    baseline_config: dict = field(default_factory=dict)
+    device: str = "cpu"
+    precision: str = "fp32"
+    seed: int = 19
+    frame_stride: int = 1
+    fps: float | None = None
+    queue_size: int = 0
+    batch_size: int = 1
+    latency_budget_ms: float | None = None
+    gpu_memory_budget_mb: float | None = None
+    camera_motion: str = "none"
+    perturbation: dict = field(default_factory=dict)
+    forecast: dict = field(default_factory=dict)
+
+
+def config_values(cls, data: dict) -> dict:
+    if not isinstance(data, dict):
+        raise ConfigurationError(f"{cls.__name__} must be an object")
+    unknown = data.keys() - {item.name for item in fields(cls)}
+    if unknown:
+        raise ConfigurationError(f"Unknown {cls.__name__} fields: {', '.join(sorted(unknown))}")
+    return data.copy()
+
+
+def local_file(path: str | Path | None, label: str) -> Path:
+    if not path:
+        raise ConfigurationError(f"Configure {label} with a local file")
+    result = Path(path).expanduser().resolve()
+    if not result.is_file():
+        raise ConfigurationError(f"Missing local {label}: {result}")
+    return result
+
+
+def load_config(path: Path) -> ExperimentConfig:
+    data = config_values(ExperimentConfig, read_json(path))
+    detector_values = config_values(DetectorConfig, data.pop("detector", {}))
+    # Relative model paths belong to the experiment file, independently of the process cwd.
+    for key in ("weights", "strong_weights"):
+        if detector_values.get(key):
+            detector_values[key] = str((path.parent / detector_values[key]).resolve())
+    for key in ("encoder_checkpoint", "association_checkpoint", "baseline_weights"):
+        if data.get(key):
+            data[key] = str((path.parent / data[key]).resolve())
+    forecast = data.get("forecast", {})
+    if isinstance(forecast, dict) and forecast.get("checkpoint"):
+        forecast["checkpoint"] = str((path.parent / forecast["checkpoint"]).resolve())
+    cfg = ExperimentConfig(detector=DetectorConfig(**detector_values), **data)
+    settings = cfg.detector
+    if settings.kind not in ("yolo", "rtdetr") or settings.class_space not in ("bdd", "coco"):
+        raise ConfigurationError("Choose detector.kind yolo/rtdetr and class_space bdd/coco")
+    if cfg.precision not in ("fp32", "fp16", "amp") or not re.fullmatch(r"cpu|cuda(?::[0-9]+)?", cfg.device):
+        raise ConfigurationError("Choose fp32/fp16/amp and device cpu/cuda[:index]")
+    if cfg.device == "cpu" and cfg.precision != "fp32":
+        raise ConfigurationError("FP16 and AMP require CUDA")
+    if cfg.camera_motion not in ("none", "phase"):
+        raise ConfigurationError("Choose camera_motion none or phase")
+    controls = (cfg.seed, cfg.frame_stride, cfg.queue_size, cfg.batch_size)
+    if any(type(value) is not int for value in controls) or not (
+        0 <= cfg.seed < 2**32 and cfg.frame_stride >= 1 and cfg.queue_size >= 0 and cfg.batch_size >= 1
+    ):
+        raise ConfigurationError("Invalid seed, frame_stride, queue_size or batch_size")
+    for value in (cfg.fps, cfg.latency_budget_ms, cfg.gpu_memory_budget_mb):
+        if value is not None and (not math.isfinite(value) or value <= 0):
+            raise ConfigurationError("FPS and runtime budgets must be finite positive numbers")
+    for value in (settings.resolution, settings.adaptive_resolution):
+        if value is not None and (type(value) is not int or value < 32 or value % 32):
+            raise ConfigurationError("Detector resolutions must be positive multiples of 32")
+    for value in (settings.confidence, settings.iou, settings.small_object_fraction, settings.small_object_area):
+        if not 0 <= value <= 1:
+            raise ConfigurationError("Detector thresholds must be within [0, 1]")
+    if settings.max_detections < 1 or settings.strong_at_detections < 1:
+        raise ConfigurationError("Detector limits must be positive")
+    for value in (cfg.tracker, cfg.baseline_config, cfg.perturbation, cfg.forecast):
+        if not isinstance(value, dict):
+            raise ConfigurationError("Tracker, baseline, perturbation and forecast settings must be objects")
+    return cfg
+
+
+def array_sha256(image: np.ndarray) -> str:
+    return hashlib.sha256(memoryview(image)).hexdigest()
+
+
+def engine_versions() -> dict:
+    names = ("numpy", "scipy", "torch", "torchvision", "opencv-python", "ultralytics", "onnxruntime", "onnxruntime-gpu", "trackeval", "boxmot", "Pillow")
+    versions = {}
+    for name in names:
+        try:
+            versions[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            continue
+    return versions
+
+
+def runtime_manifest(cfg: ExperimentConfig, *, include_models: bool = True) -> dict:
+    files = {
+        key: {"path": str(value), "sha256": digest_file(local_file(value, key))["sha256"]}
+        for key, value in (
+            ("detector", cfg.detector.weights), ("strong_detector", cfg.detector.strong_weights),
+            ("encoder", cfg.encoder_checkpoint), ("association", cfg.association_checkpoint),
+            ("baseline_encoder", cfg.baseline_weights), ("forecast", cfg.forecast.get("checkpoint")),
+        )
+        if value and (include_models or key not in ("detector", "strong_detector"))
+    }
+    return {
+        "config": asdict(cfg), "models": files, "python": sys.version.split()[0],
+        "platform": platform.platform(), "dependencies": engine_versions(),
+    }
+
+
+class CudaMeasurements:
+    """CUDA synchronization brackets timed GPU work. Report PyTorch allocation scope."""
+
+    def __init__(self, device: str):
+        self.device = device
+        self.torch = None
+        if device.startswith("cuda"):
+            try:
+                import torch
+            except ImportError as exc:
+                raise ConfigurationError("Install the configured CUDA PyTorch environment") from exc
+            if not torch.cuda.is_available():
+                raise ConfigurationError("CUDA is unavailable on the selected host")
+            self.torch = torch
+
+    def start(self):
+        if self.torch is not None:
+            self.sync()
+            self.torch.cuda.reset_peak_memory_stats(self.device)
+
+    def sync(self):
+        if self.torch is not None:
+            self.torch.cuda.synchronize(self.device)
+
+    def free_bytes(self) -> int | None:
+        if self.torch is None:
+            return None
+        return self.torch.cuda.mem_get_info(self.device)[0]
+
+    def peak_mb(self) -> float | None:
+        if self.torch is None:
+            return None
+        return self.torch.cuda.max_memory_allocated(self.device) / 2**20
+
+
+def summarize_latencies(values: list[float]) -> dict:
+    if not values:
+        return {"count": 0, "mean_ms": None, "p50_ms": None, "p95_ms": None, "p99_ms": None}
+    return {
+        "count": len(values), "mean_ms": float(np.mean(values)),
+        **{f"p{p}_ms": float(np.percentile(values, p)) for p in (50, 95, 99)},
+    }
+
+
+def read_lines(path: Path):
+    with path.open(encoding="utf-8") as stream:
+        for number, entry in enumerate(stream, 1):
+            try:
+                yield json.loads(entry)
+            except ValueError as exc:
+                raise ValueError(f"Invalid JSON at {path}:{number}") from exc

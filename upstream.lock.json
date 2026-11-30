@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "projects": {
+    "boxmot": {
+      "repository": "https://github.com/mikel-brostrom/boxmot",
+      "commit": "857628343860db1ea48ea50db7a73c25b7a3be13",
+      "release": "v25.0.0",
+      "license": "AGPL-3.0",
+      "license_file": "LICENSE",
+      "source_distribution": "https://files.pythonhosted.org/packages/66/b6/914b15955a133f3df3ca203090bc8ca0b4233ca00f9514be44453bb8ea18/boxmot-25.0.0.tar.gz",
+      "archive_sha256": "4af0b286805990070213abf70883bdb0d7176ab9fbe0ff63eee488131725babd"
+    },
+    "qdtrack": {
+      "repository": "https://github.com/SysCV/qdtrack",
+      "commit": "c5b10472d7bdd3b9ab75255dd10e48e21f48c54f",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "archive_sha256": "93f20faad96186f9be662e533c6014f3d8a1261573cc5e76108126bac2648421"
+    },
+    "trackeval": {
+      "repository": "https://github.com/JonathonLuiten/TrackEval",
+      "commit": "12c8791b303e0a0b50f753af204249e622d0281a",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "archive_sha256": "d8c191692095d900e781f3be9c11310518808156228f59df2ce01e40c943666c"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "detector": {
+    "kind": "yolo",
+    "weights": "../weights/yolo-bdd-best.pt",
+    "class_space": "bdd",
+    "resolution": 640,
+    "confidence": 0.001
+  },
+  "device": "cuda:0",
+  "precision": "fp32",
+  "batch_size": 8,
+  "queue_size": 16
+}
