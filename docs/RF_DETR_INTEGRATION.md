@@ -1,0 +1,9 @@
+# RF-DETR integration
+
+The native adapter supplies local Nano 384, Small 512, Medium 576 or Large 704 inference through official `RFDETR*.predict`. RGB uint8 images form one batch, resized to a configured square multiple of 32. Source-space `supervision.Detections` are mapped from sparse COCO IDs or checked BDD ordering, clipped to half-open pixel boxes and confidence-ranked. The common `iou` field has no RF-DETR NMS effect. Native inference supports FP32 or CUDA autocast. Forced FP16 is blocked.
+
+The BDD converter uses the existing split-verified YOLO preparation and rechecks all final sequence exclusions. It writes the official Roboflow-format `train` and `valid` COCO annotations. Training sets `run_test=False` and supports Lightning `last.ckpt` resume with optimizer, scheduler and dataset provenance checks. Best deployment weights are `checkpoint_best_total.pth`. Use `prepare --image-mode symlink` across mounts.
+
+Cache V2 additionally binds RF variant, preprocessing, precision, weight SHA-256 and RGB frame digests. Materialize each E10 detector config with `experiment-plan`, run `cache-detections` on the exact same BDD development image directory, then use `evaluate-detection --cache-pin <pin> --split-policy <policy> --classes pedestrian bicycle car motorcycle bus train truck 'traffic light'` with the official development annotations. Report source names, class scope and per-condition AP.
+
+`python -m drivesense.rf_detr export` calls native ONNX or TensorRT export against the local checkpoint. The native TensorRT suffix is `.trt`. The integrated DriveSense RF inference path consumes PyTorch `.pth`. Exported graph and engine parity, TensorRT compatibility and actual performance require server verification. [Pinned RF-DETR code](https://github.com/roboflow/rf-detr/tree/f29e2a8bbb7cdcb8920bf74a335062f88a35046d)

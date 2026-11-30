@@ -12,6 +12,7 @@ from ..datasets.bdd100k import find_root
 from ..datasets.common import atomic_file, digest_file, json_line
 from .appearance import AppearanceSpec, build_appearance, load_checkpoint, torch_module
 from .data import CropDataset, CrossFrameBatches, read_samples
+from .foundation import TYPES, normalization
 
 
 def seed_training(seed: int, deterministic: bool = False):
@@ -138,7 +139,16 @@ def spec_from_args(args):
         shape = (256, 128)
     else:
         shape = (args.height or 224, args.width or 224)
-    return AppearanceSpec(args.backbone, args.mode, args.embedding_dim, *shape)
+    pooling = getattr(args, "pooling", None)
+    layers = getattr(args, "fusion_layer", None)
+    roi = getattr(args, "roi_fraction", None)
+    options = None
+    if pooling or layers or roi is not None:
+        if args.backbone not in TYPES:
+            raise ValueError("Token pooling and layer fusion require a DINO ViT")
+        options = {"representation": {"pooling": pooling or "cls", "layers": layers or [],
+                                      "roi_fraction": .75 if roi is None else roi}}
+    return AppearanceSpec(args.backbone, args.mode, args.embedding_dim, *shape, options)
 
 
 def initialize_appearance(args):
@@ -164,7 +174,8 @@ def train_appearance(args):
     if spec.mode == "frozen":
         raise ValueError("Use init-appearance for a frozen reference")
     model = build_appearance(spec, None if resume else args.backbone_path)
-    dataset = CropDataset(root, samples, spec.height, spec.width, augment=True)
+    dataset = CropDataset(root, samples, spec.height, spec.width, augment=True,
+                          normalization=normalization(model.spec))
     sampler = CrossFrameBatches(samples, args.identities_per_batch, args.min_gap, args.max_gap, args.seed)
 
     def batches(epoch, device):

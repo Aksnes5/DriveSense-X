@@ -58,3 +58,7 @@ python -m drivesense evaluate-forecast --index "$PREP/reid-dev.jsonl" \
 ~~~
 
 Omit `--detection-cache` and `--detector-config` to mine the jittered ground-truth control with the same appearance weights and policy. Detector proposals are checked against BDD identity annotations. Crowd regions, competing assignments and contaminated histories cannot be used as positive or negative identity targets. The final split is excluded from development mining. Hard negatives are selected within a frame. For forecasting, use a separate development index with matched history and horizon. The training command also accepts `--method lstm`, `--method transformer` and `--resume`.
+
+## V1.2 model and experiment artifacts
+
+RF-DETR trains against the split-verified COCO conversion of BDD. RT-DETR fine-tunes through `train-detector --kind rtdetr`. A temporal association artifact binds the appearance checkpoint, mined data digest, split policy, token dimensions and architecture. The logistic router fits only paired fixed-model traces on a permitted non-final scope. During formal development and final evaluation, every learned path checks sequence isolation and actual module use. [RF-DETR](RF_DETR_INTEGRATION.md) · [Foundation features](FOUNDATION_MODEL_PROTOCOL.md) · [Temporal association](TEMPORAL_ATTENTION_ASSOCIATION.md)

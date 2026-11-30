@@ -10,6 +10,7 @@ from PIL import Image
 from .core import local_file
 from .datasets.common import digest_file, read_json, write_json
 from .learning.data import crop_box, preprocess
+from .learning.foundation import normalization
 
 
 def export_appearance(args) -> dict:
@@ -39,6 +40,7 @@ def export_appearance(args) -> dict:
         "schema_version": 1, "type": "appearance_onnx", "height": height, "width": width,
         "embedding_dim": encoder.model.dimension, "precision": args.precision, "output": str(output),
         "appearance_provenance": encoder.provenance,
+        "normalization": [np.asarray(values).tolist() for values in normalization(encoder.spec)],
         "checkpoint_sha256": digest_file(weights)["sha256"], "artifact_sha256": digest_file(output)["sha256"],
     }
     write_json(output.with_suffix(".onnx.json"), result)
@@ -48,6 +50,8 @@ def export_appearance(args) -> dict:
 class ONNXAppearance:
     def __init__(self, artifact, *, device="cpu", precision="fp32", batch_size=64):
         import onnxruntime as ort
+
+        self.forward_calls = 0
 
         artifact = local_file(artifact, "ONNX appearance encoder")
         spec = read_json(artifact.with_suffix(".onnx.json"))
@@ -91,6 +95,11 @@ class ONNXAppearance:
         ):
             raise ValueError("ONNX graph input/output names, dtypes or shapes do not match the appearance contract")
         self.provenance = spec.get("appearance_provenance", {})
+        self.normalization = spec.get("normalization")
+        if self.normalization is not None:
+            stats = np.asarray(self.normalization, dtype=np.float32)
+            if stats.shape != (2, 3) or not np.isfinite(stats).all() or (stats[1] <= 0).any():
+                raise ValueError("Invalid appearance ONNX normalization")
         self.dtype = dtype
         self.batch_size = batch_size
 
@@ -102,10 +111,12 @@ class ONNXAppearance:
         output = []
         for start in range(0, len(boxes), self.batch_size):
             crops = [
-                preprocess(image.crop(crop_box(getattr(item, "bbox", item), width, height)), self.height, self.width)
+                preprocess(image.crop(crop_box(getattr(item, "bbox", item), width, height)), self.height, self.width,
+                           normalization=self.normalization)
                 for item in boxes[start:start + self.batch_size]
             ]
             result, = self.session.run(["embeddings"], {"crops": np.asarray(crops, dtype=self.dtype)})
+            self.forward_calls += 1
             if result.shape != (len(crops), self.dimension) or not np.isfinite(result).all():
                 raise ValueError("Invalid shape or values from ONNX appearance encoding")
             output.append(result.astype(np.float32, copy=False))

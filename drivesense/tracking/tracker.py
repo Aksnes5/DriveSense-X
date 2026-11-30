@@ -19,6 +19,7 @@ from .association import (
 from .memory import MEMORY_POLICIES, AppearanceMemory
 from .motion import MotionState
 from .scheduling import SCHEDULER_POLICIES, FeaturePlan, Geometry, plan_features
+from .temporal import temporal_pair
 from .types import Detection, InferenceBudget, RuntimeMetrics, Track, unit_embedding
 
 
@@ -92,6 +93,7 @@ class _TrackState:
             update_interval=config.memory_update_interval, min_quality=config.min_feature_quality,
             redundancy=config.memory_redundancy, ema_alpha=config.memory_ema_alpha, top_k=config.memory_top_k,
         )
+        self.memory_banks = {}
         self.created_at = self.observed_at = timestamp
         self.hits = 1
         self.misses = 0
@@ -123,6 +125,7 @@ class AdaptiveTracker:
             raise ValueError("A learned association scorer is required")
         self.config = config
         self.scorer = scorer
+        self.capture_temporal = 0
         self.reset()
 
     def reset(self):
@@ -130,23 +133,58 @@ class AdaptiveTracker:
         self._next_id = 1
         self._last_timestamp: float | None = None
         self._embedding_dimension: int | None = None
+        self._embedding_space = "primary"
+        self._space_dimensions = {}
         self.metrics = RuntimeMetrics()
         self.last_debug: list[dict] = []
         self.last_candidates: list[AssociationCandidate] = []
         self.last_assignments: dict[int, int] = {}
         self.last_feature_plan = FeaturePlan((), {})
         self.learned_pairs = 0
+        self.temporal_visual_pairs = 0
+        self.last_temporal = {}
+        self._routing_ambiguity = 0.
+
+    def routing_observation(self):
+        """Prior-frame association statistics, independent of candidate logging."""
+        active = tuple(self._tracks.values())
+        return (
+            self._routing_ambiguity,
+            sum(track.misses > 0 for track in active) / max(1, len(active)),
+            min(1., float(np.mean([track.motion.uncertainty for track in active])) / 10.) if active else 0.,
+        )
 
     def invalidate_appearance(self):
         """Discard all prototypes after switching to an incompatible encoder."""
         for track in self._tracks.values():
             track.memory.clear()
+            track.memory_banks.clear()
         self._embedding_dimension = None
+        self._space_dimensions.clear()
         self.last_feature_plan = FeaturePlan((), {})
+
+    def select_appearance_space(self, space):
+        """Keep the same track state while switching to a disjoint encoder space."""
+        if space not in ("primary", "refresh"):
+            raise ValueError("Unknown appearance memory space")
+        if space == self._embedding_space:
+            return
+        self._space_dimensions[self._embedding_space] = self._embedding_dimension
+        self._embedding_dimension = self._space_dimensions.get(space)
+        for track in self._tracks.values():
+            track.memory_banks[self._embedding_space] = track.memory
+            bank = track.memory_banks.get(space)
+            if bank is None:
+                bank = copy(track.memory)
+                bank._items = []
+                bank.last_update = None
+            track.memory = bank
+        self._embedding_space = space
 
     def update(
         self, detections: list[Detection], timestamp: float, frame=None, encoder=None,
         *, camera_shift: tuple[float, float] | None = None, feature_budget: int | None = None,
+        refresh_features: bool = False,
     ) -> list[Track]:
         timestamp = float(timestamp)
         if not isfinite(timestamp) or (self._last_timestamp is not None and timestamp < self._last_timestamp):
@@ -163,19 +201,23 @@ class AdaptiveTracker:
         previous_debug = self.last_debug
         previous_candidates = self.last_candidates
         previous_learned_pairs = self.learned_pairs
+        previous_temporal = self.temporal_visual_pairs, self.last_temporal
+        self.last_temporal = {}
         self.last_debug = []
         self.last_candidates = []
         try:
             self._tracks = self._predict(timestamp, camera_shift)
-            step = self._associate_frame(detections, embeddings, timestamp, frame, encoder, feature_budget)
+            step = self._associate_frame(detections, embeddings, timestamp, frame, encoder, feature_budget, refresh_features)
         except Exception:
             self._tracks = previous_tracks
             self.last_debug = previous_debug
             self.last_candidates = previous_candidates
             self.learned_pairs = previous_learned_pairs
+            self.temporal_visual_pairs, self.last_temporal = previous_temporal
             raise
 
         high, selected, geometry, planned, features, feature_calls, qualities, high_matches, low_matches = step
+        self._routing_ambiguity = max((item.ambiguity for item in geometry.values()), default=0.)
         config = self.config
         if features:
             self._embedding_dimension = len(next(iter(features.values())))
@@ -215,7 +257,7 @@ class AdaptiveTracker:
             if self._tracks[track_id].hits >= config.confirm_hits
         ]
 
-    def _associate_frame(self, detections, embeddings, timestamp, frame, encoder, feature_budget):
+    def _associate_frame(self, detections, embeddings, timestamp, frame, encoder, feature_budget, refresh_features):
         config = self.config
         high = [index for index, detection in enumerate(detections) if detection.confidence >= config.high_confidence]
         low = [
@@ -225,7 +267,7 @@ class AdaptiveTracker:
         selected = high + low
         geometry, ranked = self._geometry(detections, selected)
         planned, features, feature_calls = self._appearance(
-            detections, selected, embeddings, ranked, timestamp, frame, encoder, feature_budget,
+            detections, selected, embeddings, ranked, timestamp, frame, encoder, feature_budget, refresh_features,
         )
         self._check_dimensions(features)
         requested = set(planned.requested)
@@ -316,7 +358,7 @@ class AdaptiveTracker:
             return scores[0][0]
         return scores[1][0] if len(scores) > 1 else -1.0
 
-    def _appearance(self, detections, selected, supplied, ranked, timestamp, frame, encoder, override):
+    def _appearance(self, detections, selected, supplied, ranked, timestamp, frame, encoder, override, refresh):
         if encoder is None or frame is None:
             return FeaturePlan((), {}), supplied, 0
         limit = self.config.max_features
@@ -326,7 +368,7 @@ class AdaptiveTracker:
             limit = 16
         candidates = [index for index in selected if index not in supplied]
         planned = plan_features(
-            self.config.scheduler, candidates, ranked, self._tracks, detections, timestamp,
+            "full" if refresh else self.config.scheduler, candidates, ranked, self._tracks, detections, timestamp,
             self.metrics.frames, self.config.feature_interval, self.config.max_feature_age, limit,
         )
         features = supplied.copy()
@@ -392,6 +434,8 @@ class AdaptiveTracker:
         costs = np.full((len(track_ids), len(indices)), np.inf)
         pairs = {}
         eligible = []
+        temporal_slots = getattr(self.scorer, "temporal_slots", 0) if mode == "learned" else 0
+        dimension = getattr(self.scorer, "embedding_dimension", None)
         for row, track_id in enumerate(track_ids):
             track = self._tracks[track_id]
             age = timestamp - track.created_at
@@ -409,6 +453,8 @@ class AdaptiveTracker:
                 reason = self._gate(track, detection, geom, evidence, features, stage, mode)
                 if self.config.record_candidates or mode == "learned" and reason is None:
                     pairs[(row, col)] = (track_id, index, features, reason, evidence.source if evidence else None)
+                if stage == "high" and self.capture_temporal and reason is None and index in embeddings:
+                    self.last_temporal[(track_id, index)] = (track.memory.items, embeddings[index], tuple(track.history))
                 if reason is None:
                     if mode == "learned":
                         eligible.append((row, col))
@@ -416,7 +462,22 @@ class AdaptiveTracker:
                         costs[row, col] = fusion_cost(features, evidence, mode)
         if eligible:
             matrix = np.asarray([pairs[key][2] for key in eligible], dtype=np.float32)
-            probabilities = np.asarray(self.scorer(matrix), dtype=np.float32)
+            if temporal_slots:
+                scores = []
+                for start in range(0, len(eligible), 256):
+                    payload = []
+                    for key in eligible[start:start + 256]:
+                        track_id, index = pairs[key][:2]
+                        track = self._tracks[track_id]
+                        payload.append(temporal_pair(
+                            track.memory.items, embeddings.get(index), timestamp, temporal_slots, dimension, track.history,
+                        ))
+                    query, history, valid = (np.stack(items) for items in zip(*payload))
+                    scores.extend(self.scorer(matrix[start:start + len(payload)], query, history, valid))
+                    self.temporal_visual_pairs += int(valid.any(axis=1).sum())
+                probabilities = np.asarray(scores, dtype=np.float32)
+            else:
+                probabilities = np.asarray(self.scorer(matrix), dtype=np.float32)
             self.learned_pairs += len(matrix)
             if probabilities.shape != (len(eligible),) or not np.isfinite(probabilities).all() or (
                 (probabilities < 0) | (probabilities > 1)

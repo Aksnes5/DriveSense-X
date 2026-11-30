@@ -115,3 +115,7 @@ versions. The evaluation path supplies the compatibility normalization for
 these APIs and preserves the released evaluator metric code.
 [BDD reader](https://github.com/JonathonLuiten/TrackEval/blob/12c8791b303e0a0b50f753af204249e622d0281a/trackeval/datasets/bdd100k.py) ·
 [HOTA implementation](https://github.com/JonathonLuiten/TrackEval/blob/12c8791b303e0a0b50f753af204249e622d0281a/trackeval/metrics/hota.py)
+
+## Modern vision source review
+
+The additional RF-DETR, DINOv2, DINOv3, SAM 2 and MOTIP sources have exact pins and local receipts. [Modern audit](MODERN_VISION_UPSTREAM_AUDIT.md) · [Source lock](../upstream.lock.json)

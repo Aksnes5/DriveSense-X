@@ -17,6 +17,7 @@ __pycache__/
 /checkpoints/
 /third_party/source-archives/
 /third_party/sources/
+/third_party/review-*/
 /requirements-resolved.server.txt
 *.local.json
 *.zip

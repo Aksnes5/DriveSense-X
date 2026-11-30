@@ -141,12 +141,14 @@ def augment_crop(image: Image.Image) -> Image.Image:
     return image
 
 
-def preprocess(crop: Image.Image, height: int, width: int, *, augment: bool = False) -> np.ndarray:
+def preprocess(crop: Image.Image, height: int, width: int, *, augment: bool = False,
+               normalization=None) -> np.ndarray:
     if augment:
         crop = augment_crop(crop)
     crop = crop.resize((width, height), Image.Resampling.BILINEAR)
     pixels = np.asarray(crop, dtype=np.float32) / 255.0
-    pixels = (pixels - RGB_MEAN) / RGB_STD
+    mean, std = normalization if normalization is not None else (RGB_MEAN, RGB_STD)
+    pixels = (pixels - np.asarray(mean, dtype=np.float32)) / np.asarray(std, dtype=np.float32)
     if augment and random.random() < 0.3:
         mask_h = max(1, int(height * random.uniform(0.10, 0.35)))
         mask_w = max(1, int(width * random.uniform(0.10, 0.35)))
@@ -158,12 +160,14 @@ def preprocess(crop: Image.Image, height: int, width: int, *, augment: bool = Fa
 class CropDataset:
     """Map a BDD crop index to normalized CHW arrays and identity indices."""
 
-    def __init__(self, root: Path, samples: list[CropSample], height: int, width: int, *, augment: bool):
+    def __init__(self, root: Path, samples: list[CropSample], height: int, width: int, *, augment: bool,
+                 normalization=None):
         self.root = root.resolve()
         self.samples = samples
         self.height = height
         self.width = width
         self.augment = augment
+        self.normalization = normalization
         self.identities = {key: idx for idx, key in enumerate(sorted({sample.key for sample in samples}))}
 
     def __len__(self) -> int:
@@ -176,7 +180,8 @@ class CropDataset:
             raise ValueError(f"Image escapes dataset root: {sample.image}")
         with Image.open(path) as image:
             region = image.crop(crop_box(sample.bbox, *image.size)).convert("RGB")
-        return preprocess(region, self.height, self.width, augment=self.augment), self.identities[sample.key]
+        pixels = preprocess(region, self.height, self.width, augment=self.augment, normalization=self.normalization)
+        return pixels, self.identities[sample.key]
 
 
 class CrossFrameBatches:

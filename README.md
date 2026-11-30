@@ -1,24 +1,25 @@
-# DriveSense-X: Adaptive and Efficient Visual Perception for Autonomous Driving
+# DriveSense-X: Foundation Model-Enhanced Adaptive Temporal Perception for Autonomous Driving
 
-DriveSense-X is a research framework for visual perception in driving videos. Road scenes change rapidly with lighting, weather, traffic density, camera motion, and occlusion. The framework makes it possible to measure how tracking and computational cost change when visual features are reused, requested selectively, or refreshed for ambiguous detections.
+DriveSense-X is a research framework for visual perception in driving videos. It combines foundation-model appearance, causal cross-architecture detection, temporal identity memory and attention-based association. Road scenes change with traffic, lighting and occlusion. The framework measures how selective computation and visual history affect tracking accuracy and online latency under the same evaluation conditions.
 
 ## Architecture
 
 ~~~mermaid
 flowchart LR
-    A[Video or image sequence] --> B[Scheduled detector or verified detection cache]
-    B --> C[Motion prediction and selective appearance encoding]
-    C --> D[Temporal memory and object association]
+    A[Video or image sequence] --> B[Causal selection of YOLO or RF-DETR, or verified fixed cache]
+    B --> C[Motion prediction and selective DINO appearance encoding]
+    C --> D[Temporal memory and attention association]
+    D -->|Prior tracking uncertainty| B
     D --> E[Tracks and optional 2D forecasts]
     E --> F[Evaluation, runtime reports, and annotated video]
 ~~~
 
 | Module | Function |
 | --- | --- |
-| Detection | Local YOLO and RT-DETR adapters, YOLO fine-tuning, BDD100K class mapping, and reusable detection caches |
-| Appearance | ResNet, OSNet, ViT, DINOv2, and a QDTrack-inspired crop encoder with contrastive and triplet training |
-| Tracking | Quality- and diversity-aware appearance memory, uncertainty gating, learned association, and configurable BoxMOT baselines |
-| Scheduling | Per-frame feature budgets, cache reuse, ordered batching, bounded prefetch, and optional adaptive detector size or resolution |
+| Detection | Local YOLO, RT-DETR and RF-DETR adapters, BDD100K fine-tuning, and reproducible fixed-detector caches |
+| Appearance | DINOv2, DINOv3 ViT, ResNet, OSNet, ViT and a QDTrack-inspired encoder with contrastive and triplet training |
+| Tracking | Quality-aware temporal memory, separate encoder spaces, and cross-attention or temporal Transformer association |
+| Scheduling | Budget-aware model routing, active feature refresh, live switching measurements, ordered batching and bounded prefetch |
 | Forecasting and deployment | Constant velocity, Kalman, GRU, and Transformer image-plane forecasts, plus PyTorch, ONNX, and optional TensorRT paths |
 | Experiments | Detection AP, TrackEval MOT metrics, ReID, association, forecasting, and repeatable ablations |
 
@@ -68,17 +69,18 @@ Use `cache-detections` to hold detection inputs fixed across tracking experiment
 
 ## Status
 
-V1.1 adds fail-closed profiles for appearance and learned experiments, detector cache v2, real YOLO proposal supervision and resumable server gates. Existing v1 caches need to be regenerated. [Pre-server engineering audit](docs/PRE_SERVER_AUDIT.md) · [Server validation gates](docs/SERVER_VALIDATION_GATES.md)
+V1.2 adds an independent E10–E16 matrix. The original E0–E9 matrix and V1.1 cache V2 remain supported. The V1.2 server plan covers the newer detector, representation, association and routing checks. [V1.2 experiment matrix](docs/V1_2_EXPERIMENT_MATRIX.md) · [A6000 execution prompt](docs/SERVER_EXECUTION_PROMPT.md)
 
 | State | Scope |
 | --- | --- |
-| Implemented | Local data, detection, appearance, tracking, training, forecasting, evaluation, and deployment interfaces |
-| Development tests passed | Synthetic dataset and tracking workflows, loopback download resume, runtime batching, and pinned TrackEval on synthetic inputs |
+| Implemented | RF-DETR native adaptation, DINO ViT representation, causal routing, temporal attention, active memory refresh and the original pipeline |
+| Development tests passed | Synthetic workflows, detector mocks, cache identity, temporal geometry, route causality and pinned TrackEval on synthetic inputs |
 | `SERVER_VALIDATION_PENDING` | Real BDD100K archives and benchmarks, trained checkpoints, CUDA performance, and ONNX/TensorRT deployment parity |
-| Unimplemented | Dedicated multi-stream GPU scheduling, a native DriveSense-X C++ runtime, a web dashboard, and LoRA |
+| Technical prototype | Shared RF-DETR ROI features and SAM 2 detector-prompted mask propagation |
+| Unimplemented | Shared-feature identity training, integrated mask-assisted recovery, and LoRA |
 
 The forecasts describe image-plane motion for research. See [implementation status](docs/IMPLEMENTATION_STATUS.md), [known limitations](docs/KNOWN_LIMITATIONS.md), and the [server agent prompt](docs/SERVER_EXECUTION_PROMPT.md).
 
 ## Acknowledgments and licensing
 
-Thanks to the BoxMOT, QDTrack, TrackEval, BDD100K, and Ultralytics authors and contributors. The project publishes its own source and dependency references. Third-party archives, model weights, datasets, and a combined runtime distribution are outside this release. See the upstream terms before redistributing or deploying those components. [Attribution and citations](THIRD_PARTY_NOTICES.md) · [Licensing boundaries](docs/LICENSE_AND_ATTRIBUTION.md)
+Thanks to the RF-DETR, DINOv2, DINOv3, SAM 2, MOTIP, BoxMOT, QDTrack, TrackEval, BDD100K and Ultralytics authors and contributors. The repository publishes project source and locked dependency references. Verify applicable terms for separately obtained data and checkpoints. [Attribution and citations](THIRD_PARTY_NOTICES.md) · [Licensing boundaries](docs/LICENSE_AND_ATTRIBUTION.md)

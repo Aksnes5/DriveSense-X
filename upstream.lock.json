@@ -17,6 +17,42 @@
       "license_file": "LICENSE",
       "archive_sha256": "93f20faad96186f9be662e533c6014f3d8a1261573cc5e76108126bac2648421"
     },
+    "rfdetr": {
+      "repository": "https://github.com/roboflow/rf-detr",
+      "commit": "f29e2a8bbb7cdcb8920bf74a335062f88a35046d",
+      "release": "1.12.1",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "archive_sha256": "f444076a29e4dfe320e6080f4697d49b02147bc41fc8c5b9dcf5459ace955b6d"
+    },
+    "dinov2": {
+      "repository": "https://github.com/facebookresearch/dinov2",
+      "commit": "7764ea0f912e53c92e82eb78a2a1631e92725fc8",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "archive_sha256": "04276715cddb29d45d05bff3a6fc132224dc27749b279ac98ad2ce4620e20d48"
+    },
+    "dinov3": {
+      "repository": "https://github.com/facebookresearch/dinov3",
+      "commit": "6876159a11b4df116f30f667f8c9888617df0751",
+      "license": "DINOv3 License",
+      "license_file": "LICENSE.md",
+      "git_paths": ["LICENSE.md", "README.md", "pyproject.toml", "dinov3/models", "dinov3/hub", "dinov3/layers"]
+    },
+    "sam2": {
+      "repository": "https://github.com/facebookresearch/sam2",
+      "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "git_paths": ["LICENSE", "README.md", "setup.py", "sam2/__init__.py", "sam2/build_sam.py", "sam2/configs", "sam2/csrc", "sam2/modeling", "sam2/sam2_image_predictor.py", "sam2/sam2_video_predictor.py", "sam2/utils"]
+    },
+    "motip": {
+      "repository": "https://github.com/MCG-NJU/MOTIP",
+      "commit": "ffc0e905ac196a603027eca8d18fb0dff48c8bcc",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "archive_sha256": "27983957bc65a3646ffb4d00a826a6f8e24175cce18e3d67d157f27d8a98387b"
+    },
     "trackeval": {
       "repository": "https://github.com/JonathonLuiten/TrackEval",
       "commit": "12c8791b303e0a0b50f753af204249e622d0281a",

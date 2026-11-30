@@ -216,7 +216,7 @@ def evaluate_mot(args) -> dict:
     return result
 
 
-def coco_objects(annotation: Path, rows, groups: tuple[str, ...], excluded=frozenset()):
+def coco_objects(annotation: Path, rows, groups: tuple[str, ...], excluded=frozenset(), classes=DET_CLASSES):
     source = {}
     for row in rows:
         name = row["frame"]["name"]
@@ -225,7 +225,8 @@ def coco_objects(annotation: Path, rows, groups: tuple[str, ...], excluded=froze
         source[name] = row
 
     gt = {"info": {}, "images": [], "annotations": [],
-          "categories": [{"id": index + 1, "name": name} for index, name in enumerate(DET_CLASSES)]}
+          "categories": [{"id": index + 1, "name": name} for index, name in enumerate(DET_CLASSES) if name in classes]}
+    allowed_ids = {item["id"] for item in gt["categories"]}
     predictions = []
     strata = defaultdict(list)
     annotated = set()
@@ -245,7 +246,7 @@ def coco_objects(annotation: Path, rows, groups: tuple[str, ...], excluded=froze
         for label in frame.get("labels") or []:
             original = label["category"]
             category = ALIASES.get(original, DISTRACTORS.get(original, original))
-            if category not in DET_CLASSES:
+            if category not in classes:
                 continue
             box = pixel_box(label.get("box2d"), width, height)
             if box is None:
@@ -259,6 +260,8 @@ def coco_objects(annotation: Path, rows, groups: tuple[str, ...], excluded=froze
                 "area": (x2 - x) * (y2 - y), "iscrowd": int(crowd),
             })
         for detection in result["detections"]:
+            if detection["class_id"] + 1 not in allowed_ids:
+                continue
             x, y, x2, y2 = detection["bbox"]
             predictions.append({
                 "image_id": image_id, "category_id": detection["class_id"] + 1,
@@ -285,7 +288,10 @@ def evaluate_detection(args) -> dict:
         from .datasets.partitions import load_policy
 
         excluded = frozenset(name.casefold() for name in load_policy(policy_path)["final"])
-    gt, predictions, strata = coco_objects(args.ground_truth, rows, tuple(args.group_by), excluded)
+    selected = getattr(args, "classes", None) or DET_CLASSES
+    if not set(selected) <= set(DET_CLASSES):
+        raise ValueError("Unknown BDD detection class")
+    gt, predictions, strata = coco_objects(args.ground_truth, rows, tuple(args.group_by), excluded, selected)
     if not gt["images"]:
         raise ValueError("No detection images remain in the selected evaluation scope")
     coco = COCO()
@@ -313,6 +319,7 @@ def evaluate_detection(args) -> dict:
         "method": "COCO bbox metrics on BDD100K 2020 detection annotations",
         "detector": models, "cache_contract": header["contract"],
         "split_policy_sha256": digest_file(policy_path)["sha256"] if policy_path else None,
+        "classes": [item["name"] for item in gt["categories"]],
         "annotations_sha256": digest_file(args.ground_truth)["sha256"],
         "predictions_sha256": digest_file(args.predictions)["sha256"],
         "all": score([image["id"] for image in gt["images"]]),

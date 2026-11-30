@@ -48,15 +48,26 @@ def resolve(matrix: Path, base_config: Path, selected: list[str] | None) -> list
             for key in keys:
                 if values.get(key):
                     values[key] = str((matrix.parent / values[key]).resolve())
-        for key in ("encoder_checkpoint", "association_checkpoint", "baseline_weights"):
+        router = overrides.get("routing", {})
+        for owner, key in ((router, "checkpoint"), (router.get("heavy", {}), "weights")):
+            if owner.get(key):
+                owner[key] = str((matrix.parent / owner[key]).resolve())
+        for key in ("encoder_checkpoint", "association_checkpoint", "baseline_weights", "refresh_encoder_checkpoint"):
             if overrides.get(key):
                 overrides[key] = str((matrix.parent / overrides[key]).resolve())
         config = merge(base, overrides)
-        outputs.append({"case": name, "label": item["label"], "cache": item.get("cache", True), "config": config})
+        case = {"case": name, "label": item["label"], "cache": item.get("cache", True), "config": config}
+        # Preserve the sealed identity of legacy cases.
+        for key in ("expect", "unavailable"):
+            if key in item:
+                case[key] = item[key]
+        outputs.append(case)
     return outputs
 
 
 def case_identity(case, cfg, args):
+    if case.get("unavailable"):
+        raise ValueError(case["unavailable"])
     require_tracking_inputs(cfg)
     if cfg.run_profile == "demo":
         raise ValueError("Formal matrices require an explicit non-demo run_profile")
@@ -68,8 +79,20 @@ def case_identity(case, cfg, args):
         raise ValueError("Live formal inference requires a local detector artifact")
     if cache and "detector" not in artifacts and not args.cache_pin:
         raise ValueError("A trusted --cache-pin is required for sealing without local detector weights")
+    canonical = dict(case)
+    config = dict(case["config"])
+    detector = dict(config["detector"])
+    if detector.get("rf_variant") is None:
+        detector.pop("rf_variant", None)
+    config["detector"] = detector
+    if not config.get("routing"):
+        config.pop("routing", None)
+    if not config.get("refresh_interval") and not config.get("refresh_encoder_checkpoint"):
+        for key in ("refresh_encoder_checkpoint", "refresh_interval", "refresh_uncertainty", "refresh_budget"):
+            config.pop(key, None)
+    canonical["config"] = config
     return {
-        "case_sha256": sha256(json_line(case).encode()).hexdigest(),
+        "case_sha256": sha256(json_line(canonical).encode()).hexdigest(),
         "models": {name: item["sha256"] for name, item in artifacts.items()},
         "detection_cache_sha256": digest_file(cache)["sha256"] if cache else None,
         "cache_pin_sha256": digest_file(args.cache_pin)["sha256"] if cache and args.cache_pin else None,
@@ -124,10 +147,11 @@ def execute(args):
         if not getattr(args, "split_policy", None) or not getattr(args, "evaluation_role", None):
             raise ValueError("Formal BDD100K MOT runs require --split-policy and --evaluation-role")
         source = Path(args.source).resolve()
-        if source.name != "val" or source.parent.name != "track":
-            raise ValueError("Formal BDD100K evaluation uses the official images/track/val directory")
+        split = "train" if args.evaluation_role == "train" else "val"
+        if source.name != split or source.parent.name != "track":
+            raise ValueError(f"Formal BDD100K evaluation requires the official images/track/{split} directory")
         policy = load_policy(args.split_policy)
-        verified_membership(source, policy, "val")
+        verified_membership(source, policy, split)
         scope = {
             "role": args.evaluation_role, "sequences": sorted(policy[args.evaluation_role]),
             "policy_sha256": digest_file(args.split_policy)["sha256"],
@@ -145,7 +169,11 @@ def execute(args):
         prediction = args.output / f"{name}.tracks.jsonl"
         record = {"case": name, "label": case["label"], "started": datetime.now(timezone.utc).isoformat()}
         try:
+            if case.get("unavailable"):
+                raise ValueError(case["unavailable"])
             cfg = load_config((args.output / f"{name}.config.json").resolve())
+            if scope and scope["role"] == "train" and cfg.routing.get("strategy") not in ("fixed-light", "fixed-heavy"):
+                raise ValueError("Training-scope captures are reserved for the two fixed router training controls")
             if cfg.run_profile == "demo":
                 raise ValueError("Formal matrices require an explicit non-demo run_profile")
             if case["cache"] and not args.cache:
@@ -157,6 +185,9 @@ def execute(args):
                 source=args.source, source_kind=args.source_kind, output=prediction, cache=use_cache,
                 cache_pin=getattr(args, "cache_pin", None) if use_cache else None,
                 evaluation_scope=scope, video=None, debug=False,
+                expected_switches=case.get("expect", {}).get("require_switches", False),
+                expected_modules=case.get("expect", {}),
+                measure_source_identity="expect" in case,
             )
             metrics = infer(options, cfg)
             if args.ground_truth:

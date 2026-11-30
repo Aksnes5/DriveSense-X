@@ -5,6 +5,7 @@ import json
 import re
 import shutil
 import stat
+import subprocess
 from pathlib import Path
 from tarfile import open as open_tar
 from tempfile import TemporaryDirectory
@@ -13,6 +14,7 @@ from zipfile import ZipFile
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 PINNED_COMPONENTS = ("boxmot", "qdtrack", "trackeval")
+MODERN_COMPONENTS = ("rfdetr", "dinov2", "dinov3", "sam2", "motip")
 _SHA1 = re.compile(r"[0-9a-f]{40}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _GITHUB = re.compile(r"https://github.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)")
@@ -37,8 +39,17 @@ def _source_spec(lock: Path, name: str) -> tuple[dict, str, str, str]:
     commit = entry["commit"]
     if match is None or _SHA1.fullmatch(commit) is None:
         raise ValueError(f"{name} must specify a public GitHub repository and an exact commit")
-    if _SHA256.fullmatch(entry["archive_sha256"]) is None or _unsafe_component(entry["license_file"]):
+    if _unsafe_component(entry["license_file"]):
         raise ValueError(f"Invalid SHA-256 or license filename in lock for {name}")
+    scope = entry.get("git_paths")
+    if scope:
+        if not isinstance(scope, list) or entry["license_file"] not in scope or any(
+            not isinstance(path, str) or any(_unsafe_component(x) for x in path.split("/")) or path.startswith("-")
+            for path in scope
+        ):
+            raise ValueError(f"Invalid locked Git source scope for {name}")
+    elif _SHA256.fullmatch(entry["archive_sha256"]) is None:
+        raise ValueError(f"Invalid SHA-256 in lock for {name}")
     if "source_distribution" in entry:
         url = entry["source_distribution"]
         distribution = _SDIST.fullmatch(url)
@@ -46,7 +57,10 @@ def _source_spec(lock: Path, name: str) -> tuple[dict, str, str, str]:
             raise ValueError(f"{name} source distribution must be a public PyPI source archive")
         filename = distribution[2]
         return entry, url, filename, filename.removesuffix(".tar.gz")
-    return entry, f"https://codeload.github.com/{match[1]}/{match[2]}/zip/{commit}", f"{name}.zip", f"{match[2]}-{commit}"
+    root = f"{match[2]}-{commit}"
+    if scope:
+        return entry, entry["repository"] + ".git", f"{name}.zip", root
+    return entry, f"https://codeload.github.com/{match[1]}/{match[2]}/zip/{commit}", f"{name}.zip", root
 
 
 def _unsafe_component(component: str) -> bool:
@@ -107,8 +121,9 @@ def acquire(
         "commit": entry["commit"],
         "license": entry["license"],
         "archive_url": url,
-        "archive_sha256": entry["archive_sha256"],
     }
+    scope = entry.get("git_paths")
+    provenance.update({"git_paths": scope} if scope else {"archive_sha256": entry["archive_sha256"]})
     if result.exists():
         if receipt.is_file() and (result / entry["license_file"]).is_file():
             if json.loads(receipt.read_text(encoding="utf-8")) == provenance:
@@ -118,13 +133,22 @@ def acquire(
     destination.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=f".{name}-", dir=destination) as temp:
         work = Path(temp)
-        if archives is None:
+        if scope:
+            mirror = archives / f"review-{name}" if archives is not None else work / "checkout"
+            if archives is None:
+                subprocess.run(["git", "init", "-q", str(mirror)], check=True)
+                subprocess.run(["git", "-C", str(mirror), "fetch", "-q", "--depth=1", url, entry["commit"]], check=True)
+            subprocess.run(["git", "-C", str(mirror), "cat-file", "-e", entry["commit"] + "^{commit}"], check=True)
+            archive = work / filename
+            subprocess.run(["git", "-C", str(mirror), "archive", "--format=zip", f"--prefix={root_name}/",
+                            f"--output={archive.resolve()}", entry["commit"], "--", *scope], check=True)
+        elif archives is None:
             archive = work / filename
             with urlopen(url, timeout=60) as source, archive.open("xb") as output:
                 shutil.copyfileobj(source, output)
         else:
             archive = archives / filename
-        if sha256_file(archive) != entry["archive_sha256"]:
+        if not scope and sha256_file(archive) != entry["archive_sha256"]:
             raise ValueError(f"{name} archive SHA-256 differs from the pinned value")
         extracted = work / name
         extracted.mkdir()

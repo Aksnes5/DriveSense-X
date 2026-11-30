@@ -14,3 +14,7 @@
 | Pre-server gates | Regression tests for cache identity, required appearance and learned modules, disjoint sequence roles and independent stage retry. | Execute S0–S5 and the real per-model gates on the authorized A6000. |
 
 Status for model-, data- and GPU-dependent results is `SERVER_VALIDATION_PENDING`. [Server validation gates](SERVER_VALIDATION_GATES.md) · [Audit and fixes](PRE_SERVER_FIX_REPORT.md) · [Known limitations](KNOWN_LIMITATIONS.md)
+
+## V1.2 additions
+
+RF-DETR, a paired-run logistic router, DINO ViT token pooling and fusion, masked temporal attention, and separate refresh spaces have implementation and local static or lightweight test evidence. Real forward and backward passes, BDD accuracy, resume with production artifacts, ONNX/TensorRT parity and GPU efficiency remain `SERVER_VALIDATION_PENDING`. The shared detector ROI probe and SAM 2 clip propagation are technical prototypes. Shared identity training, integrated mask-assisted tracking and LoRA are unimplemented. [Upgrade report](V1_2_UPGRADE_REPORT.md)

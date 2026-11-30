@@ -1,0 +1,4 @@
+# Candidate Linux/A6000 profile. Install RF-DETR from the source lock with train and onnx extras.
+-r requirements-a6000.txt
+transformers==5.1.0
+protobuf>=4.25.8,<7

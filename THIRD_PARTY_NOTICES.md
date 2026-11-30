@@ -18,3 +18,10 @@
   uses the installed v8.3.203 API and user-provided model artifacts. The pinned
   release is published under AGPL-3.0. [Pinned source and citation](https://github.com/ultralytics/ultralytics/tree/v8.3.203) ·
   [Release license](https://github.com/ultralytics/ultralytics/blob/v8.3.203/LICENSE)
+
+## Modern vision references
+
+- Roboflow RF-DETR, official open detector source and optional dependencies. [Release and license](https://github.com/roboflow/rf-detr/releases/tag/1.12.1)
+- Meta DINOv2 and DINOv3, used through Transformers ViT adapters with local weights and separate applicable terms. [DINOv2](https://github.com/facebookresearch/dinov2) · [DINOv3 License](https://github.com/facebookresearch/dinov3/blob/6876159a11b4df116f30f667f8c9888617df0751/LICENSE.md)
+- Meta SAM 2 video predictor, optional standalone detector-prompted mask propagation. [Pinned source](https://github.com/facebookresearch/sam2/tree/2b90b9f5ceec907a1c18123530e92e794ad901a4)
+- Gao and colleagues, Multiple Object Tracking as ID Prediction, temporal identity modeling design reference. [Official code](https://github.com/MCG-NJU/MOTIP/tree/ffc0e905ac196a603027eca8d18fb0dff48c8bcc)

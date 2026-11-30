@@ -12,6 +12,15 @@ def require_tracking_inputs(cfg):
     association = cfg.tracker.get("association", "heuristic")
     appearance_required = cfg.run_profile in VISUAL_PROFILES
     learned = association == "learned" and cfg.tracker_kind == "adaptive"
+    if (type(cfg.refresh_interval) is not int or cfg.refresh_interval < 0
+            or not 0 <= cfg.refresh_uncertainty <= 1 or type(cfg.refresh_budget) is not int or cfg.refresh_budget < 1):
+        raise ValueError("Invalid active appearance refresh schedule")
+    if cfg.refresh_interval and (cfg.tracker_kind != "adaptive" or not cfg.encoder_checkpoint or association == "iou"):
+        raise ValueError("Active appearance refresh requires an adaptive visual tracker")
+    if cfg.refresh_encoder_checkpoint and (not cfg.refresh_interval or learned):
+        raise ValueError("A distinct refresh space requires active scheduling and a scorer without a fixed checkpoint space")
+    if cfg.refresh_encoder_checkpoint:
+        local_file(cfg.refresh_encoder_checkpoint, "refresh encoder")
     if appearance_required and cfg.tracker_kind != "adaptive":
         raise ValueError(f"{cfg.run_profile} requires the adaptive tracker")
     if cfg.run_profile in ("geometry-smoke", "detector-control") and (
@@ -49,6 +58,7 @@ def tracking_modules(cfg, tracker, encoder, forecast):
         association = "heuristic"
     return {
         "tracker": cfg.tracker_kind, "association": association,
+        "association_architecture": getattr(getattr(tracker, "scorer", None), "architecture", None),
         "appearance_encoder": type(encoder).__name__ if encoder is not None else None,
         "baseline_reid_weights": Path(cfg.baseline_weights).suffix if cfg.baseline_weights else None,
         "memory_policy": getattr(getattr(tracker, "config", None), "memory_policy", None) if encoder is not None else None,
@@ -56,3 +66,26 @@ def tracking_modules(cfg, tracker, encoder, forecast):
         "camera_motion": cfg.camera_motion if cfg.tracker_kind == "adaptive" else "upstream",
         "forecast": cfg.forecast if forecast is not None else None,
     }
+
+
+def validate_modules(expect, result, *, metadata_only=False):
+    effective = result["effective_modules"]
+    appearance = effective.get("appearance_provenance") or {}
+    actual = {
+        "appearance_backbone": appearance.get("backbone"),
+        "appearance_mode": appearance.get("mode"),
+        "association_architecture": effective.get("association_architecture"),
+        "routing": effective.get("routing"),
+    }
+    measured = {
+        "require_switches": bool(result.get("model_switches")),
+        "rf_calls": bool(result.get("foundation_detector_calls")),
+        "refresh": bool(result.get("appearance_refresh_crops")),
+    }
+    if not metadata_only:
+        actual.update(measured)
+    for key, value in expect.items():
+        if metadata_only and key in measured:
+            continue
+        if key not in actual or actual[key] != value:
+            raise ValueError(f"Required effective experiment module {key}={value!r}, observed {actual.get(key)!r}")

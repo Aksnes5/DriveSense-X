@@ -1,0 +1,25 @@
+{
+  "detector": {
+    "kind": "yolo",
+    "weights": "../weights/yolo11n.pt",
+    "class_space": "coco",
+    "resolution": 640,
+    "confidence": 0.1
+  },
+  "tracker_kind": "adaptive",
+  "tracker": {
+    "association": "iou",
+    "scheduler": "ambiguity",
+    "memory_policy": "diversity",
+    "memory_capacity": 6,
+    "record_candidates": false
+  },
+  "run_profile": "detector-control",
+  "device": "cuda:0",
+  "precision": "fp32",
+  "seed": 19,
+  "fps": 5,
+  "frame_stride": 1,
+  "batch_size": 1,
+  "queue_size": 2
+}

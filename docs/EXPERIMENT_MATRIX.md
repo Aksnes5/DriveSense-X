@@ -28,3 +28,7 @@ Use the same arguments selecting cases and inputs to seal the final plan with `e
 The evaluation output identifies `wall_fps` for live input and `cache_replay_fps` for cached detections. Compare `E5-live-fixed` to `E5-batch` for the detector batch effect. Treat strides and perturbations as separate input contracts.
 
 Use separate artifact directories for repeated runs. For experiment comparisons, retain the dataset manifest, weights and cache digests, dependency snapshot, seed, CPU/GPU configuration, precision, and input frame selection. Treat QDTrack as a full-system baseline because it has its own detector.
+
+## V1.2 experiments
+
+The independent E10–E16 matrix covers modern detectors, foundation appearance, learned temporal matching and online cross-architecture routing under controlled inputs. [V1.2 protocol and caveats](V1_2_EXPERIMENT_MATRIX.md)

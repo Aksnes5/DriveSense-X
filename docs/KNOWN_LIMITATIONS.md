@@ -9,3 +9,11 @@
 - The inference memory threshold is based on reported free GPU memory. Backend allocations and model residency depend on the runtime. Native BoxMOT profiling, GPU parity and TensorRT engine validation remain server work.
 - DINOv2 fine-tuning and export depend on the pinned Torch/Transformers environment and a local backbone artifact. The optional OSNet dependency has a separate installation path. Original QDTrack runs in a legacy environment isolated from the main project.
 - Optional extensions still outside the current delivery include LoRA, a web dashboard and a DriveSense-X C++ runtime. KITTI uses a separate image-plane protocol, and current forecasts do not use calibrated 3D ground truth.
+
+## V1.2 constraints
+
+- Native RF-DETR evaluation requires supported local PyTorch artifacts. Standalone RF ONNX and TensorRT export paths need parity testing. Forced native FP16 is disabled.
+- DINOv3 supports ViT artifacts. DINOv3 ConvNeXt and LoRA require further design and validation.
+- Rooted fixed-model training traces and the chosen causal features provide a per-frame learning proxy. Long-horizon ID gains, alternate detector bias, calibration quality and GPU memory trade-offs require empirical verification.
+- Typed appearance banks are deliberately disjoint. A learned scorer remains bound to one appearance space.
+- Shared ROI reuse and SAM 2 clip propagation remain standalone probes. Cross-model shared identity optimization, online mask-assisted recovery and formal E14/E15 comparisons are unavailable. [V1.2 gates](V1_2_SERVER_VALIDATION_GATES.md)

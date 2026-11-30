@@ -1,7 +1,10 @@
 """Run a detector and tracker on an ordered local frame stream."""
 
+import gc
 import math
-from dataclasses import asdict, is_dataclass
+from hashlib import sha256
+from collections import Counter
+from dataclasses import asdict, is_dataclass, replace
 from itertools import groupby, islice
 from pathlib import Path
 from time import perf_counter
@@ -12,7 +15,7 @@ from .core import CudaMeasurements, ExperimentConfig, Frame, array_sha256, read_
 from .core import summarize_latencies
 from .datasets.bdd100k import DET_CLASSES, TRACK_CLASSES
 from .datasets.common import atomic_file, digest_file, json_line, write_json
-from .detectors import UltralyticsDetector
+from .detectors import create_detector
 from .sources import PerturbedSource, opencv, prefetch, source_frames
 from .tracking import AdaptiveTracker, Detection, TrackerConfig
 
@@ -31,24 +34,42 @@ def frame_signature(frame: Frame) -> dict:
 class DetectorPolicy:
     """Select model and resolution from the previous frame's uncertainty proxies."""
 
-    def __init__(self, config: ExperimentConfig, timing: CudaMeasurements, factory=UltralyticsDetector):
+    def __init__(self, config: ExperimentConfig, timing: CudaMeasurements, factory=create_detector):
         self.config = config
         self.timing = timing
         self.factory = factory
         self.models = {}
+        self.fixed_identities = {}
+        if config.routing:
+            from .routing import CrossArchitectureRouter
+
+            self.router = CrossArchitectureRouter(config)
+        else:
+            self.router = None
+        self.model_calls = Counter()
+        self.model_frames = Counter()
+        self.route_overhead = []
+        self.switches = 0
+        self.load_times = []
+        self.eviction_times = []
+        self.cache_backend_loads = Counter()
         self.reset()
 
     def reset(self):
         self.count = 0
         self.small_fraction = 0.0
         self.previous_ms = 0.0
+        if self.router is not None:
+            self.router.reset()
 
-    def observe(self, boxes, image_area: int, elapsed_ms: float) -> None:
+    def observe(self, boxes, image_area: int, elapsed_ms: float, tracking=None) -> None:
         self.count = len(boxes)
         cutoff = self.config.detector.small_object_area * image_area
         areas = ((d.bbox[2] - d.bbox[0]) * (d.bbox[3] - d.bbox[1]) for d in boxes)
         self.small_fraction = sum(area < cutoff for area in areas) / self.count if self.count else 0
         self.previous_ms = elapsed_ms
+        if self.router is not None:
+            self.router.observe(boxes, image_area, elapsed_ms, tracking)
 
     def memory_pressure(self) -> bool:
         budget = self.config.gpu_memory_budget_mb
@@ -58,7 +79,7 @@ class DetectorPolicy:
     def batch_limit(self, source_kind: str) -> int:
         cfg = self.config
         if (
-            source_kind == "camera" or cfg.detector.adaptive_resolution or cfg.detector.strong_weights
+            source_kind == "camera" or self.router is not None or cfg.detector.adaptive_resolution or cfg.detector.strong_weights
             or cfg.latency_budget_ms is not None or cfg.gpu_memory_budget_mb is not None
         ):
             return 1
@@ -68,6 +89,7 @@ class DetectorPolicy:
         if not frames:
             raise ValueError("Detector batch must contain a frame")
         cfg = self.config.detector
+        route = None
         latency = self.config.latency_budget_ms
         available = not (latency and self.previous_ms > latency) and not self.memory_pressure()
         resolution = cfg.resolution
@@ -76,18 +98,51 @@ class DetectorPolicy:
         name = "base"
         if available and cfg.strong_weights and self.count >= cfg.strong_at_detections:
             name = "strong"
+        if self.router is not None:
+            if len(frames) != 1:
+                raise ValueError("Causal routing requires one undecided frame per call")
+            routing_started = perf_counter()
+            name, route = self.router.choose(frames[0].image, pressure=self.memory_pressure(), elapsed_ms=self.previous_ms)
+            route["overhead_ms"] = milliseconds(routing_started)
+            self.route_overhead.append(route["overhead_ms"])
+            cfg = self.router.heavy if name == "heavy" else cfg
+            resolution = cfg.resolution
+            self.switches += int(route["switched"])
+            if self.router.spec.residency == "one" and any(slot != name for slot in self.models):
+                eviction_started = perf_counter()
+                self.models.clear()
+                gc.collect()
+                if self.timing.torch is not None:
+                    self.timing.torch.cuda.empty_cache()
+                self.timing.sync()
+                self.eviction_times.append(milliseconds(eviction_started))
+                route["eviction_ms"] = self.eviction_times[-1]
         model_load_started = perf_counter()
         loaded = name not in self.models
         if loaded:
-            weights = cfg.weights if name == "base" else cfg.strong_weights
+            weights = cfg.strong_weights if name == "strong" else cfg.weights
             self.models[name] = self.factory(cfg, weights, self.config.device, self.config.precision)
             self.timing.sync()
         load_ms = milliseconds(model_load_started) if loaded else 0.0
+        if loaded:
+            self.load_times.append(load_ms)
+            self.cache_backend_loads[name] += 1
         detections = self.models[name].predict(frames, resolution)
         if len(detections) != len(frames):
             raise ValueError("Detector returned a different number of results than provided frames")
         self.timing.sync()
-        return detections, {"name": name, "resolution": resolution, "cold_load_ms": load_ms}
+        self.model_calls[cfg.kind] += 1
+        self.model_frames[cfg.kind] += len(frames)
+        result = {"name": name, "resolution": resolution, "cold_load_ms": load_ms, "kind": cfg.kind}
+        if route is not None:
+            result.update({
+                "routing": route,
+                "model_sha256": self.router.identities[name]["sha256"],
+            })
+            detections = [self.router.normalize(name, row) for row in detections]
+        elif self.fixed_identities.get(name):
+            result["model_sha256"] = self.fixed_identities[name]
+        return detections, result
 
 
 class PhaseMotion:
@@ -215,7 +270,7 @@ def detection_batches(frames, policy, source_kind, cache=None):
             }, batch_ms / len(batch), batch_ms if index == 0 else None
 
 
-def cache_detections(args, cfg: ExperimentConfig, detector_factory=UltralyticsDetector) -> dict:
+def cache_detections(args, cfg: ExperimentConfig, detector_factory=create_detector) -> dict:
     from .cache_contract import CACHE_VERSION, configured_identities, detector_contract
 
     contract = detector_contract(cfg, args)
@@ -396,9 +451,9 @@ def video_rate(args, cfg: ExperimentConfig) -> float:
     return (5.0 if args.source_kind == "mot" else 30.0) / cfg.frame_stride
 
 
-def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, tracker=None) -> dict:
+def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, tracker=None) -> dict:
     from .forecasting import build_forecaster
-    from .gates import require_tracking_inputs, tracking_modules
+    from .gates import require_tracking_inputs, tracking_modules, validate_modules
 
     setup_started = perf_counter()
     output = args.output.resolve()
@@ -409,6 +464,8 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
         raise ValueError("Render videos through the demo workflow, outside the formal measurement")
     if getattr(args, "cache_pin", None) and not args.cache:
         raise ValueError("--cache-pin requires --cache")
+    if cfg.routing and args.cache:
+        raise ValueError("Cross-architecture routing requires live inference")
     if cfg.run_profile != "demo" and not args.cache:
         from .cache_contract import configured_identities
 
@@ -421,23 +478,33 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
     if required_appearance and encoder is None:
         raise ValueError("Required appearance encoder did not load")
     encoder_meta = getattr(encoder, "provenance", {})
+    refresh_encoder = create_encoder(replace(cfg, encoder_checkpoint=cfg.refresh_encoder_checkpoint)) if cfg.refresh_encoder_checkpoint else None
+    refresh_meta = getattr(refresh_encoder, "provenance", {})
     if required_appearance and not (
         encoder_meta.get("epoch", 0) > 0 and encoder_meta.get("train_sequences")
         or encoder_meta.get("frozen_pretrained") is True
     ):
         raise ValueError("Formal visual runs require a trained encoder or an explicit frozen pretrained reference")
+    if cfg.run_profile != "demo" and refresh_encoder is not None and not (
+        refresh_meta.get("epoch", 0) > 0 and refresh_meta.get("train_sequences")
+        or refresh_meta.get("frozen_pretrained") is True
+    ):
+        raise ValueError("Formal refresh requires trained or explicitly frozen pretrained weights")
     if learned and cfg.run_profile != "demo" and getattr(tracker, "scorer", None) is None:
         raise ValueError("Required learned association scorer did not load")
     forecast = build_forecaster(cfg.forecast, cfg.device)
     policy = DetectorPolicy(cfg, timing, detector_factory)
     manifest = runtime_manifest(cfg, include_models=cache_path is None)
+    if policy.router is None and cache_path is None:
+        policy.fixed_identities = {slot: manifest["models"].get(key, {}).get("sha256")
+                                   for slot, key in (("base", "detector"), ("strong", "strong_detector"))}
     if cache_path is not None:
         manifest["detection_cache_sha256"] = digest_file(cache_path)["sha256"]
     manifest["source"] = {"path": args.source, "kind": args.source_kind}
     scope = getattr(args, "evaluation_scope", None)
     if scope is not None:
         manifest["evaluation_scope"] = scope
-        if set(encoder_meta.get("train_sequences", ())) & set(scope["sequences"]):
+        if (set(encoder_meta.get("train_sequences", ())) | set(refresh_meta.get("train_sequences", ()))) & set(scope["sequences"]):
             raise ValueError("Appearance checkpoint includes evaluation sequences")
         if learned:
             if getattr(tracker.scorer, "split_policy_sha256", None) != scope["policy_sha256"]:
@@ -447,18 +514,31 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
     selected = set(scope["sequences"]) if scope is not None else None
     modules = tracking_modules(cfg, tracker, encoder, forecast)
     modules["appearance_provenance"] = encoder_meta if encoder is not None else None
+    modules["refresh_appearance_provenance"] = refresh_meta if refresh_encoder is not None else None
+    if policy.router is not None:
+        modules["routing"] = policy.router.spec.strategy
+        manifest["routing_detectors"] = policy.router.identities
+        if policy.router.training is not None and scope is not None:
+            training = policy.router.training
+            if training.get("policy_sha256") != scope["policy_sha256"] or set(training["sequences"]) & set(scope["sequences"]):
+                raise ValueError("Router checkpoint violates the sealed sequence policy")
     manifest.update({"run_profile": cfg.run_profile, "effective_modules": modules})
+    expected_modules = getattr(args, "expected_modules", {})
+    validate_modules(expected_modules, {"effective_modules": modules}, metadata_only=True)
     sequence, time_previous = None, 0.0
     timing.start()
     detector_ms, tracker_ms, per_frame_ms = [], [], []
     detect_batches_ms, ready_latency = [], []
     encoder_calls, encoder_crops, throttled_frames = 0, 0, 0
     cache_hits, cache_misses = 0, 0
-    learned_pairs = 0
+    learned_pairs = temporal_visual_pairs = 0
+    refresh_frames = refresh_crops = 0
+    active_encoder = encoder
+    source_identity = sha256()
 
     def encode(rgb, boxes):
         nonlocal encoder_calls, encoder_crops
-        result = encoder(rgb, boxes)
+        result = active_encoder(rgb, boxes)
         encoder_calls += 1
         encoder_crops += len(boxes)
         return result
@@ -487,7 +567,9 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
                         cache_hits += getattr(metrics, "cache_hits", 0)
                         cache_misses += getattr(metrics, "cache_misses", 0)
                         learned_pairs += getattr(tracker, "learned_pairs", 0)
+                        temporal_visual_pairs += getattr(tracker, "temporal_visual_pairs", 0)
                     tracker.reset()
+                    last_refresh = -1
                     camera = PhaseMotion(cfg.camera_motion)
                     sequence, time_previous = frame.sequence, 0.0
                 detected = detections
@@ -495,17 +577,37 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
                     detections = [item for item in detections if item.class_id < len(TRACK_CLASSES)]
                 tracking_started = perf_counter()
                 current_encoder = encode if encoder is not None else None
+                active_encoder = encoder
+                refresh = False
+                before = encoder_crops
                 if cfg.tracker_kind == "adaptive":
                     filtered = policy.memory_pressure() or bool(
                         cfg.latency_budget_ms and time_previous > cfg.latency_budget_ms
                     )
                     throttled_frames += int(filtered)
+                    if cfg.refresh_interval:
+                        stats = tracker.routing_observation()
+                        refresh = not filtered and bool(detections) and (
+                            last_refresh < 0 or frame.index - last_refresh >= cfg.refresh_interval
+                            or frame.index - last_refresh >= max(1, cfg.refresh_interval // 3)
+                            and max(stats) >= cfg.refresh_uncertainty
+                        )
+                        if refresh and refresh_encoder is not None:
+                            active_encoder = refresh_encoder
+                        tracker.select_appearance_space("refresh" if active_encoder is refresh_encoder and refresh else "primary")
+                    feature_options = {"feature_budget": 0} if filtered else (
+                        {"feature_budget": cfg.refresh_budget, "refresh_features": True} if refresh else {}
+                    )
                     tracks = tracker.update(
                         detections, frame.timestamp, frame.image, current_encoder,
-                        camera_shift=camera.step(frame.image), **({"feature_budget": 0} if filtered else {}),
+                        camera_shift=camera.step(frame.image), **feature_options,
                     )
                 else:
                     tracks = tracker.update(detections, frame.timestamp, frame.image, current_encoder)
+                if refresh and encoder_crops > before:
+                    last_refresh = frame.index
+                    refresh_frames += 1
+                    refresh_crops += encoder_crops - before
                 timing.sync()
                 track_ms = milliseconds(tracking_started)
                 rows = [track_record(track, forecast) for track in tracks]
@@ -520,11 +622,18 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
                     "frame_ready_to_result_ms": milliseconds(ready_at),
                     "metrics": printable(getattr(tracker, "metrics", {})),
                 }
+                if cfg.routing or getattr(args, "measure_source_identity", False):
+                    row["rgb_sha256"] = array_sha256(frame.image)
+                    source_identity.update(json_line([row["frame"], row["rgb_sha256"]]).encode())
+                if cfg.refresh_interval:
+                    row["appearance_refresh"] = {"requested": refresh, "new_crops": encoder_crops - before,
+                                                 "space": "refresh" if refresh and refresh_encoder is active_encoder else "primary"}
                 if args.debug:
                     row["association_debug"] = printable(getattr(tracker, "last_debug", []))
                 handle.write(json_line(row) + "\n")
                 time_previous = detect_ms + milliseconds(frame_started)
-                policy.observe(detected, frame.image.shape[0] * frame.image.shape[1], time_previous)
+                signal = tracker.routing_observation() if policy.router is not None and hasattr(tracker, "routing_observation") else None
+                policy.observe(detected, frame.image.shape[0] * frame.image.shape[1], time_previous, signal)
                 detector_ms.append(detect_ms)
                 tracker_ms.append(track_ms)
                 per_frame_ms.append(time_previous)
@@ -536,10 +645,21 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
             if cache is not None:
                 cache.finish()
             learned_pairs += getattr(tracker, "learned_pairs", 0)
+            temporal_visual_pairs += getattr(tracker, "temporal_visual_pairs", 0)
             if required_appearance and encoder_crops == 0:
                 raise ValueError("Formal visual run produced no embeddings; check detections and feature budget")
             if learned and cfg.run_profile != "demo" and learned_pairs == 0:
                 raise ValueError("Formal learned run scored no association candidates")
+            if cfg.run_profile != "demo" and getattr(getattr(tracker, "scorer", None), "temporal_slots", 0) and not temporal_visual_pairs:
+                raise ValueError("Formal temporal run attended to no real visual history")
+            if cfg.run_profile != "demo" and cfg.refresh_interval and not refresh_crops:
+                raise ValueError("Formal active refresh produced no new embeddings")
+            if getattr(args, "expected_switches", False) and (not policy.router or not policy.switches or len(policy.model_calls) < 2):
+                raise ValueError("Formal routing case did not execute both detector architectures and switch models")
+            validate_modules(expected_modules, {
+                "effective_modules": modules, "model_switches": policy.switches,
+                "foundation_detector_calls": policy.model_calls["rfdetr"], "appearance_refresh_crops": refresh_crops,
+            })
     finally:
         frames.close()
         if cache is not None:
@@ -556,7 +676,21 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
         "output": str(output), "wall_fps": throughput if cache is None else None,
         "cache_replay_fps": throughput if cache is not None else None, "setup_ms": setup_ms,
         "run_profile": cfg.run_profile, "effective_modules": modules, "learned_pairs": learned_pairs,
+        "temporal_visual_pairs": temporal_visual_pairs,
+        "appearance_refresh_frames": refresh_frames, "appearance_refresh_crops": refresh_crops,
         "evaluation_scope": scope,
+        "source_contract": ({"frames_sha256": source_identity.hexdigest(), "frame_stride": cfg.frame_stride,
+                             "configured_fps": cfg.fps, "source_kind": args.source_kind, "device": cfg.device,
+                             "precision": cfg.precision, "queue_size": cfg.queue_size}
+                            if cfg.routing or getattr(args, "measure_source_identity", False) else None),
+        "detector_calls": dict(policy.model_calls) if cache is None else None,
+        "detector_frames": dict(policy.model_frames) if cache is None else None,
+        "foundation_detector_calls": policy.model_calls["rfdetr"] if cache is None else None,
+        "model_switches": policy.switches if policy.router is not None else None,
+        "routing_overhead": summarize_latencies(policy.route_overhead),
+        "detector_model_loads": dict(policy.cache_backend_loads),
+        "detector_cold_load_latency": summarize_latencies(policy.load_times),
+        "detector_eviction_latency": summarize_latencies(policy.eviction_times),
         "detect_or_cache_latency": summarize_latencies(detector_ms),
         "detector_batch_latency": summarize_latencies(detect_batches_ms),
         "average_detector_batch_size": len(per_frame_ms) / len(detect_batches_ms) if detect_batches_ms else None,
@@ -564,8 +698,11 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=UltralyticsDetector, 
         "per_frame_excluding_acquisition_latency": summarize_latencies(per_frame_ms),
         "ready_to_result_latency": summarize_latencies(ready_latency),
         "peak_torch_vram_mb": timing.peak_mb(), "feature_extraction_calls": encoder_calls,
+        "peak_torch_reserved_vram_mb": timing.peak_reserved_mb(),
         "feature_call_scope": "external_crop_encoder_callbacks",
         "encoded_crops": encoder_crops, "average_embedding_batch": encoder_crops / encoder_calls if encoder_calls else None,
+        "appearance_backbone_forwards": getattr(encoder, "forward_calls", None),
+        "refresh_appearance_backbone_forwards": getattr(refresh_encoder, "forward_calls", None),
         "feature_cache_hits": cache_hits if adaptive else None,
         "feature_cache_misses": cache_misses if adaptive else None,
         "feature_cache_hit_rate": cache_hits / (cache_hits + cache_misses) if adaptive and cache_hits + cache_misses else None,

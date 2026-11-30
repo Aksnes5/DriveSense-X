@@ -33,17 +33,32 @@ def load_association_scorer(checkpoint, device="cpu"):
     if names != tuple(ASSOCIATION_FEATURE_NAMES):
         raise ValueError(f"Association feature schema mismatch: {names}")
     device = torch.device(device)
-    model = build_scorer(torch, len(names), state["hidden"])
+    architecture = state.get("architecture", "mlp")
+    if architecture in ("temporal-cross-attention", "temporal-transformer"):
+        from .temporal import build_temporal
+
+        if type(state["slots"]) is not int or not 1 <= state["slots"] <= 16:
+            raise ValueError("Invalid temporal association memory slots")
+        model = build_temporal(torch, len(names), state["embedding_dimension"], state["hidden"], state["heads"],
+                               contextual=architecture == "temporal-transformer")
+    elif architecture == "mlp":
+        model = build_scorer(torch, len(names), state["hidden"])
+    else:
+        raise ValueError(f"Unknown association architecture: {architecture}")
     model.load_state_dict(state["model"])
     model.to(device).eval()
 
-    def score(vectors):
+    def score(vectors, *tokens):
         vectors = np.asarray(vectors, dtype=np.float32)
         if vectors.ndim != 2 or vectors.shape[1] != len(names) or not np.isfinite(vectors).all():
             raise ValueError("Expected a finite association feature matrix using checkpoint feature order")
         with torch.inference_mode():
-            return model(torch.from_numpy(vectors).to(device)).sigmoid().cpu().numpy()
+            inputs = (torch.from_numpy(item).to(device) for item in (vectors, *tokens))
+            return model(*inputs).sigmoid().cpu().numpy()
 
+    score.architecture = architecture
+    score.temporal_slots = state.get("slots", 0)
+    score.embedding_dimension = state.get("embedding_dimension")
     score.appearance_sha256 = state["appearance_sha256"]
     score.split_policy_sha256 = state.get("split_policy_sha256")
     score.training_sequences = frozenset(state.get("sequences", ()))
@@ -89,6 +104,7 @@ def build_association_data(args):
 
     from ..datasets.partitions import load_policy, verified_membership
     from ..tracking import ASSOCIATION_FEATURE_NAMES, AdaptiveTracker, TrackerConfig
+    from ..tracking.temporal import temporal_pair
     from .detector_supervision import detector_frames, update_identity_anchors
 
     if not 0 <= args.observation_noise <= 0.2 or args.negatives_per_positive < 1 or args.max_frames < 0:
@@ -128,8 +144,16 @@ def build_association_data(args):
     iou_index = feature_names.index("iou")
     statistics = Counter()
     result_features, result_labels = [], []
+    slots = getattr(args, "temporal_slots", 0)
+    limit = getattr(args, "temporal_limit", 40000)
+    if slots and (not 1 <= slots <= 16 or limit < 2 or not policy_sha):
+        raise ValueError("Temporal mining requires 1–16 tokens, a positive sample cap and a split policy")
+    token_samples = []
+    reservoir_rng = np.random.default_rng(args.seed)
+    visual_pairs = 0
     observed_sequences = set()
     tracker = AdaptiveTracker(TrackerConfig(association="heuristic", scheduler="full", confirm_hits=1))
+    tracker.capture_temporal = slots
     stream = detector_frames(args, root, samples, sequences) if cache_path else jittered_frames(args, root, samples)
     # A capped detector run still verifies every source/cache row. Capped bundles are rejected by training.
     if not cache_path and args.max_frames:
@@ -159,17 +183,48 @@ def build_association_data(args):
                     statistics["gated_positives"] += int(true_match)
                     continue
                 if true_match:
-                    positives.append(pair.features)
+                    positives.append(pair)
                 else:
-                    negatives.append(pair.features)
-            negatives.sort(key=lambda row: (row[appearance_index] + row[iou_index]), reverse=True)
+                    negatives.append(pair)
+            negatives.sort(key=lambda row: row.features[appearance_index] + row.features[iou_index], reverse=True)
             negatives = negatives[:max(2, len(positives) * args.negatives_per_positive)]
             if positives or negatives:
-                result_features.append(np.asarray(positives + negatives, dtype=np.float32))
-                result_labels.append(np.asarray([1] * len(positives) + [0] * len(negatives), dtype=np.uint8))
-                observed_sequences.add(sequence)
+                groups = positives + negatives
+                labels = [1] * len(positives) + [0] * len(negatives)
+                if slots:
+                    for pair, label in zip(groups, labels, strict=True):
+                        token = tracker.last_temporal.get((pair.track_id, pair.detection_index))
+                        if token is None:
+                            continue
+                        visual_pairs += 1
+                        index = len(token_samples) if len(token_samples) < limit else int(reservoir_rng.integers(visual_pairs))
+                        if index < limit:
+                            items, embedding, historical_boxes = token
+                            query, history, valid = temporal_pair(
+                                items, embedding, timestamp, slots, len(embedding), historical_boxes,
+                            )
+                            sample = (pair.features, label, sequence, (query, history.astype(np.float16), valid))
+                            if index == len(token_samples):
+                                token_samples.append(sample)
+                            else:
+                                token_samples[index] = sample
+                else:
+                    result_features.append(np.asarray([pair.features for pair in groups], dtype=np.float32))
+                    result_labels.append(np.asarray(labels, dtype=np.uint8))
+                    observed_sequences.add(sequence)
             update_identity_anchors(previous_identities, quarantined, tracker.last_assignments, identities, statuses, statistics)
             statistics.update({"frames": 1, "positive_pairs": len(positives), "negative_pairs": len(negatives)})
+    extra = {}
+    if token_samples:
+        vectors, labels, retained, tokens = zip(*token_samples)
+        if set(labels) != {0, 1}:
+            raise ValueError("The temporal reservoir needs both positive and negative identity labels")
+        result_features = [np.asarray(vectors, dtype=np.float32)]
+        result_labels = [np.asarray(labels, dtype=np.uint8)]
+        observed_sequences = set(retained)
+        queries, history, valid = zip(*tokens)
+        extra = {"query": np.stack(queries), "history": np.stack(history), "valid": np.stack(valid)}
+        statistics.update({"temporal_candidates": visual_pairs, "temporal_retained": len(tokens)})
     if not result_features or statistics["positive_pairs"] == 0 or statistics["negative_pairs"] == 0:
         raise ValueError(f"Need both positive and negative admissible pairs: {dict(statistics)}")
     metadata = {
@@ -192,6 +247,7 @@ def build_association_data(args):
             split_policy_sha256=np.asarray(policy_sha or ""), capped=np.asarray(bool(args.max_frames)),
             observation_source=np.asarray(metadata["observation_source"]),
             detection_cache_sha256=np.asarray(metadata["detection_cache_sha256"] or ""),
+            **extra,
         )
     write_json(args.output.with_suffix(".manifest.json"), metadata)
     return metadata
@@ -292,8 +348,17 @@ def association_metrics(labels, probabilities) -> dict:
 def evaluate_association(args):
     if args.batch_size < 1:
         raise ValueError("Use a positive evaluation batch size")
-    x, y, metadata = read_candidate_data(args.input, "val")
     state = load_checkpoint(args.checkpoint, "association")
+    if state.get("slots"):
+        from .temporal import dataset
+
+        arrays, metadata = dataset(args.input, "val")
+        *inputs, y = arrays
+        if (inputs[1].shape[-1], inputs[2].shape[1]) != (state["embedding_dimension"], state["slots"]):
+            raise ValueError("Temporal validation dimensions differ from the checkpoint")
+    else:
+        x, y, metadata = read_candidate_data(args.input, "val")
+        inputs = [x]
     if set(metadata["sequences"]) & set(state["sequences"]):
         raise ValueError("Sequence leakage between association training and validation")
     if metadata["appearance_sha256"] != state["appearance_sha256"]:
@@ -301,7 +366,8 @@ def evaluate_association(args):
     if not metadata.get("split_policy_sha256") or metadata["split_policy_sha256"] != state.get("split_policy_sha256"):
         raise ValueError("Association validation requires the same sealed train/development/final policy as training")
     scorer = load_association_scorer(args.checkpoint, args.device)
-    predictions = [scorer(x[start:start + args.batch_size]) for start in range(0, len(x), args.batch_size)]
+    predictions = [scorer(*(array[start:start + args.batch_size] for array in inputs))
+                   for start in range(0, len(y), args.batch_size)]
     metrics = association_metrics(y, np.concatenate(predictions))
     metrics.update({"model_sha256": digest_file(args.checkpoint)["sha256"], "data_sha256": digest_file(args.input)["sha256"]})
     write_json(args.output, metrics)

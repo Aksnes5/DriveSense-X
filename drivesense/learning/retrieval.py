@@ -6,6 +6,7 @@ from ..datasets.bdd100k import find_root
 from ..datasets.common import atomic_file, digest_file, write_json
 from .appearance import load_appearance_encoder, load_checkpoint, torch_module
 from .data import CropDataset, read_samples
+from .foundation import normalization
 
 
 def reid_metrics(features, samples, *, max_queries=2000, seed=0):
@@ -68,7 +69,8 @@ def collect_embeddings(args, split):
     if overlap:
         raise ValueError(f"Sequence leakage into ReID validation: {sorted(overlap)[:5]}")
     encoder = load_appearance_encoder(args.checkpoint, args.device, "fp32")
-    dataset = CropDataset(root, samples, encoder.spec.height, encoder.spec.width, augment=False)
+    dataset = CropDataset(root, samples, encoder.spec.height, encoder.spec.width, augment=False,
+                          normalization=normalization(encoder.spec))
     batches = torch.utils.data.DataLoader(dataset, batch_size=args.batch_size, num_workers=args.workers)
     features = np.empty((len(samples), encoder.model.dimension), dtype=np.float32)
     offset = 0

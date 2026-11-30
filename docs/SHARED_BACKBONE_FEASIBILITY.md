@@ -1,0 +1,5 @@
+# Shared backbone feasibility
+
+Pinned RF-DETR LWDETR passes a NestedTensor to Joiner and receives spatial projected maps, padding masks, positional encodings and optional cross-attention features. The public prediction output has boxes and scores. On the native square single-image path the current prototype hooks that same Joiner invocation and ROI-aligns the projected feature map in original-image box coordinates.
+
+Run `python -m drivesense.prototypes shared --execute --image <jpeg> --weights <pth> --output <report>` on the server. The hook is removed on exit, and the probe asserts one backbone pass and finite pooled features. Joint optimization needs a stable explicit feature interface, valid-region masking in batches, bounded feature residency and an identity loss. A pooled detector map requires separate ReID evidence. Full shared inference, trainable identity projection and matched MOT results are unavailable as formal E14 cases. [Pinned Joiner implementation](https://github.com/roboflow/rf-detr/blob/f29e2a8bbb7cdcb8920bf74a335062f88a35046d/src/rfdetr/models/backbone/__init__.py)

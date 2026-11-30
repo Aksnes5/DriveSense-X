@@ -17,7 +17,8 @@ from .learning.appearance import BACKBONES, MODES, AppearanceSpec, build_appeara
 from .learning.training import metric_losses
 
 
-CASES = (*BACKBONES, "yolo", "rtdetr", "metric-loss", "association", "gru", "lstm", "transformer",
+CASES = (*BACKBONES, "yolo", "rtdetr", "rfdetr", "metric-loss", "association", "temporal-cross-attention",
+         "temporal-transformer", "gru", "lstm", "transformer",
          "resume", "onnx-appearance", "onnx-detector", "tensorrt-detector")
 
 
@@ -240,6 +241,70 @@ def validate_onnx_appearance(args):
             "backward": "inference-export-forward-only"}
 
 
+def validate_rf(torch, args):
+    from rfdetr.config import TrainConfig
+    from rfdetr.models.lwdetr import build_criterion_from_config
+    from rfdetr.utilities.tensors import nested_tensor_from_tensor_list
+
+    from .core import DetectorConfig
+    from .rf_detr import RFDETRDetector
+
+    path = local_file(args.artifact, "official RF-DETR checkpoint")
+    spec = DetectorConfig(kind="rfdetr", rf_variant=args.variant, class_space=args.class_space,
+                          resolution=args.resolution, confidence=.2)
+    detector = RFDETRDetector(spec, path, args.device, args.precision)
+    frame = detector_inputs(args)
+    first, = detector.predict([frame], args.resolution)
+    batch = detector.predict([frame, frame], args.resolution)
+    if len(batch) != 2 or max(abs(len(first) - len(row)) for row in batch):
+        raise ValueError("RF-DETR batch output does not agree with single-image inference")
+    native = detector.model
+    net = native.model.model.to(args.device).float().train()
+    criterion, _ = build_criterion_from_config(native.model_config, TrainConfig(dataset_dir=None))
+    criterion.to(args.device).train()
+    label = min(detector.names) if isinstance(detector.names, dict) else 0
+    x = torch.rand(2, 3, args.resolution, args.resolution, device=args.device)
+    targets = [{"boxes": x.new_tensor([[.5, .5, .25, .25]]),
+                "labels": torch.tensor([label], dtype=torch.long, device=args.device)} for _ in x]
+    with torch.autocast("cuda", enabled=args.precision == "amp", dtype=torch.float16):
+        outputs = net(nested_tensor_from_tensor_list(x), targets)
+        losses = criterion(outputs, targets)
+        loss = sum(value.float() * criterion.weight_dict[key] for key, value in losses.items()
+                   if key in criterion.weight_dict)
+    return {"detections": len(first), "batch": [len(row) for row in batch],
+            "artifact_sha256": digest_file(path)["sha256"], **gradients(torch, net, loss)}
+
+
+def validate_temporal(torch, args):
+    from .learning.appearance import load_checkpoint
+    from .learning.temporal import build_temporal
+    from .tracking import ASSOCIATION_FEATURE_NAMES
+    from .tracking.temporal import TOKEN_METADATA
+
+    state = load_checkpoint(args.artifact, "association") if args.artifact else {}
+    if state and state.get("architecture") != args.case:
+        raise ValueError("Temporal checkpoint architecture differs from the requested gate")
+    width = len(ASSOCIATION_FEATURE_NAMES)
+    dim, slots = state.get("embedding_dimension", 16), state.get("slots", 4)
+    net = build_temporal(torch, width, dim, state.get("hidden", 32), state.get("heads", 4),
+                         contextual=args.case == "temporal-transformer").to(args.device)
+    if state:
+        net.load_state_dict(state["model"])
+    x, q, history = (torch.rand(shape, device=args.device) for shape in ((3, width), (3, dim), (3, slots, dim + TOKEN_METADATA)))
+    mask = torch.ones((3, slots), device=args.device, dtype=torch.bool)
+    mask[0] = False
+    mask[1, 1:] = False
+    net.eval()
+    with torch.no_grad():
+        expected = net(x, q, history, mask)
+        different = net(x, q, history.masked_fill(~mask.unsqueeze(-1), 900), mask)
+        if not torch.allclose(expected, different, atol=1e-5, rtol=1e-5):
+            raise ValueError("Masked track history changed association logits")
+    logits = net.train()(x, q, history, mask)
+    loss = torch.nn.functional.binary_cross_entropy_with_logits(logits, x.new_tensor([0., 1., 1.]))
+    return {"embedding_dimension": dim, "slots": slots, **gradients(torch, net, loss)}
+
+
 def run(args):
     if args.list:
         return {"available": CASES}
@@ -255,7 +320,7 @@ def run(args):
         raise ValueError("Requested CUDA device is unavailable")
     if args.precision != "fp32" and device.type != "cuda":
         raise ValueError("Reduced precision validation requires CUDA")
-    if args.precision == "amp" and args.case not in ("yolo", "rtdetr"):
+    if args.precision == "amp" and args.case not in ("yolo", "rtdetr", "rfdetr"):
         raise ValueError("AMP validation is supported by the PyTorch detector gate")
     if args.precision == "fp16" and args.case not in (*BACKBONES, "yolo", "rtdetr", "onnx-appearance",
                                                       "onnx-detector", "tensorrt-detector"):
@@ -268,6 +333,10 @@ def run(args):
         result = validate_forecast(torch, args)
     elif args.case == "association":
         result = validate_association(torch, args)
+    elif args.case in ("temporal-cross-attention", "temporal-transformer"):
+        result = validate_temporal(torch, args)
+    elif args.case == "rfdetr":
+        result = validate_rf(torch, args)
     elif args.case == "metric-loss":
         result = validate_losses(torch, device)
     elif args.case == "resume":
@@ -301,6 +370,7 @@ def main():
     entry.add_argument("--precision", choices=("fp32", "fp16", "amp"), default="fp32")
     entry.add_argument("--class-space", choices=("coco", "bdd"), default="coco")
     entry.add_argument("--resolution", type=int, default=320)
+    entry.add_argument("--variant", choices=("nano", "small", "medium", "large"), default="small")
     entry.add_argument("--height", type=int)
     entry.add_argument("--width", type=int)
     try:

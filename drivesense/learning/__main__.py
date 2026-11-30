@@ -8,17 +8,22 @@ from pathlib import Path
 from .appearance import BACKBONES, MODES
 from .association import build_association_data, evaluate_association, train_association
 from .data import index_validation
+from .foundation import POOLING
 from .retrieval import evaluate_reid, export_embeddings
 from .training import initialize_appearance, train_appearance
+from .temporal import train_temporal
 
 
 def configure_appearance(parser):
     parser.add_argument("--backbone", choices=BACKBONES, default="qd-crop")
-    parser.add_argument("--backbone-path", type=Path, help="Local pretrained state dictionary or DINOv2 directory")
+    parser.add_argument("--backbone-path", type=Path, help="Local state dictionary or DINO Transformers directory")
     parser.add_argument("--mode", choices=MODES, default="full")
     parser.add_argument("--embedding-dim", type=int, default=256)
     parser.add_argument("--height", type=int)
     parser.add_argument("--width", type=int)
+    parser.add_argument("--pooling", choices=POOLING)
+    parser.add_argument("--fusion-layer", type=int, action="append")
+    parser.add_argument("--roi-fraction", type=float)
 
 
 def configure_index(parser):
@@ -97,12 +102,21 @@ def parser():
     pairs.add_argument("--minimum-iou", type=float, default=0.5)
     pairs.add_argument("--identity-margin", type=float, default=0.08)
     pairs.add_argument("--max-frames", type=int, default=0, help="Optional smoke-test cap")
+    pairs.add_argument("--temporal-slots", type=int, default=0)
+    pairs.add_argument("--temporal-limit", type=int, default=40000)
     matching = command("train-association", train_association, "Train the candidate matching MLP", device=True, seed=True)
     configure_training(matching)
     matching.add_argument("--input", type=Path, required=True)
     matching.add_argument("--batch-size", type=int, default=1024)
     matching.add_argument("--hidden", type=int, default=64)
     matching.add_argument("--ranking-weight", type=float, default=0.25)
+    temporal = command("train-temporal", train_temporal, "Train track-memory cross-attention", device=True, seed=True)
+    configure_training(temporal)
+    temporal.add_argument("--input", type=Path, required=True)
+    temporal.add_argument("--batch-size", type=int, default=128)
+    temporal.add_argument("--hidden", type=int, default=128)
+    temporal.add_argument("--heads", type=int, default=4)
+    temporal.add_argument("--contextual", action="store_true", help="Self-attend over history before cross-attention")
     assess = command("eval-association", evaluate_association, "Evaluate on held-out MOT candidates", device=True)
     assess.add_argument("--input", type=Path, required=True)
     assess.add_argument("--checkpoint", type=Path, required=True)

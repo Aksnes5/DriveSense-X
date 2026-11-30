@@ -14,7 +14,8 @@ from .datasets.common import archive_lock, digest_file, file_name, read_json, wr
 
 STAGES = ("S0", "S1", "S2", "S3", "S4", "S5")
 MODULES = {"drivesense", "drivesense.datasets", "drivesense.learning",
-           "drivesense.baselines", "drivesense.validation"}
+           "drivesense.baselines", "drivesense.validation", "drivesense.rf_detr", "drivesense.routing_fit",
+           "drivesense.prototypes"}
 
 
 def now():

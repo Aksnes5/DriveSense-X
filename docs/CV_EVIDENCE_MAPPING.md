@@ -11,3 +11,15 @@
 | Implemented local deployment paths and GPU instrumentation | `detectors.py`, `deployment.py`, `core.py` | Configuration and bounded batch tests | Deployment parity, FPS and actual A6000 memory use pending |
 
 A CV can describe implemented engineering and local tests. Attach a real experiment report before listing model training completed, benchmark accuracy, performance or gains.
+
+## V1.2 evidence
+
+| Capability | Code or reproducible evidence |
+| --- | --- |
+| Foundation appearance | ViT crop token interface with local DINOv2/DINOv3 checkpoints, BDD identity supervision and explicit pooling and layer modes |
+| Adaptive inference | Detector routing from past perception and current RGB statistics, hysteresis, synchronized model-switch costs, sealed logistic training |
+| Temporal association | Track/candidate cross-attention and contextual Transformer, two maintained controls, and policy-checked MOT mining |
+| Memory and deployment | Disjoint appearance spaces, bounded active refresh, real feature-call counters and optional separate probes |
+| Scientific validation | E10–E16 ablations, live-versus-cache performance separation, final sealing and evidence-bound reports |
+
+Quantitative GPU and dataset claims require actual server results. [Contribution boundary](V1_2_CONTRIBUTION_BOUNDARY.md)

@@ -11,14 +11,14 @@ from zipfile import BadZipFile
 from drivesense.datasets.bdd100k import find_root
 
 from .qdtrack import prepare_qdtrack, run_qdtrack
-from .upstream import PINNED_COMPONENTS, REPOSITORY, acquire
+from .upstream import MODERN_COMPONENTS, PINNED_COMPONENTS, REPOSITORY, acquire
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     sources = commands.add_parser("sources", help="Extract pinned public upstream source packages")
-    sources.add_argument("--project", choices=PINNED_COMPONENTS + ("all",), default="all")
+    sources.add_argument("--project", choices=PINNED_COMPONENTS + MODERN_COMPONENTS + ("all", "modern"), default="all")
     sources.add_argument("--destination", type=Path, default=REPOSITORY / "third_party" / "sources")
     sources.add_argument("--archives", type=Path, help="Import the locked source packages offline")
     sources.add_argument("--lock", type=Path, default=REPOSITORY / "upstream.lock.json")
@@ -38,7 +38,8 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.command == "sources":
-            names = PINNED_COMPONENTS if args.project == "all" else (args.project,)
+            groups = {"all": PINNED_COMPONENTS, "modern": MODERN_COMPONENTS}
+            names = groups.get(args.project, (args.project,))
             result = {
                 name: acquire(name, args.destination, lock=args.lock, archives=args.archives)
                 for name in names

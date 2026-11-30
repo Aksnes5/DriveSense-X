@@ -1,6 +1,5 @@
 """Local-only appearance backbones, checkpoint loading and crop inference."""
 
-import json
 from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,9 +8,10 @@ import numpy as np
 from PIL import Image
 
 from .data import crop_box, preprocess
+from .foundation import TYPES, forward_foundation, load_foundation, normalization, representation_metadata
 
 
-BACKBONES = ("resnet", "osnet", "vit", "dinov2", "qd-crop")
+BACKBONES = ("resnet", "osnet", "vit", "dinov2", "dinov3", "qd-crop")
 MODES = ("full", "frozen", "projection", "partial", "adapter")
 
 
@@ -54,22 +54,8 @@ def input_state(torch, path: Path) -> dict:
 
 def make_backbone(torch, spec: AppearanceSpec, path: Path | None):
     nn = torch.nn
-    if spec.backbone == "dinov2":
-        try:
-            from transformers import Dinov2Config, Dinov2Model
-        except ImportError as exc:
-            raise RuntimeError("Install transformers to use the DINOv2 encoder") from exc
-        if spec.foundation_config is not None:
-            backbone = Dinov2Model(Dinov2Config.from_dict(spec.foundation_config))
-        elif path is not None and path.is_dir():
-            backbone = Dinov2Model.from_pretrained(str(path), local_files_only=True)
-        else:
-            raise ValueError("DINOv2 requires a local Transformers model directory via --backbone-path")
-        config = backbone.config
-        if spec.height % config.patch_size or spec.width % config.patch_size:
-            raise ValueError(f"DINOv2 crop height and width must be divisible by {config.patch_size}")
-        meta = json.loads(config.to_json_string(use_diff=False))
-        return backbone, config.hidden_size, backbone.encoder.layer[-1], meta
+    if spec.backbone in TYPES:
+        return load_foundation(spec, path)
 
     if spec.backbone == "osnet":
         try:
@@ -144,8 +130,8 @@ def build_appearance(spec: AppearanceSpec, backbone_path: Path | None = None):
             return self
 
         def forward(self, crops):
-            if spec.backbone == "dinov2":
-                features = self.backbone(pixel_values=crops).last_hidden_state[:, 0]
+            if spec.backbone in TYPES:
+                features = forward_foundation(torch, self.backbone, crops, self.spec.foundation_config)
             else:
                 features = self.backbone(crops)
             if self.adapter is not None:
@@ -169,6 +155,7 @@ class AppearanceEncoder:
     """Adapt RGB frames and xyxy boxes to batched, unit-normalized embeddings."""
 
     def __init__(self, model, device, precision: str, *, batch_size: int = 64):
+        self.forward_calls = 0
         torch = torch_module()
         self.device = torch.device(device)
         if precision not in ("fp32", "fp16", "amp") or (precision != "fp32" and self.device.type != "cuda"):
@@ -192,7 +179,7 @@ class AppearanceEncoder:
         crops = []
         for detection in boxes:
             box = crop_box(getattr(detection, "bbox", detection), width, height)
-            crops.append(preprocess(frame.crop(box), self.spec.height, self.spec.width))
+            crops.append(preprocess(frame.crop(box), self.spec.height, self.spec.width, normalization=normalization(self.spec)))
         if not crops:
             return np.empty((0, 3, self.spec.height, self.spec.width), dtype=np.float32)
         return np.stack(crops)
@@ -214,6 +201,7 @@ class AppearanceEncoder:
                 precision = torch.autocast("cuda", dtype=torch.float16) if self.precision == "amp" else nullcontext()
                 with precision:
                     features = self.model(tensor)
+                self.forward_calls += 1
                 result.append(features.float().cpu().numpy())
         return np.concatenate(result)
 
@@ -230,5 +218,6 @@ def load_appearance_encoder(checkpoint, device="cpu", precision="fp32", backbone
         "backbone": model.spec.backbone, "mode": model.spec.mode, "epoch": state.get("epoch", 0),
         "train_sequences": state.get("train_sequences", []),
         "frozen_pretrained": model.spec.mode == "frozen" and not state.get("train_sequences"),
+        "representation": representation_metadata(model.spec.foundation_config) if model.spec.backbone in TYPES else None,
     }
     return encoder

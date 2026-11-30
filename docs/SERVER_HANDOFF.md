@@ -95,3 +95,7 @@ bash scripts/benchmark.sh configs/mot.local.json "$RAW" artifacts/mot-val.detect
 ~~~
 
 缓存输出同时生成 `.pin.json`。回放环境缺少检测权重时，清空对应权重路径并用 `--cache-pin` 提供可信副本。V1 缓存需要重新生成。先按[验证门禁](SERVER_VALIDATION_GATES.md)执行 S0–S5 中获授权的阶段，再按[训练协议](TRAINING_PROTOCOL.md)、[实验矩阵](EXPERIMENT_MATRIX.md)和[评测协议](EVALUATION_PROTOCOL.md)完成验证。 [服务器 Agent 执行提示](SERVER_EXECUTION_PROMPT.md)
+
+## V1.2 profile
+
+Use the verified V1.2 Git SHA and `requirements-v1_2-a6000.txt` on an isolated Python environment. Obtain RF-DETR through the lock and use separately authorized weights. Use `configs/server.v1_2.stages.example.json` as a dry-run and resumable execution plan. It covers the automated core E10–E16 pipeline and leaves optional prototype work, learned routing fit and evaluation sealing as explicit commands. [Execution prompt](SERVER_EXECUTION_PROMPT.md) · [Validation gates](V1_2_SERVER_VALIDATION_GATES.md)

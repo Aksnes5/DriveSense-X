@@ -1,0 +1,7 @@
+# Foundation appearance protocol
+
+A common RGB crop interface supports QD-Crop, ResNet, OSNet, ViT, DINOv2 and DINOv3 ViT. DINO initializes from an authorized local Transformers-format checkpoint. Patch geometry, register count and width are taken from model config. Processor mean and standard deviation are stored with the appearance checkpoint. Crop shape must be a multiple of the patch size. Legacy DINOv2 checkpoints retain their original input contract.
+
+Choose `--pooling cls`, `patch-mean` or an inner spatial `roi-patches` region. Repeat `--fusion-layer` to concatenate hidden layers. Frozen mode emits normalized backbone features. Projection, partial and adapter train a metric head. Partial also trains the last block, which any layer fusion must consume. Adapter learns a residual bottleneck with a frozen backbone.
+
+Train with BDD MOT train identities, cross-frame positives, supervised contrastive learning and hard-triplet selection. Use the same development identities, image conditions, crops and feature budgets for controlled ReID comparisons. The existing `init-appearance`, `train-appearance`, `eval-reid` and `export-embeddings` entries cover these modes. DINOv3 ConvNeXt and LoRA have no integration in this release. [Training protocol](TRAINING_PROTOCOL.md) · [DINOv3 terms](https://github.com/facebookresearch/dinov3/blob/6876159a11b4df116f30f667f8c9888617df0751/LICENSE.md)

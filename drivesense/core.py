@@ -59,6 +59,7 @@ class DetectorConfig:
     small_object_fraction: float = 0.25
     small_object_area: float = 0.003
     strong_at_detections: int = 60
+    rf_variant: str | None = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,11 @@ class ExperimentConfig:
     camera_motion: str = "none"
     perturbation: dict = field(default_factory=dict)
     forecast: dict = field(default_factory=dict)
+    routing: dict = field(default_factory=dict)
+    refresh_encoder_checkpoint: str | None = None
+    refresh_interval: int = 0
+    refresh_uncertainty: float = .25
+    refresh_budget: int = 8
 
 
 def config_values(cls, data: dict) -> dict:
@@ -110,9 +116,20 @@ def load_config(path: Path) -> ExperimentConfig:
     for key in ("weights", "strong_weights"):
         if detector_values.get(key):
             detector_values[key] = str((path.parent / detector_values[key]).resolve())
-    for key in ("encoder_checkpoint", "association_checkpoint", "baseline_weights"):
+    for key in ("encoder_checkpoint", "association_checkpoint", "baseline_weights", "refresh_encoder_checkpoint"):
         if data.get(key):
             data[key] = str((path.parent / data[key]).resolve())
+    routing = data.get("routing", {})
+    if not isinstance(routing, dict):
+        raise ConfigurationError("routing must be an object")
+    if routing:
+        if routing.get("checkpoint"):
+            routing["checkpoint"] = str((path.parent / routing["checkpoint"]).resolve())
+        heavy = routing.get("heavy")
+        if not isinstance(heavy, dict):
+            raise ConfigurationError("routing.heavy must be a detector configuration")
+        if heavy.get("weights"):
+            heavy["weights"] = str((path.parent / heavy["weights"]).resolve())
     forecast = data.get("forecast", {})
     if isinstance(forecast, dict) and forecast.get("checkpoint"):
         forecast["checkpoint"] = str((path.parent / forecast["checkpoint"]).resolve())
@@ -121,8 +138,11 @@ def load_config(path: Path) -> ExperimentConfig:
     if cfg.run_profile not in ("demo", "geometry-smoke", "detector-control", "baseline",
                                "trained-appearance", "learned-association", "full-system"):
         raise ConfigurationError("Unknown run_profile")
-    if settings.kind not in ("yolo", "rtdetr") or settings.class_space not in ("bdd", "coco"):
-        raise ConfigurationError("Choose detector.kind yolo/rtdetr and class_space bdd/coco")
+    validate_detector_config(settings)
+    if cfg.routing:
+        from .routing import load_routing
+
+        load_routing(cfg)
     if cfg.precision not in ("fp32", "fp16", "amp") or not re.fullmatch(r"cpu|cuda(?::[0-9]+)?", cfg.device):
         raise ConfigurationError("Choose fp32/fp16/amp and device cpu/cuda[:index]")
     if cfg.device == "cpu" and cfg.precision != "fp32":
@@ -137,18 +157,32 @@ def load_config(path: Path) -> ExperimentConfig:
     for value in (cfg.fps, cfg.latency_budget_ms, cfg.gpu_memory_budget_mb):
         if value is not None and (not math.isfinite(value) or value <= 0):
             raise ConfigurationError("FPS and runtime budgets must be finite positive numbers")
+    for value in (cfg.tracker, cfg.baseline_config, cfg.perturbation, cfg.forecast):
+        if not isinstance(value, dict):
+            raise ConfigurationError("Tracker, baseline, perturbation and forecast settings must be objects")
+    return cfg
+
+
+def validate_detector_config(settings: DetectorConfig):
+    if settings.kind not in ("yolo", "rtdetr", "rfdetr") or settings.class_space not in ("bdd", "coco"):
+        raise ConfigurationError("Choose detector.kind yolo/rtdetr/rfdetr and class_space bdd/coco")
+    if settings.kind == "rfdetr":
+        from .rf_detr import VARIANTS
+
+        if settings.rf_variant not in VARIANTS or settings.adaptive_resolution or settings.strong_weights:
+            raise ConfigurationError("RF-DETR requires an explicit rf_variant and a fixed size per detector slot")
+    elif settings.rf_variant is not None:
+        raise ConfigurationError("rf_variant is only valid for RF-DETR")
     for value in (settings.resolution, settings.adaptive_resolution):
-        if value is not None and (type(value) is not int or value < 32 or value % 32):
-            raise ConfigurationError("Detector resolutions must be positive multiples of 32")
+        if value is not None and (
+            type(value) is not int or value < 32 or value % 32
+        ):
+            raise ConfigurationError("Invalid resolution for the detector backend")
     for value in (settings.confidence, settings.iou, settings.small_object_fraction, settings.small_object_area):
         if not 0 <= value <= 1:
             raise ConfigurationError("Detector thresholds must be within [0, 1]")
     if settings.max_detections < 1 or settings.strong_at_detections < 1:
         raise ConfigurationError("Detector limits must be positive")
-    for value in (cfg.tracker, cfg.baseline_config, cfg.perturbation, cfg.forecast):
-        if not isinstance(value, dict):
-            raise ConfigurationError("Tracker, baseline, perturbation and forecast settings must be objects")
-    return cfg
 
 
 def array_sha256(image: np.ndarray) -> str:
@@ -156,7 +190,8 @@ def array_sha256(image: np.ndarray) -> str:
 
 
 def engine_versions() -> dict:
-    names = ("numpy", "scipy", "torch", "torchvision", "opencv-python", "ultralytics", "onnxruntime", "onnxruntime-gpu", "trackeval", "boxmot", "Pillow")
+    names = ("numpy", "scipy", "torch", "torchvision", "opencv-python", "ultralytics", "rfdetr", "transformers",
+             "onnxruntime", "onnxruntime-gpu", "trackeval", "boxmot", "Pillow")
     versions = {}
     for name in names:
         try:
@@ -172,6 +207,7 @@ def runtime_manifest(cfg: ExperimentConfig, *, include_models: bool = True, incl
         for key, value in (
             ("detector", cfg.detector.weights), ("strong_detector", cfg.detector.strong_weights),
             ("encoder", cfg.encoder_checkpoint), ("association", cfg.association_checkpoint),
+            ("refresh_encoder", cfg.refresh_encoder_checkpoint),
             ("baseline_encoder", cfg.baseline_weights), ("forecast", cfg.forecast.get("checkpoint")),
         )
         if value and (include_models if key in ("detector", "strong_detector") else include_tracking_models)
@@ -179,6 +215,14 @@ def runtime_manifest(cfg: ExperimentConfig, *, include_models: bool = True, incl
     if include_tracking_models and cfg.encoder_checkpoint and Path(cfg.encoder_checkpoint).suffix.lower() == ".onnx":
         sidecar = local_file(Path(cfg.encoder_checkpoint).with_suffix(".onnx.json"), "ONNX encoder contract")
         files["encoder_contract"] = {"path": str(sidecar), "sha256": digest_file(sidecar)["sha256"]}
+    if include_tracking_models and cfg.refresh_encoder_checkpoint and Path(cfg.refresh_encoder_checkpoint).suffix.lower() == ".onnx":
+        sidecar = local_file(Path(cfg.refresh_encoder_checkpoint).with_suffix(".onnx.json"), "ONNX refresh encoder contract")
+        files["refresh_encoder_contract"] = {"path": str(sidecar), "sha256": digest_file(sidecar)["sha256"]}
+    if include_models and cfg.routing:
+        for key, value in (("routed_detector", cfg.routing["heavy"].get("weights")), ("router", cfg.routing.get("checkpoint"))):
+            if value:
+                artifact = local_file(value, key)
+                files[key] = {"path": str(artifact), "sha256": digest_file(artifact)["sha256"]}
     return {
         "config": asdict(cfg), "models": files, "python": sys.version.split()[0],
         "platform": platform.platform(), "dependencies": engine_versions(),
@@ -218,6 +262,11 @@ class CudaMeasurements:
         if self.torch is None:
             return None
         return self.torch.cuda.max_memory_allocated(self.device) / 2**20
+
+    def peak_reserved_mb(self) -> float | None:
+        if self.torch is None:
+            return None
+        return self.torch.cuda.max_memory_reserved(self.device) / 2**20
 
 
 def summarize_latencies(values: list[float]) -> dict:

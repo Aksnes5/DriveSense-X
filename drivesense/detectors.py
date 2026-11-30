@@ -26,6 +26,14 @@ class Detector(Protocol):
         """Return per-frame detections in half-open pixel xyxy."""
 
 
+def create_detector(config, weights, device, precision) -> Detector:
+    if config.kind == "rfdetr":
+        from .rf_detr import RFDETRDetector
+
+        return RFDETRDetector(config, weights, device, precision)
+    return UltralyticsDetector(config, weights, device, precision)
+
+
 def yolo_class(kind: str):
     os.environ.setdefault("YOLO_AUTOINSTALL", "false")
     try:
@@ -195,7 +203,9 @@ def train_detector(args) -> dict:
             raise ValueError("Detector memory limits require CUDA and a positive --memory-mb")
         capacity = torch.cuda.get_device_properties(args.device).total_memory
         torch.cuda.set_per_process_memory_fraction(min(1.0, args.memory_mb * 2**20 / capacity), args.device)
-    model = yolo_class("yolo")(str(weights), task="detect")
+    kind = getattr(args, "kind", "yolo")
+    factory = yolo_class(kind)
+    model = factory(str(weights), task="detect") if kind == "yolo" else factory(str(weights))
     if args.resume:
         if model.ckpt.get("optimizer") is None or int(model.ckpt.get("epoch", -1)) < 0:
             raise ValueError("YOLO resume requires an unstripped checkpoint with optimizer and epoch state")
@@ -221,6 +231,7 @@ def train_detector(args) -> dict:
         "output": str(run_dir), "initial_checkpoint_sha256": initial_digest,
         "data_yaml_sha256": data_digest, "options": options,
         "split_policy_sha256": split_digest,
+        "backend": kind,
     }
     write_json(run_dir / "drivesense-training.json", result)
     return result

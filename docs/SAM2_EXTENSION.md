@@ -1,0 +1,5 @@
+# SAM 2 extension
+
+The standalone prototype runs official `init_state`, `add_new_points_or_box` and `propagate_in_video` using local JPEGs and a local authorized SAM 2.1 checkpoint. It prompts from the initial detector-driven track boxes and propagates forward over at most 120 frames. Nonempty positive mask logits yield half-open boxes. CPU video and state offload bound accelerator memory. Reports contain frame IDs, propagated boxes, mask area and artifact digests.
+
+Run `python -m drivesense.prototypes sam2 --execute --frames <MOT root> --sequence <development clip> --predictions <tracks.jsonl> --weights <checkpoint> --output <report>` with the locked SAM 2 source on `PYTHONPATH` and its dependencies installed. Post-initial target discovery, re-prompting, uncertainty-triggered recovery and mask-assisted ReID remain unimplemented. Later BDD box evaluation must use MOT metrics. Pixel-level evaluation requires separate pixel labels. [SAM 2 predictor source](https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/sam2/sam2_video_predictor.py)

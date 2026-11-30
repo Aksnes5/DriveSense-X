@@ -1,0 +1,17 @@
+{
+  "device": "cuda:0",
+  "precision": "fp32",
+  "batch_size": 4,
+  "detector": {
+    "kind": "rfdetr",
+    "rf_variant": "small",
+    "weights": "../weights/rf-detr-small.pth",
+    "class_space": "coco",
+    "resolution": 512,
+    "confidence": 0.1
+  },
+  "run_profile": "detector-control",
+  "tracker": {
+    "association": "iou"
+  }
+}

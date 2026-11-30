@@ -10,6 +10,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from .core import CudaMeasurements, engine_versions, load_config, runtime_manifest
+from .datasets.bdd100k import DET_CLASSES
 from .datasets.common import digest_file, read_json, write_json
 
 
@@ -48,11 +49,12 @@ def parser():
     infer.add_argument("--debug", action="store_true")
     infer.add_argument("--video", type=Path, help="Optional annotated MP4 for a single input sequence")
 
-    train = sub.add_parser("train-detector", help="Train or resume a local YOLO detector")
+    train = sub.add_parser("train-detector", help="Train or resume a local YOLO or RT-DETR detector")
     train.add_argument("--weights", type=Path)
     train.add_argument("--resume", type=Path)
     train.add_argument("--data", required=True, type=Path)
     train.add_argument("--split-policy", type=Path, help="Verify the YOLO export excluded final sequence IDs")
+    train.add_argument("--kind", choices=("yolo", "rtdetr"), default="yolo")
     train.add_argument("--output", required=True, type=Path)
     train.add_argument("--device", default="cuda:0")
     train.add_argument("--epochs", type=int, default=50)
@@ -91,6 +93,7 @@ def parser():
             evaluator.add_argument("--group-by", nargs="*", choices=("weather", "scene", "timeofday"), default=[])
             evaluator.add_argument("--cache-pin", type=Path, required=True)
             evaluator.add_argument("--split-policy", type=Path, help="Exclude final MOT videos from DET development AP")
+            evaluator.add_argument("--classes", nargs="+", choices=DET_CLASSES, help="Matched DET category population")
 
     forecast_train = sub.add_parser("train-forecast", help="Train a GRU or Transformer from train tracks")
     forecast_arguments(forecast_train, ("gru", "lstm", "transformer"))
@@ -119,7 +122,7 @@ def parser():
             experiment.add_argument("--source", required=True)
             experiment.add_argument("--source-kind", choices=("video", "sequence", "mot"), required=True)
             experiment.add_argument("--ground-truth", type=Path)
-            experiment.add_argument("--evaluation-role", choices=("development", "final"))
+            experiment.add_argument("--evaluation-role", choices=("train", "development", "final"))
             experiment.add_argument("--final-seal", type=Path)
         else:
             experiment.add_argument("--seal-final", action="store_true", help="Freeze case configs and model/cache digests")
