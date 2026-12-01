@@ -102,6 +102,8 @@ def validate_modules(expect, result, *, metadata_only=False):
     measured["v2_value_applied"] = bool(result.get("v2_crop_plans", {}).get("value"))
     measured["v2_random_applied"] = bool(result.get("v2_crop_plans", {}).get("random"))
     measured["v2_beam_applied"] = bool(result.get("v2_crop_actions", {}).get("searched_value"))
+    measured["v2_factorized_applied"] = bool(result.get("v2_crop_actions", {}).get("factorized_value"))
+    measured["v2_factorized_certified"] = bool(result.get("v2_factorized_search", {}).get("certified_and_dispatched"))
     measured["v2_road_aligned"] = bool(result.get("v2_aligned_context_frames"))
     if not metadata_only:
         actual.update(measured)

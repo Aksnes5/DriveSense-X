@@ -39,12 +39,15 @@ class V2Tracker(AdaptiveTracker):
         return TrackerSnapshot(self)
 
     def update(self, detections, timestamp, frame=None, encoder=None, *, scene=None, deadline=None,
-               forced_crops=None, **kwargs):
+               forced_crops=None, forced_budget_omissions=None, **kwargs):
         if forced_crops is not None and not self.v2_options.capture_training:
             raise ValueError("Forced crop interventions are restricted to explicit offline mining")
+        if forced_budget_omissions is not None and forced_crops is None:
+            raise ValueError("Budget omission evidence requires an offline crop intervention")
         self._scene = scene
         self._deadline = deadline
         self._forced_crops = forced_crops
+        self._forced_budget_omissions = forced_budget_omissions
         self._before_gate, self._after_geometry = (), ()
         self._after_identity = []
         self._aux, self._aux_verified = {}, {}
@@ -102,6 +105,7 @@ class V2Tracker(AdaptiveTracker):
         finally:
             # No frame buffer, cost deadline, or spatial sidecar persists in a state snapshot.
             self._scene = self._deadline = self._forced_crops = None
+            self._forced_budget_omissions = None
             self._frame_detections = self._frozen_boxes = ()
 
     def _geometry(self, detections, selected):
@@ -190,6 +194,11 @@ class V2Tracker(AdaptiveTracker):
             if (len(requested) != len(self._forced_crops) or set(requested) - set(candidates)
                     or limit is not None and len(requested) > limit):
                 raise ValueError("Invalid forced crop set for this frame or hard cap")
+            if self._forced_budget_omissions is not None:
+                omitted = set(self._forced_budget_omissions)
+                if omitted.intersection(requested) or omitted.difference(candidates):
+                    raise ValueError("Forced budget omissions need unselected current crop candidates")
+                self._crop_reasons = dict.fromkeys(omitted, "budget")
             self._crop_reason, self._actual_crops = "offline_intervention", requested
             return FeaturePlan(requested, {}, len(candidates) - len(requested))
         if options.crop_policy == "baseline" and not options.capture_training:

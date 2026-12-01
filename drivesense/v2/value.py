@@ -11,6 +11,7 @@ from typing import TypeVar
 
 import numpy as np
 
+from .crop_factorized import search_linear_crops
 from .crop_search import CropSearchEvidence, search_crops
 
 
@@ -341,6 +342,12 @@ class CropValueModel:
             raise ValueError("Invalid crop value features")
         return float(((values - self.centers) / self.scales) @ self.coefficients + self.intercept)
 
+    def count_slopes(self):
+        """Effective weights on local count, local count times ambiguity and total count."""
+        names = ("component_selected", "component_selected_ambiguity", "selected")
+        columns = (VALUE_FEATURES.index(name) for name in names)
+        return tuple(float(self.coefficients[index]) / float(self.scales[index]) for index in columns)
+
     def to_dict(self):
         return {"protocol": VALUE_PROTOCOL, "features": list(VALUE_FEATURES), **asdict(self)}
 
@@ -493,8 +500,8 @@ def plan_crops(
     """
     if policy not in ("value", "random"):
         raise ValueError("Unknown experimental crop policy")
-    if optimizer not in ("greedy", "beam") or optimizer != "greedy" and policy != "value":
-        raise ValueError("Bounded crop search requires the value policy")
+    if optimizer not in ("greedy", "beam", "factorized") or optimizer != "greedy" and policy != "value":
+        raise ValueError("Crop optimization requires the value policy")
     by_index = _candidate_map(candidates)
     if random_count is not None:
         _check_integer(random_count, "reference random count")
@@ -518,6 +525,8 @@ def plan_crops(
         reason = "fallback_unverified_cost"
     elif policy == "value" and (model is None or model.signature != expected_model_signature):
         reason = "fallback_unverified_value"
+    elif optimizer == "factorized" and type(model) is not CropValueModel:
+        reason = "fallback_incompatible_value_form"
     def capacity(time_left):
         if time_left is not None and time_left <= reserve_ms:
             return 0
@@ -596,8 +605,20 @@ def plan_crops(
         availability = None
         if dispatch_clock is not None:
             availability = lambda: capacity(dispatch_clock()) > len(prefix)
-        result = search_crops(remaining.values(), component_selected, permitted - len(prefix), predict,
-                              width=beam_width, expansion_limit=expansion_limit, has_time=availability)
+        suffix_limit = permitted - len(prefix)
+        if optimizer == "factorized":
+            group, interaction, global_slope = model.count_slopes()
+
+            def terms(item):
+                return predict(item, 0, 0), group + interaction * item.ambiguity
+
+            result = search_linear_crops(remaining.values(), component_selected, suffix_limit, terms, global_slope,
+                                         expansion_limit=expansion_limit, has_time=availability)
+            chosen_status = "factorized_value"
+        else:
+            result = search_crops(remaining.values(), component_selected, suffix_limit, predict,
+                                  width=beam_width, expansion_limit=expansion_limit, has_time=availability)
+            chosen_status = "searched_value"
         if not result.by_depth:
             return None, result.evidence
 
@@ -605,7 +626,7 @@ def plan_crops(
             path = result.best_within(capacity - len(prefix))
             chosen = (*prefix, *path.indices)
             steps = tuple(
-                CropStep(index, "searched_value", value, cost.estimate(position), remaining[index].road_priority)
+                CropStep(index, chosen_status, value, cost.estimate(position), remaining[index].road_priority)
                 for position, (index, value) in enumerate(zip(path.indices, path.marginals, strict=True), len(prefix) + 1)
             )
             admitted = set(path.indices)
@@ -619,7 +640,7 @@ def plan_crops(
     while remaining and len(selected) < permitted:
         road = [index for index, item in remaining.items() if item.road_priority] if reserved_total < vru_reserve else []
         search_failure = None
-        if optimizer == "beam" and not road and not any(item.protected for item in remaining.values()):
+        if optimizer != "greedy" and not road and not any(item.protected for item in remaining.values()):
             rebuild, search_failure = search_suffix()
             if rebuild is not None:
                 chosen, steps, search = rebuild(permitted)

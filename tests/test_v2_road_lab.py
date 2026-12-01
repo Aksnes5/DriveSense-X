@@ -2,7 +2,7 @@
 
 import pytest
 
-from drivesense.v2.road_lab import optimizer_study, render_markdown, run_lab
+from drivesense.v2.road_lab import crowded_allocation, optimizer_study, render_markdown, run_lab
 
 
 def test_synthetic_crossing_exposes_delayed_harm_and_gain():
@@ -32,5 +32,14 @@ def test_optimizer_study_uses_complete_oracle_and_reports_work():
     study = optimizer_study(4, seed=17)
     assert study["regimes"]["additive"]["greedy"]["exact_optima"] == 4
     for arms in study["regimes"].values():
-        assert len(arms) == 3 and all(0 <= arm["exact_optima"] <= 4 for arm in arms.values())
+        assert len(arms) == 4 and all(0 <= arm["exact_optima"] <= 4 for arm in arms.values())
         assert 0 < arms["beam_width_8"]["max_expansions"] <= 4096
+        assert arms["factorized"]["exact_optima"] == 4
+
+
+def test_crowded_lab_changes_budget_with_the_same_linear_model():
+    budget_one, budget_two, budget_three = crowded_allocation()["budgets"]
+    assert budget_one["arms"]["factorized"]["crops"] == [0]
+    assert budget_two["arms"]["beam"]["crops"] == [0, 1]
+    assert budget_two["arms"]["factorized"]["crops"] == [10, 11]
+    assert budget_three["arms"]["factorized"]["crops"] == [0, 10, 11]

@@ -13,7 +13,7 @@ from ..datasets.common import atomic_file
 from ..tracking import Detection, TrackerConfig
 from .config import V2Options
 from .tracker import V2Tracker
-from .value import CostProfile, CropCandidate, plan_crops
+from .value import VALUE_FEATURES, CostProfile, CropCandidate, CropValueModel, plan_crops
 from .value_mining import ReplayObservation, ValueReplayMiner
 
 
@@ -99,6 +99,41 @@ def _allocation_results():
             for label, decision in arms}
 
 
+def _linear_objective(signature, coefficients, *, intercept=0.):
+    count = len(VALUE_FEATURES)
+    return CropValueModel(signature, (0.,) * count, (1.,) * count,
+                          tuple(coefficients.get(feature, 0.) for feature in VALUE_FEATURES), intercept, 1)
+
+
+def crowded_allocation():
+    """Replay the same interaction under three crop limits and three optimizers."""
+    identity = "a" * 64
+    raw = [CropCandidate(index, index, confidence=.9 - index / 20) for index in range(10)] + [
+        CropCandidate(index, 10, confidence=.1, ambiguity=1.) for index in (10, 11)
+    ]
+    cost = CostProfile(identity, "synthetic", tuple((size, 2. * size) for size in range(1, 4)),
+                       tuple((size, 1) for size in range(1, 4)))
+    model = _linear_objective(identity, {"confidence": 1., "component_selected_ambiguity": 3.})
+    common = dict(policy="value", hard_limit=3, fallback=(), cost=cost, model=model,
+                  expected_model_signature=identity, expected_cost_signature=identity, allow_synthetic=True)
+    budgets = []
+    for size in range(1, 4):
+        controls = dict(common, remaining_ms=2. * size)
+        decisions = {name: plan_crops(raw, optimizer=name, **controls) for name in ("greedy", "beam", "factorized")}
+        budgets.append({"crop_limit": size, "synthetic_budget_ms": 2 * size, "arms": {
+            name: {"crops": list(decision.requested),
+                   "modeled_value": round(sum(step.value for step in decision.trace
+                                              if step.index in decision.requested and step.value is not None), 8),
+                   "work": decision.search.expansions if decision.search else None,
+                   "model_queries": decision.search.model_queries if decision.search else None,
+                   "optimal_for_model": decision.search.optimal_for_model if decision.search else None}
+            for name, decision in decisions.items()
+        }})
+    return {"candidates": [{"index": item.index, "component": item.component, "base": item.confidence,
+                            "group_slope": model.count_slopes()[1] * item.ambiguity} for item in raw],
+            "budgets": budgets}
+
+
 def optimizer_study(trials, *, seed=19):
     """Compare approximate search to an independent, exhaustive six-target oracle."""
     if type(trials) is not int or not 1 <= trials <= 128:
@@ -107,11 +142,12 @@ def optimizer_study(trials, *, seed=19):
     identity = "a" * 64
     cost = CostProfile(identity, "synthetic", ((1, 1.), (2, 2.), (3, 3.), (4, 4.)),
                        ((1, 1), (2, 1), (3, 1), (4, 1)))
-    raw = [CropCandidate(index, index % 3, confidence=(index + 1) / 7) for index in range(6)]
     controls = dict(policy="value", remaining_ms=4., fallback=(), cost=cost,
                     expected_model_signature=identity, expected_cost_signature=identity, allow_synthetic=True)
     regimes = {"additive": (0, 1), "substitutes": (-7, 0), "complements": (1, 8), "mixed": (-7, 8)}
-    keys = ("greedy", "beam_width_2", "beam_width_8")
+    keys = ("greedy", "beam_width_2", "beam_width_8", "factorized")
+    model = _linear_objective(identity, {"confidence": 14., "component_selected": -7.,
+                                        "component_selected_ambiguity": 14.}, intercept=-5.)
     report = {}
     for regime, bounds in regimes.items():
         regrets = {name: [] for name in keys}
@@ -130,16 +166,13 @@ def optimizer_study(trials, *, seed=19):
                 return total
 
             optimum = max(exact(path) for size in range(capacity + 1) for path in permutations(range(6), size))
-
-            def estimates(features):
-                index = round(features[6] * 7) - 1
-                return base[index] + interactions[index] * features[9]
-
-            model = SimpleNamespace(signature=identity, predict=estimates)
+            raw = [CropCandidate(index, index % 3, confidence=(base[index] + 5) / 14,
+                                 ambiguity=(interactions[index] + 7) / 14) for index in range(6)]
             decisions = (
                 plan_crops(raw, hard_limit=capacity, model=model, **controls),
                 plan_crops(raw, hard_limit=capacity, model=model, optimizer="beam", beam_width=2, **controls),
                 plan_crops(raw, hard_limit=capacity, model=model, optimizer="beam", beam_width=8, **controls),
+                plan_crops(raw, hard_limit=capacity, model=model, optimizer="factorized", **controls),
             )
             for name, decision in zip(keys, decisions, strict=True):
                 chosen = set(decision.requested)
@@ -163,7 +196,7 @@ def run_lab(*, study_trials=0):
     report = {"protocol": PROTOCOL, "evidence": "SYNTHETIC_CONTRACT_ONLY", "real_validation": "SERVER_VALIDATION_PENDING",
             "continuations": {"delayed_harm": _continuation_results("crossing-delayed-harm", HARM_CROSSING, 23),
                               "recovery_gain": _continuation_results("crossing-recovery-gain", GAIN_CROSSING, 28)},
-            "allocation": _allocation_results()}
+            "allocation": _allocation_results(), "crowded_allocation": crowded_allocation()}
     if study_trials:
         report["optimizer_study"] = optimizer_study(study_trials)
     return report
@@ -195,8 +228,15 @@ def render_markdown(report):
         values = ", ".join(map(str, result["crops"]))
         lines.append(f'| {labels[label]} | {values} | {result["synthetic_cost_ms"]:g} ms '
                      f'| {result["modeled_value"]:.2f} |')
-    lines.extend(["", "这里的估值和成本来自固定反例。真实道路上需要检查收益、身份错误、时限和保护类别。",
-                  ""])
+    lines.extend(["", "这里的估值和成本来自固定反例。真实道路上需要检查收益、身份错误、时限和保护类别。", "",
+                  "## 拥挤候选的组内协同", "",
+                  "12 个候选中，10、11 属于同一竞争组。两者单独估值很低，第二次提取依赖组内已经选择第一次。",
+                  "", "| crop 上限 | 策略 | 所选检测 | 模型估值 |", "| --- | --- | --- | --- |"])
+    for budget in report["crowded_allocation"]["budgets"]:
+        for arm, result in budget["arms"].items():
+            crops = ", ".join(map(str, result["crops"]))
+            lines.append(f'| {budget["crop_limit"]} | {arm} | {crops} | {result["modeled_value"]:g} |')
+    lines.append("")
     if study := report.get("optimizer_study"):
         lines.extend(["## 合成组合问题的穷举对照", "",
                       "| 模型情形 | 策略 | 命中最优 | 平均估值差 | 最大扩展 |",

@@ -254,7 +254,7 @@ def _compare_strata(first, second, sequences, seed, samples):
 
 
 def _compare_episode_groups(first, second, sequences, seed, samples):
-    for field in ("protocol", "cohort_population_sha256", "frame_horizons", "service_horizons_ms"):
+    for field in ("protocol", "cohort_population_sha256", "frame_horizons", "service_horizons_ms", "excluded_starts"):
         if first[field] != second[field]:
             raise ValueError("Road service episode populations or horizons differ")
     baseline, candidate = first["by_sequence"], second["by_sequence"]
@@ -297,16 +297,17 @@ def _compare_episode_groups(first, second, sequences, seed, samples):
                             for label, arm in (("baseline", left), ("candidate", right))
                         }
     return {"protocol": first["protocol"], "cohort_population_sha256": first["cohort_population_sha256"],
-            "denominator": "all_annotated_episode_starts_with_explicit_censoring", "cohorts": reports}
+            "denominator": "all_annotated_episode_starts_with_explicit_censoring",
+            "excluded_starts": first["excluded_starts"], "cohorts": reports}
 
 
 def compare_roads(baseline, candidate, ground_truth, *, seed=19, samples=2000, service_episodes=False,
-                  service_horizons_ms=None):
+                  service_horizons_ms=None, episode_sinks=None):
     """Validate pairing before computing candidate-minus-baseline effects."""
     if type(seed) is not int or not 0 <= seed < 2**32 or type(samples) is not int or not 0 <= samples <= 20_000:
         raise ValueError("Choose a nonnegative seed and between 0 and 20000 bootstrap replicates")
-    if service_horizons_ms is not None and not service_episodes:
-        raise ValueError("Custom road service horizons require service episode evaluation")
+    if (service_horizons_ms is not None or episode_sinks is not None) and not service_episodes:
+        raise ValueError("Custom road service horizons or sinks require service episode evaluation")
     baseline, candidate = Path(baseline).resolve(), Path(candidate).resolve()
     if baseline == candidate:
         raise ValueError("Comparison needs two independently recorded result artifacts")
@@ -320,8 +321,9 @@ def compare_roads(baseline, candidate, ground_truth, *, seed=19, samples=2000, s
         from .road_episodes import road_episode_reports
 
         horizons = {} if service_horizons_ms is None else {"service_horizons_ms": tuple(service_horizons_ms)}
-        episode_a, road_a = road_episode_reports(baseline, ground_truth, **horizons)
-        episode_b, road_b = road_episode_reports(candidate, ground_truth, **horizons)
+        sink_a, sink_b = (None, None) if episode_sinks is None else episode_sinks
+        episode_a, road_a = road_episode_reports(baseline, ground_truth, episode_sink=sink_a, **horizons)
+        episode_b, road_b = road_episode_reports(candidate, ground_truth, episode_sink=sink_b, **horizons)
     else:
         supported = set(TRACK_CLASSES)
         if contract["detector"]["class_space"] == "coco":

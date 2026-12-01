@@ -31,6 +31,8 @@ class CropSearchEvidence:
     model_queries: int
     completed_depth: int
     expected_suffix_value: float | None = None
+    optimal_for_model: bool | None = None
+    completed_components: int | None = None
 
 
 @dataclass(frozen=True)

@@ -15,6 +15,7 @@ from ..datasets.common import atomic_file, digest_file, json_line, write_json
 from ..datasets.partitions import load_policy
 from ..learning.contract import sha256_string
 from ..learning.detector_supervision import update_identity_anchors
+from .evidence import TrackerSnapshot
 from .value import (
     MINING_PROTOCOL, BranchOutcome, CounterfactualSample, CropCandidate, CropValueModel, IdentityTruth, counterfactual_label,
     value_fit_rows,
@@ -128,10 +129,36 @@ class FrozenFrameEncoder:
         return np.stack(result)
 
 
+@dataclass(frozen=True)
+class FrozenIntervention:
+    current: ReplayObservation
+    image: np.ndarray
+    encoder: FrozenFrameEncoder
+    snapshot: TrackerSnapshot
+    candidates: tuple[CropCandidate, ...]
+    bound: int
+    truth: IdentityTruth
+    future_truth: tuple[IdentityTruth, ...]
+    future_inputs: tuple[tuple[ReplayObservation, np.ndarray, FrozenFrameEncoder], ...]
+
+    def apply(self, tracker, detections, crops, *, crop_budget=None, budget_omissions=None):
+        tracker.update(detections, self.current.timestamp, self.image, self.encoder,
+                       camera_shift=self.current.camera_shift, forced_crops=crops, scene=self.current.scene,
+                       feature_budget=crop_budget, forced_budget_omissions=budget_omissions)
+        applied = tracker.last_action.encoded_crops
+        current_matches = {index: track_id for track_id, index in tracker.last_assignments.items()}
+        later = []
+        for observation, image, appearance in self.future_inputs:
+            tracker.update(observation.detections, observation.timestamp, image, appearance,
+                           camera_shift=observation.camera_shift, scene=observation.scene)
+            later.append({index: track_id for track_id, index in tracker.last_assignments.items()})
+        return BranchOutcome(applied, current_matches, tuple(later))
+
+
 class ValueReplayMiner:
     """Keep one reference trajectory and fork isolated appearance interventions."""
 
-    def __init__(self, tracker, encoder, *, interventions_per_frame=4, seed=19, rollout_frames=0):
+    def __init__(self, tracker, encoder, *, interventions_per_frame=4, seed=19, rollout_frames=0, unique_anchors=False):
         if not tracker.v2_options.capture_training or not callable(getattr(encoder, "encode", encoder)):
             raise ValueError("Value mining requires a training tracker and a deterministic appearance encoder")
         if type(interventions_per_frame) is not int or interventions_per_frame < 1:
@@ -143,6 +170,7 @@ class ValueReplayMiner:
         self.tracker, self.encoder = tracker, encoder
         self.interventions_per_frame, self.seed = interventions_per_frame, seed
         self.rollout_frames = rollout_frames
+        self.unique_anchors = unique_anchors or bool(rollout_frames)
         self.sequence = None
         self.anchors, self.quarantined, self.stat = {}, set(), Counter()
 
@@ -171,16 +199,48 @@ class ValueReplayMiner:
 
     def step(self, sequence, frame_index, timestamp, rgb, detections, identities, statuses, *,
              camera_shift=None, scene=None, scene_identity=None, continuation=()):
+        current = ReplayObservation(sequence, frame_index, timestamp, rgb, tuple(detections),
+                                    tuple(identities), tuple(statuses), camera_shift, scene, scene_identity)
+        witness, prepared = self.prepare(current, continuation)
+        if prepared is None:
+            return witness, ()
+        pool = prepared.candidates
+        indices = sorted(candidate.index for candidate in pool)
+        trials = self.rng.sample(indices, min(len(indices), self.interventions_per_frame))
+        reference = set(witness["action"]["encoded_crops"])
+        rows = []
+        for index in trials:
+            others = sorted(reference - {index})
+            if len(others) >= prepared.bound:
+                # Both arms use the same reduced support when the reference saturated its hard cap.
+                others.pop(self.rng.randrange(len(others)))
+            rows.append(counterfactual_label(
+                sequence=sequence, frame_index=frame_index, snapshot=witness["snapshot"],
+                detector_input=witness["detector_input"], detections=current.detections, candidates=pool,
+                selected=others, candidate=index, remaining_ms=witness["action"]["remaining_ms"],
+                fork_state=prepared.snapshot.fork, run_branch=prepared.apply, truth=prepared.truth,
+                future_truth=prepared.future_truth,
+            ))
+        self.stat["interventions"] += len(rows)
+        self.stat["benefited"] += sum(row.delta > 0 for row in rows)
+        self.stat["harmed"] += sum(row.delta < 0 for row in rows)
+        self.stat["unchanged"] += sum(row.delta == 0 for row in rows)
+        if self.rollout_frames:
+            self.stat["rollout_" + witness["rollout"]["status"]] += len(rows)
+            self.stat["future_identity_opportunities"] += sum(row.future_opportunities for row in rows)
+        return witness, tuple(rows)
+
+    def prepare(self, current, continuation=()):
+        """Advance the reference once and prepare an isolated common intervention frame."""
         if not self.rollout_frames and continuation:
             raise ValueError("A one-frame intervention cannot consume continuation inputs")
+        sequence, frame_index, timestamp = current.sequence, current.frame_index, current.timestamp
         if self.sequence != sequence:
             self.tracker.reset()
             self.rng = Random(f"{self.seed}:{sequence}")
             self.anchors.clear()
             self.quarantined.clear()
             self.sequence = sequence
-        current = ReplayObservation(sequence, frame_index, timestamp, rgb, tuple(detections),
-                                    tuple(identities), tuple(statuses), camera_shift, scene, scene_identity)
         detections, identities, statuses = current.detections, current.identities, current.statuses
         frozen, encoder = current.frozen_appearance(self.encoder)
         prefix = _visible_snapshot(self.tracker)
@@ -193,7 +253,7 @@ class ValueReplayMiner:
             and timestamp - self.tracker._tracks[track_id].observed_at <= self.tracker.config.max_lost_seconds
         }
         ambiguous_anchors = 0
-        if self.rollout_frames:
+        if self.unique_anchors:
             repeated = Counter(valid_anchors.values())
             ambiguous_anchors = sum(quantity > 1 for quantity in repeated.values())
             valid_anchors = {track_id: identity for track_id, identity in valid_anchors.items() if repeated[identity] == 1}
@@ -203,7 +263,7 @@ class ValueReplayMiner:
             future, future_truth, rollout = self._continuation(current, continuation, valid_anchors)
             rollout["ambiguous_origin_identities"] = ambiguous_anchors
 
-        self.tracker.update(detections, timestamp, frozen, encoder, camera_shift=camera_shift, scene=scene)
+        self.tracker.update(detections, timestamp, frozen, encoder, camera_shift=current.camera_shift, scene=current.scene)
         update_identity_anchors(self.anchors, self.quarantined, self.tracker.last_assignments, identities,
                                 statuses, self.stat)
         self.anchors = {track_id: identity for track_id, identity in self.anchors.items()
@@ -215,54 +275,19 @@ class ValueReplayMiner:
             "kind": "frame", "sequence": sequence, "frame_index": frame_index, "timestamp": timestamp,
             "snapshot": snapshot_id, "prestate": prefix, "detector_input": detector_input,
             "action": asdict(action), "crop_candidates": [asdict(candidate) for candidate in pool],
-            "camera_shift": camera_shift,
+            "camera_shift": current.camera_shift,
         }
         self.stat["frames"] += 1
         if rollout is not None:
             witness["rollout"] = rollout
+        if self.unique_anchors:
             self.stat["ambiguous_origin_identities"] += ambiguous_anchors
         bound = action.budget if action.budget is not None else len(pool)
         if not bound or not pool or not truth.loss({})[1]:
             self.stat["frames_without_intervention_support"] += 1
-            return witness, ()
+            return witness, None
         future_inputs = tuple((row, *row.frozen_appearance(self.encoder)) for row in future)
-
-        def branch(tracker, inputs, crops):
-            tracker.update(inputs, timestamp, frozen, encoder, camera_shift=camera_shift, forced_crops=crops, scene=scene)
-            applied = tracker.last_action.encoded_crops
-            current_matches = {index: track_id for track_id, index in tracker.last_assignments.items()}
-            later = []
-            for observation, image, appearance in future_inputs:
-                tracker.update(observation.detections, observation.timestamp, image, appearance,
-                               camera_shift=observation.camera_shift, scene=observation.scene)
-                later.append({index: track_id for track_id, index in tracker.last_assignments.items()})
-            return BranchOutcome(
-                applied, current_matches, tuple(later),
-            )
-
-        indices = sorted(candidate.index for candidate in pool)
-        trials = self.rng.sample(indices, min(len(indices), self.interventions_per_frame))
-        reference = set(action.encoded_crops)
-        remaining = action.remaining_ms
-        rows = []
-        for index in trials:
-            others = sorted(reference - {index})
-            if len(others) >= bound:
-                # Both arms use the same reduced support when the reference saturated its hard cap.
-                others.pop(self.rng.randrange(len(others)))
-            rows.append(counterfactual_label(
-                sequence=sequence, frame_index=frame_index, snapshot=snapshot_id, detector_input=detector_input,
-                detections=detections, candidates=pool, selected=others, candidate=index,
-                remaining_ms=remaining, fork_state=snapshot.fork, run_branch=branch, truth=truth, future_truth=future_truth,
-            ))
-        self.stat["interventions"] += len(rows)
-        self.stat["benefited"] += sum(row.delta > 0 for row in rows)
-        self.stat["harmed"] += sum(row.delta < 0 for row in rows)
-        self.stat["unchanged"] += sum(row.delta == 0 for row in rows)
-        if self.rollout_frames:
-            self.stat["rollout_" + witness["rollout"]["status"]] += len(rows)
-            self.stat["future_identity_opportunities"] += sum(row.future_opportunities for row in rows)
-        return witness, tuple(rows)
+        return witness, FrozenIntervention(current, frozen, encoder, snapshot, pool, bound, truth, future_truth, future_inputs)
 
 
 def add_value_mining_arguments(parser):
@@ -480,6 +505,7 @@ def train_crop_value(args):
         "training_rows_basis": "complete_witnessed_rollouts" if complete else "immediate_opportunities",
         "future_weight": weight, "rollout_frames": horizon,
         "reference_observation_policy": manifest.get("observation_policy"),
+        "reference_tracker_policy": manifest.get("tracker_policy"),
     }
     model = replace(model, provenance=provenance)
     write_json(args.output, model.to_dict())

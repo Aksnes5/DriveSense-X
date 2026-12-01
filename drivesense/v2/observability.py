@@ -35,6 +35,7 @@ class RoadAuditObservation:
     prior_track_id: int | None
     supported: bool
     strata: tuple[str, ...]
+    assignment: str | None = None
 
 
 def trace_key(sequence, frame_index):
@@ -269,7 +270,7 @@ class BDDObservabilityAudit:
     """Keep annotation populations independent of allocation, delivery and tracker outcomes."""
 
     def __init__(self, supported_classes, *, small_area_ratio=.0025, related_ioa=.25, dense_count=8,
-                 include_events=True, frame_sink=None):
+                 include_events=True, frame_sink=None, raw_frame_sink=None):
         if not 0 < small_area_ratio <= 1 or not 0 < related_ioa <= 1 or dense_count < 2:
             raise ValueError("invalid annotation-led road strata")
         self.supported = set(supported_classes)
@@ -281,6 +282,7 @@ class BDDObservabilityAudit:
         self.events = []
         self.include_events = include_events
         self.frame_sink = frame_sink
+        self.raw_frame_sink = raw_frame_sink
         self.diagnostics = defaultdict(Counter)
         self.population = sha256()
 
@@ -325,6 +327,8 @@ class BDDObservabilityAudit:
             self.population.update((json_line([identity, "unknown_annotations"]) + "\n").encode("utf-8"))
             if self.frame_sink is not None:
                 self.frame_sink(frame, replay, False, ())
+            if self.raw_frame_sink is not None:
+                self.raw_frame_sink((), row, ())
             return
         visible, occluded = observations(original, width, height)
         if replay.get("status") not in ("dropped", "late") and "detections" not in row:
@@ -335,6 +339,14 @@ class BDDObservabilityAudit:
         pressure = replay.get("status") in ("late", "dropped") or row.get("appearance_work", {}).get("limit_reasons")
         population = []
         receipt = []
+        assignments = {}
+        if (self.frame_sink is not None or self.raw_frame_sink is not None) and replay.get("status") not in ("late", "dropped"):
+            for detection in row["detections"]:
+                track_id, assignment = detection.get("track_id"), detection.get("assignment")
+                if track_id is not None:
+                    assignments[track_id] = (assignment if track_id not in assignments
+                                             and detection.get("state") == "confirmed"
+                                             and assignment in ("matched", "new") else None)
         for observation, (outcome, track_id) in zip(visible, attribution, strict=True):
             gt_id, category_id, box = observation
             if state.categories.setdefault(gt_id, category_id) != category_id:
@@ -364,15 +376,18 @@ class BDDObservabilityAudit:
                 self.events.append({"trace_id": trace, "scope": "offline_gt", "observation": kind, "outcome": outcome,
                                     "gt_id": gt_id, "category": category, "category_supported": supported,
                                     "track_id": track_id, "identity_outcome": identity_outcome, "strata": strata})
-            if self.frame_sink is not None:
+            if self.frame_sink is not None or self.raw_frame_sink is not None:
                 receipt.append(RoadAuditObservation(gt_id, category, kind, outcome, track_id,
-                                                    anchor if prior_anchor else None, supported, tuple(strata)))
+                                                    anchor if prior_anchor else None, supported, tuple(strata),
+                                                    assignments.get(track_id)))
             state.last_visible[gt_id] = index
             state.occluded.discard(gt_id)
         evidence = [identity, base, sorted(occluded), sorted(population)]
         self.population.update((json_line(evidence) + "\n").encode("utf-8"))
         if self.frame_sink is not None:
             self.frame_sink(frame, replay, True, tuple(receipt))
+        if self.raw_frame_sink is not None:
+            self.raw_frame_sink(tuple(visible), row, tuple(receipt))
 
     def report(self, *, planned=None):
         combined = defaultdict(Counter)
@@ -392,9 +407,11 @@ class BDDObservabilityAudit:
                 "events": self.events}
 
 
-def evaluate_road_files(tracks, ground_truth, output=None, *, supported_classes, include_events=True, frame_sink=None):
+def evaluate_road_files(tracks, ground_truth, output=None, *, supported_classes, include_events=True,
+                        frame_sink=None, raw_frame_sink=None):
     """Read replay rows without modifying legacy metrics or requiring a model."""
-    audit = BDDObservabilityAudit(supported_classes, include_events=include_events, frame_sink=frame_sink)
+    audit = BDDObservabilityAudit(supported_classes, include_events=include_events, frame_sink=frame_sink,
+                                 raw_frame_sink=raw_frame_sink)
     tracks, ground_truth = Path(tracks), Path(ground_truth).resolve()
     from ..datasets.bdd100k import frame_index, frames
 

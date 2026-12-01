@@ -37,6 +37,16 @@ def _number(value):
     return type(value) in (int, float) and isfinite(value)
 
 
+def first_unobserved_offer(episode, unit, period=None, deadline=None):
+    """Return the next possible offer after contiguous observed GT visibility."""
+    if unit == "frames":
+        return episode["last_visible_frame"] - episode["start_frame"] + 1
+    followup = episode["followup_service_ms"]
+    if period is None or deadline is None or followup is None:
+        raise ValueError("Millisecond road service requires paced replay")
+    return followup - deadline + period
+
+
 def _contract(manifest):
     cfg = manifest.get("config") or {}
     scope = manifest.get("evaluation_scope") or {}
@@ -75,6 +85,18 @@ class _Offset:
     service_ms: float | None
 
 
+@dataclass(frozen=True)
+class RoadEpisodeFrame:
+    frame_index: int
+    frame_offset: int
+    offered_offset_ms: float | None
+    completed_offset_ms: float | None
+    frame_deadline_offset_ms: float | None
+    outcome: str
+    track_id: int | None
+    assignment: str | None
+
+
 @dataclass
 class _Episode:
     sequence: str
@@ -93,6 +115,7 @@ class _Episode:
     first: dict[str, _Offset] = field(default_factory=dict)
     uncertain: dict[str, _Offset] = field(default_factory=dict)
     wrong_confirmations: int = 0
+    timeline: list[RoadEpisodeFrame] | None = None
 
     def __post_init__(self):
         self.end = self.start
@@ -107,6 +130,11 @@ class _Episode:
             self.start_outcome = outcome
         self.outcomes[outcome] += 1
         offset = _Offset(index - self.start, None if finished is None else finished - self.offered_ms)
+        if self.timeline is not None:
+            self.timeline.append(RoadEpisodeFrame(index, offset.frames,
+                                                  None if offered is None else offered - self.offered_ms,
+                                                  offset.service_ms, self.followup_ms,
+                                                  outcome, sample.track_id, sample.assignment))
         if outcome not in NO_DETECTION:
             self.first.setdefault("audited_detection", offset)
         if outcome in ("confirmed", "identity_ambiguous"):
@@ -188,11 +216,12 @@ class _Group:
 
 
 class _EpisodeLedger:
-    def __init__(self, sequences, period, deadline, frames, service, *, include_episodes):
+    def __init__(self, sequences, period, deadline, frames, service, *, include_episodes, episode_sink=None):
         self.sequences = set(sequences)
         self.period, self.deadline = period, deadline
         self.frame_horizons, self.service_horizons = frames, service if deadline is not None else ()
         self.include_episodes = include_episodes
+        self.episode_sink = episode_sink
         self.current = None
         self.ordinal = 0
         self.last_finished = None
@@ -241,6 +270,8 @@ class _EpisodeLedger:
         self.population.update((json_line(evidence) + "\n").encode("utf-8"))
         if self.include_episodes:
             self.details.append(episode.detail(reason))
+        if self.episode_sink is not None:
+            self.episode_sink(episode.detail(reason), tuple(episode.timeline), period=self.period, deadline=self.deadline)
 
     def finish(self):
         for identity in sorted(self.active):
@@ -268,7 +299,7 @@ class _EpisodeLedger:
             elif sample.kind in COHORTS:
                 self.active[sample.identity] = _Episode(
                     sequence, sample.identity, sample.category, sample.kind, sample.strata, sample.supported,
-                    sample.prior_track_id, index, offered,
+                    sample.prior_track_id, index, offered, timeline=[] if self.episode_sink is not None else None,
                 )
             if sample.identity in self.active:
                 self.active[sample.identity].record(sample, index, offered, finished, self.deadline)
@@ -282,7 +313,7 @@ def _nested(groups):
 
 
 def road_episode_reports(tracks, ground_truth, *, frame_horizons=FRAME_HORIZONS,
-                         service_horizons_ms=SERVICE_HORIZONS_MS, include_episodes=False):
+                         service_horizons_ms=SERVICE_HORIZONS_MS, include_episodes=False, episode_sink=None):
     """Collect both frame and service reports in a single annotation and attribution pass."""
     tracks = Path(tracks)
     frame_horizons = _horizons(frame_horizons, first=0, label="Frame horizons")
@@ -293,7 +324,7 @@ def road_episode_reports(tracks, ground_truth, *, frame_horizons=FRAME_HORIZONS,
         raise ValueError("Road episode analysis expects an audited DriveSense tracks stream")
     mode, sequences, supported, period, deadline = _contract(header["manifest"])
     ledger = _EpisodeLedger(sequences, period, deadline, frame_horizons, service_horizons_ms,
-                            include_episodes=include_episodes)
+                            include_episodes=include_episodes, episode_sink=episode_sink)
     road = evaluate_road_files(tracks, ground_truth, supported_classes=supported, include_events=False,
                                frame_sink=ledger.record_frame)
     if (road["gt_missing_frames"] or dict(ledger.received) != road["annotation_frames_by_sequence"]

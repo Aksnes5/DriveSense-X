@@ -48,8 +48,9 @@ class V2Options:
             raise ValueError("Invalid V2 motion mode")
         if self.crop_policy not in ("baseline", "value", "random"):
             raise ValueError("Invalid V2 crop policy")
-        if self.crop_optimizer not in ("greedy", "beam") or self.crop_optimizer == "beam" and self.crop_policy != "value":
-            raise ValueError("V2 beam lookahead requires the value policy")
+        if (self.crop_optimizer not in ("greedy", "beam", "factorized")
+                or self.crop_optimizer != "greedy" and self.crop_policy != "value"):
+            raise ValueError("V2 crop optimization requires the value policy")
         if (type(self.crop_beam_width) is not int or not 1 <= self.crop_beam_width <= 32
                 or type(self.crop_expansion_limit) is not int or not 1 <= self.crop_expansion_limit <= 65_536):
             raise ValueError("Invalid bounded crop lookahead controls")

@@ -61,6 +61,18 @@ python -m drivesense.v2.value_audit --input "$RUN/value-rollout-dev.jsonl" --pol
 
 同步更新实际实验矩阵的权重路径。先比较 `crops-value-matched-immediate` 与 `crops-value-rollout`，搜索和预留保持一致。再单独比较 `crops-value` 和 `crops-value-beam`。如需研究道路名额，在两个臂同时使用相同的已注册预留并检查全部类别护栏。真实时限收益只能用完整 paced 运行验证，编码前重选与撤销分别计入日志。
 
+在同一 value checkpoint 上追加 `crops-value-factorized`，并用 `crops-value-factorized-road-reserve` 作保留名额时的同条件比较。仅统计已完整求解且确实发出的可选 crop 为确认生效。分别保留所有截断、没有可选搜索与未发出的事件。选择一个开发预算后，在同一快照重复完整分配，检查模型估值提高是否确实少犯身份错误。跨帧 checkpoint 沿用训练时的 horizon，并使用与设备和编码器匹配的测量成本表。下面的 `60` 与 `8` 是实验配置示例，正式使用已登记的运行值。此命令属于有成本约束的离线回放，其输出不计入真实 FPS 与时限证据。
+
+~~~bash
+python -m drivesense.v2.crop_plan_audit --root "$BDD_ROOT" --index "$PREP/reid-dev.jsonl" --policy "$POLICY" \
+  --detector-config "$CORE" --detection-cache "$VAL_CACHE" --cache-pin "$VAL_CACHE.pin.json" \
+  --role development --observation-policy selective --checkpoint "$RUN/value.json" --cost-profile "$RUN/cost-profile.json" \
+  --planning-ms 60 --reserve-ms 8 --max-crops 8 --rollout-frames 2 \
+  --output "$RUN/value-plan-dev.json" --frame-witness "$RUN/value-plan-dev.jsonl"
+~~~
+
+先完成 S4 的设备成本采集再执行这项审计。模型签名含匹配器、运动和道路反馈。整组回放复用同一份单 crop 外观以控制分支输入。真实批处理需要另行验证。候选选择、身份评分和拟合只用各自登记的序列，校验整份验证缓存时仍核验其中原始帧的完整性。无额外道路名额的整组回放用于独立比较搜索器，有名额的护栏从后续有节拍或缓存对照读取。若同样实际 crop 数且分配不同的样本不足，报告支持量并保留既有策略。
+
 ## S3 道路验证和开发矩阵
 
 授权道路数据后，以同一 policy 建 BDD drivable 索引。`BACKBONE_MANIFEST` 锁定本地 safetensors、预处理、DINO 尺寸和许可；预训练来源不清的模型只进入探索试验。`road_head` 与 `road_backbone` 都设置后才启用 live，`road_replay` 单独用于经验证的预计算质量回放。
@@ -119,3 +131,26 @@ python -m drivesense.v2.road_frontier --study "$RUN/road-study.json" \
 `road-study.json` 使用协议 `drivesense-road-operating-study-v1`。注册 `seeds`、`reference`、`candidates`、`primary`、`protections` 和 `timely_max_loss_pp`。每个参考或候选对象有 `name` 和 `runs`，每个运行记 `seed`、`tracks` 与 `sha256`。终点可从 `cohort=reappeared_after_annotated_occlusion`、`stratum=class:pedestrian`、`metric=same_id_recovery`、`horizon_ms=400` 开始，再登记最低有效事件数和序列数。保护项还要写 `max_loss_pp`。用注册的开发集选择运营点，最终集终点和配置随后封存。
 
 启动 paced 质量对照前写明选用的候选、预算、种子、终点、类别护栏与退出门槛。每个 seed 用独立输出目录运行。结束后，按这份登记把实际发出的轨迹路径和 `sha256sum` 补入运营点研究清单。轨迹相对清单文件定位。若 `class:rider` 在当前固定 detector 下缺乏实际覆盖，在保护项报告证据不足。保留该结果，并按事前门槛判断是否有资格选用该配置。
+
+## 道路服务诊断顺序
+
+用 `REF_TRACKS`、`CAND_TRACKS` 指向同一次已登记对照中的两份轨迹。对实际 crop 审计需要该 V2 配置启用 `v2.trace=true`。同一诊断比较中的各 V2 候选均使用相同的记录设置。停步条件、服务窗口和保护类别使用开发集事先登记的值。下例采用 400 ms。
+
+~~~bash
+python -m drivesense.v2.road_compare --baseline "$REF_TRACKS" --candidate "$CAND_TRACKS" \
+  --ground-truth "$MOT_LABELS" --output "$RUN/paired-road.json" --service-episodes
+python -m drivesense.v2.road_episodes --tracks "$REF_TRACKS" --ground-truth "$MOT_LABELS" \
+  --output "$RUN/reference-episodes.json" --include-episodes
+python -m drivesense.v2.road_episodes --tracks "$CAND_TRACKS" --ground-truth "$MOT_LABELS" \
+  --output "$RUN/candidate-episodes.json" --include-episodes
+python -m drivesense.v2.road_service_curve --baseline "$RUN/reference-episodes.json" \
+  --candidate "$RUN/candidate-episodes.json" --paired-report "$RUN/paired-road.json" \
+  --unit service_ms --kind reappeared_after_annotated_occlusion --stratum class:pedestrian \
+  --output "$RUN/pedestrian-service-curve.json"
+python -m drivesense.v2.road_failure_audit --reference "$REF_TRACKS" --candidate "$CAND_TRACKS" \
+  --ground-truth "$MOT_LABELS" --horizon-ms 400 --output "$RUN/service-failure-400ms.json" --include-episodes
+python -m drivesense.v2.road_crop_audit --tracks "$CAND_TRACKS" --ground-truth "$MOT_LABELS" \
+  --role development --horizon-frames 5 --output "$RUN/candidate-road-crops.json" --include-objects
+~~~
+
+在相同 GT 事件起点上核对服务、失败和不确定性，随后回看真实编码动作与延迟诊断。服务曲线和失效归因均以首个未观察到的计划输入时刻划定随访边界。历史事件表与登记的运营点门禁仍使用已观察末帧的自身截止时间。crop 审计统计实际执行量和物体帧。若参照臂同样有 V2 trace，则用相同参数另跑一次 crop 审计，通过轨迹摘要、标注总体摘要和逐物体帧键联查。对归因歧义、低支持、小目标与骑行者覆盖继续保留独立记录。最后只对入选完整策略披露同一次有节拍运行的质量和效率。

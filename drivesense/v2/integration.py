@@ -17,6 +17,7 @@ class RuntimeV2:
         self.crop_plans = Counter()
         self.crop_actions = Counter()
         self.crop_search = Counter()
+        self.factorized_audit = Counter()
         self.motion_records = self.road_records = 0
         self.deadline_ms = self.options.crop_budget_ms or cfg.latency_budget_ms
         self.road_confirmation = None
@@ -110,6 +111,15 @@ class RuntimeV2:
             self.crop_actions.update(step.status for step in action.crop_steps)
             if action.crop_search is not None:
                 self.crop_search[action.crop_search.status] += 1
+            if self.options.crop_optimizer == "factorized":
+                search = action.crop_search
+                if search is None:
+                    self.factorized_audit["without_optional_search"] += 1
+                else:
+                    self.factorized_audit["attempted"] += 1
+                    self.factorized_audit["certified_for_model" if search.optimal_for_model else "not_certified"] += 1
+                    if search.optimal_for_model and any(step.status == "factorized_value" for step in action.crop_steps):
+                        self.factorized_audit["certified_and_dispatched"] += 1
         if self.options.trace:
             row["v2_evidence"] = {
                 "protocol": EVIDENCE_PROTOCOL, "source_time": frame.timestamp,
@@ -153,4 +163,5 @@ class RuntimeV2:
     def summary(self):
         return {"v2_protocol": PROTOCOL, "v2_crop_plans": dict(self.crop_plans),
                 "v2_crop_actions": dict(self.crop_actions), "v2_crop_search": dict(self.crop_search),
+                **({"v2_factorized_search": dict(self.factorized_audit)} if self.options.crop_optimizer == "factorized" else {}),
                 "v2_motion_distributions": self.motion_records, "v2_aligned_context_frames": self.road_records}
