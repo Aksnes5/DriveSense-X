@@ -500,12 +500,14 @@ def plan_crops(
     expected_model_signature: str | None = None, expected_cost_signature: str | None = None,
     allow_synthetic: bool = False, random_count: int | None = None,
     vru_reserve: int = 0, dispatch_clock: Callable[[], float] | None = None,
+    search_clock: Callable[[], float] | None = None,
     optimizer: str = "greedy", beam_width: int = 8, expansion_limit: int = 4096,
 ) -> CropDecision:
     """Recalculate crop value after selections, optionally searching the optional suffix.
 
     Remaining time is measured before crop extraction. Reserve is an additional
     caller allowance beyond costs represented in the supplied profile.
+    A replay can declare a planning-time search clock and a separate dispatch cutoff.
     """
     if policy not in ("value", "random"):
         raise ValueError("Unknown experimental crop policy")
@@ -629,8 +631,9 @@ def plan_crops(
         prefix = tuple(selected)
         original_trace = tuple(trace)
         availability = None
-        if dispatch_clock is not None:
-            availability = lambda: capacity(dispatch_clock()) > len(prefix)
+        probe_clock = search_clock if search_clock is not None else dispatch_clock
+        if probe_clock is not None:
+            availability = lambda: capacity(probe_clock()) > len(prefix)
         suffix_limit = permitted - len(prefix)
         if optimizer == "factorized":
             group, interaction, global_slope = model.count_slopes()

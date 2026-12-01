@@ -174,6 +174,18 @@ python -m drivesense.v2.road_crop_wait --baseline "$WAIT_REF" --candidate "$WAIT
 
 `road_wait_trace` 从等待组的追踪记录复核相邻原生帧、实际编码和已匹配轨迹之间的状态变化。`road_crop_wait` 独立从两个输出文件配对可审计标注窗口。`--require-wait-only-change` 验证两组的模型摘要、成本表、硬上限、各阶段配置和 trace 一致，并记录受控配置摘要。比较共同资格分母下的首次可验证外观、连续漏分配和实际提取。跨过未知、丢帧或等价归因之后的实际 crop 可以记录，等待上界仍无法由它证明。另报告类别支持及晚到时执行的成本。
 
+如果配对轨迹显示等待改变了实际编码对象，用同一快照的离线干预区分当帧和记忆传到后续的身份变化。下面沿用待审矩阵的 `max_features=4`、一个预留名额及 `reserve_ms=8`。`--budget 60:60` 给两臂提供相同的规划及派发前余量。若要检查预算收缩，事前另登记 `--budget 60:40`，或多次传入 `--budget` 以原生帧序号循环取值。每一种登记使用独立文件名。`CORE` 中的 crop 策略维持训练用的 `baseline`，matcher 和反馈项必须与价值 checkpoint 对应。
+
+~~~bash
+python -m drivesense.v2.road_wait_intervention --root "$BDD_ROOT" --index "$PREP/reid-dev.jsonl" \
+  --policy "$POLICY" --detector-config "$CORE" --detection-cache "$VAL_CACHE" --cache-pin "$VAL_CACHE.pin.json" \
+  --role development --checkpoint "$RUN/value.json" --cost-profile "$RUN/cost-profile.json" \
+  --reference static --budget 60:60 --reserve-ms 8 --max-crops 4 --vru-reserve 1 \
+  --rollout-frames 2 --output "$RUN/wait-identity-dev.json" --frame-witness "$RUN/wait-identity-dev.jsonl"
+~~~
+
+核对 `effective_input_changed`、各偏移步的共同身份机会、等 crop 数下原 ID 的净增减和逐序列支持量，再读具体的编码、写入和身份判定。首次出现、误检、无可信检测和跟踪确认时限从现有独立事件报告读取。候选排序依赖参考历史时，可以预注册 `--reference bounded-wait` 重复诊断。证据稀少、两组都退化或出现反例，均以原分母保留。预算表和固定单 crop 编码使该复现适于解释机制。在整体部署决策中另跑对应配置的真实有节拍质量与资源对照。
+
 在跑上述有节拍对照前保存 `wait-sensitivity-plan.json` 及其摘要。计划协议为 `drivesense-road-service-sensitivity-plan-v1`。根字段为 `protocol`、`scope`、`unit`、`primary`、`sensitivity`。`scope` 包含 `role` 与 `split_policy_sha256`，最终角色还需 `final_seal_sha256`。`unit` 选择 `service_ms` 或 `frames`。每个终点写 `cohort`、`stratum`、`metric`、`horizon`、`max_loss_pp`、`min_informative_episodes` 和 `min_sequences`。以重现后 400 ms 内恢复行人原 ID 为一个可登记主终点，预先选少量不同服务窗口作敏感性诊断。摘要核验内容和分区，登记时间由保存的实验记录证明。
 
 ~~~bash

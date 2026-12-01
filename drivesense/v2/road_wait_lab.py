@@ -15,10 +15,12 @@ from ..datasets.common import atomic_file, digest_file, json_line, write_json
 from ..runtime import frame_signature, track_record
 from ..tracking import Detection, TrackerConfig
 from .config import V2Options
+from .evidence import CropReplayBudget
 from .integration import RuntimeV2
-from .road_lab import _linear_objective
+from .road_lab import _encode_marker, _linear_objective
 from .tracker import V2Tracker
 from .value import CostProfile
+from .value_mining import ReplayObservation
 
 
 PROTOCOL = "drivesense-synthetic-road-reserve-wait-v1"
@@ -133,6 +135,83 @@ def render_markdown(result):
     return "\n".join(lines)
 
 
+def _identity_fixture(sequence, missing_person):
+    for frame in range(5):
+        image = np.zeros((48, 175, 3), dtype=np.uint8)
+        detections, identities = [], []
+        for person, start in enumerate((5, 85)):
+            if person == missing_person and frame == 3:
+                continue
+            left = start + (8 if person == missing_person and frame == 4 else 0)
+            if missing_person is None and frame >= 3:
+                left = ((36, 44), (53, 27))[frame - 3][person]
+            image[6, left + 1, person] = 255
+            detections.append(Detection((left, 5, left + 15, 31), .97 - .04 * person,
+                                        TRACK_CLASSES.index("pedestrian"), quality=.2 if frame < 2 else .95))
+            identities.append(PEOPLE[person])
+        yield ReplayObservation(sequence, frame, frame / 5, image, tuple(detections),
+                                tuple(identities), ("matched",) * len(detections))
+
+
+def run_wait_identity_lab():
+    from .road_wait_intervention import PROTOCOL as INTERVENTION_PROTOCOL, InterventionTotals, RoadWaitIntervention
+
+    cost = CostProfile(IDENTITY, "synthetic", ((1, 2.), (2, 4.)), ((1, 1), (2, 1)))
+    value = _linear_objective(IDENTITY, {"confidence": 1.})
+    steady = CropReplayBudget(3., 3.)
+    shrinking = (steady, steady, CropReplayBudget(5., 3.), CropReplayBudget(5., 1.), steady)
+    cases = {
+        "returning-waited-walker": (1, (steady,)),
+        "returning-static-walker": (0, (steady,)),
+        "new-overlap": (None, (steady,)),
+        "dispatch-contraction": (1, shrinking),
+    }
+    comparisons = {}
+    for name, (missing_person, budgets) in cases.items():
+        options = V2Options(crop_policy="value", crop_optimizer="factorized", value_checkpoint="synthetic-value.json",
+                            cost_profile="synthetic-cost.json", allow_synthetic_cost=True, vru_reserve=1,
+                            capture_training=True, trace=True)
+        tracker = V2Tracker(TrackerConfig(max_features=2), options=options, value=value, cost=cost, capture_static_wait=True)
+        tracker.expected_value_signature = tracker.expected_cost_signature = IDENTITY
+        engine = RoadWaitIntervention(tracker, _encode_marker, budgets=budgets)
+        total = InterventionTotals()
+        observations = list(_identity_fixture(name, missing_person))
+        records = []
+        for index, observation in enumerate(observations):
+            record = engine.step(observation, observations[index + 1:index + 3])
+            records.append(record)
+            total.add(record)
+        comparisons[name] = {"summary": total.report(), "origins": records}
+    return {"protocol": INTERVENTION_PROTOCOL, "evidence_status": "SYNTHETIC_CONTRACT_ONLY",
+            "real_validation": "SERVER_VALIDATION_PENDING", "reference_policy": "static", "common_continuation_policy": "static",
+            "intervention_frame_for_walkthrough": 2, "cases": comparisons}
+
+
+def render_identity_walkthrough(result):
+    names = {"returning-waited-walker": "上一帧没拿到外观的人短暂消失",
+             "returning-static-walker": "静态排序优先的人短暂消失",
+             "new-overlap": "原先分开的行人随后交错", "dispatch-contraction": "编码前可用预算下降"}
+    origin = result["intervention_frame_for_walkthrough"]
+    lines = ["# 一个外观名额如何改变后续身份", "", "SYNTHETIC_CONTRACT_ONLY · SERVER_VALIDATION_PENDING", "",
+             "前两帧的外观质量低于记忆写入门槛。到第三帧，A 与 B 都可以写入记忆，预算只允许派发一次外观提取。"
+             "静态组提取 A，等待组提取 B。当帧从同一快照出发，之后两帧都恢复静态规则。", "",
+             "| 类似道路情形 | 当帧可信机会 | 两帧后的可信机会 | 等待组找回的额外原 ID | 等待组丢失的原 ID | 各帧实际 crop 数相同 |",
+             "| --- | --- | --- | --- | --- | --- |"]
+    for name, case in result["cases"].items():
+        first, _, last = case["origins"][origin]["steps"]
+        pairs = last["identity_pairs"]
+        improved = sum(item["static"] != "same_id" and item["bounded-wait"] == "same_id" for item in pairs)
+        lost = sum(item["static"] == "same_id" and item["bounded-wait"] != "same_id" for item in pairs)
+        lines.append(f"| {names[name]} | {len(first['identity_pairs'])} | {len(pairs)} | {improved} | {lost} | "
+                     f"{'是' if last['equal_work_so_far'] else '否'} |")
+    lines.extend(["", "第三帧的几何足以确认两人身份，新增外观只改变记忆。第四帧漏掉其中一人的检测框。第五帧同一人的检测框"
+                  "偏移 8 像素，两组都提取这个框的外观。第三帧存下该人外观的分支能用历史和当前证据接回旧 ID。"
+                  "在交错案例中，两人都丢失原 ID。预算下降的案例在第三帧两组各撤销一次计划提取，第四帧两组均未执行提取。", "",
+                  "跟错已有 ID、分配新 ID、待确认及低置信度可从 `wait-identity-intervention.json` 的 `tracker_outcomes` 区分。"
+                  "成本与场景均为脚本构造。用开发集和相同配置的有节拍回放判断是否值得选用这项策略。", ""])
+    return "\n".join(lines)
+
+
 def export_evidence(result, directory):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=False)
@@ -180,6 +259,9 @@ def export_reports(directory):
     audit_road_sensitivity(plan, digest_file(plan)["sha256"], *episodes, pair, directory / "sensitivity-report.json")
     build_casebook(failure, curve, pair, *episodes, directory / "casebook.md", source_origin="synthetic",
                    baseline_crops=crops[0], candidate_crops=crops[1])
+    identity = run_wait_identity_lab()
+    write_json(directory / "wait-identity-intervention.json", identity)
+    _write_walkthrough(directory / "wait-identity-walkthrough.md", render_identity_walkthrough(identity))
 
 
 def _write_walkthrough(path, body):

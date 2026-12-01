@@ -17,3 +17,8 @@
 - Rooted fixed-model training traces and the chosen causal features provide a per-frame learning proxy. Long-horizon ID gains, alternate detector bias, calibration quality and GPU memory trade-offs require empirical verification.
 - Typed appearance banks are deliberately disjoint. A learned scorer remains bound to one appearance space.
 - Shared ROI reuse and SAM 2 clip propagation remain standalone probes. Cross-model shared identity optimization, online mask-assisted recovery and formal E14/E15 comparisons are unavailable. [V1.2 gates](V1_2_SERVER_VALIDATION_GATES.md)
+
+## V2 road reservation diagnostics
+
+- Shared-state intervention estimates apply to pre-existing confirmed identities with trusted detector matches. Report the detector coverage and uncertain or missing supervision alongside the estimates. Use annotation-led road service episodes for population coverage and first sightings.
+- Shared-state replay uses declared budgets and fixed single-crop appearance. Overlapping windows reuse observations and can share identities. Report sequence support and measure latency, VRAM, and timely delivery in separate paced runs of the chosen whole configuration.

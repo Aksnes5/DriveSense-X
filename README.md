@@ -12,6 +12,8 @@ Run `python -B -m drivesense.v2.road_lab --study-trials 64` to reproduce delayed
 
 Run `python -B -m drivesense.v2.road_wait_lab --evidence-dir artifacts/road-wait-demo --with-reports` for a complete synthetic replay of static and waiting-aware road reservations. It includes the tracking receipts, crop exposure, service stability checks, and a Chinese casebook. [Road research guide](docs/V2_ROAD_RESEARCH_GUIDE.md)
 
+The same bundle includes a shared-state replay showing how reallocating one appearance crop can help or hurt a returning pedestrian's identity two frames later, with equal crop counts on every frame. The development-only `road_wait_intervention` command provides the corresponding audit for fixed detector caches and measured cost profiles. Real BDD100K and paced validation remain `SERVER_VALIDATION_PENDING`. [Server execution plan](docs/V2_0_SERVER_EXECUTION_PROMPT.md)
+
 ## Architecture
 
 ~~~mermaid

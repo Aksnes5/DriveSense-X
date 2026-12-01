@@ -18,3 +18,7 @@ Status for model-, data- and GPU-dependent results is `SERVER_VALIDATION_PENDING
 ## V1.2 additions
 
 RF-DETR, a paired-run logistic router, DINO ViT token pooling and fusion, masked temporal attention, and separate refresh spaces have implementation and local static or lightweight test evidence. Real forward and backward passes, BDD accuracy, resume with production artifacts, ONNX/TensorRT parity and GPU efficiency remain `SERVER_VALIDATION_PENDING`. The shared detector ROI probe and SAM 2 clip propagation are technical prototypes. Shared identity training, integrated mask-assisted tracking and LoRA are unimplemented. [Upgrade report](V1_2_UPGRADE_REPORT.md)
+
+## V2 road reservation evidence
+
+The waiting policy has native-frame allocation receipts, paired coverage and service audits, and a development-only replay that isolates one reservation decision from identical tracker state. CPU fixtures verify gains, losses, unchanged identity outcomes, and crop revocations under a declared dispatch cutoff. Real identity estimates, detector class coverage, and paced resource measurements remain `SERVER_VALIDATION_PENDING`. [Road research guide](V2_ROAD_RESEARCH_GUIDE.md)

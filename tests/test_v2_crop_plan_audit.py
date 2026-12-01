@@ -21,6 +21,7 @@ from drivesense.v2.config import V2Options
 from drivesense.v2 import crop_plan_audit as audit
 from drivesense.v2 import mining
 from drivesense.v2.road_lab import HARM_CROSSING, _crossing, _encode_marker
+from drivesense.v2 import road_wait_intervention
 from drivesense.v2.temporal import MISSING_REASONS
 from drivesense.v2.tracker import V2Tracker
 from drivesense.v2.value import MINING_PROTOCOL, VALUE_FEATURES, BranchOutcome, CostProfile, CropCandidate, CropValueModel, IdentityTruth
@@ -245,3 +246,37 @@ def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tm
     assert set(report["by_sequence"]) == {"dev"} and report["summary"]["supported_comparisons"]
     assert report["summary"]["frames"]["offered"] == 5
     assert report["frame_witness_sha256"] == digest_file(frames)["sha256"]
+
+    wait_report, wait_witness = tmp_path / "wait.json", tmp_path / "wait-witness.jsonl"
+    options.pop("planning-ms")
+    options.update({"output": wait_report, "frame-witness": wait_witness, "budget": "5:3"})
+    argv = ["road_wait_intervention", *(item for key, value in options.items() for item in (f"--{key}", str(value)))]
+    monkeypatch.setattr(sys, "argv", argv)
+    road_wait_intervention.main()
+    report = read_json(wait_report)
+    witness_rows = [json.loads(line) for line in wait_witness.read_text(encoding="utf-8").splitlines()]
+    assert report["protocol"] == road_wait_intervention.PROTOCOL
+    assert set(report["by_sequence"]) == {"dev"} and report["summary"]["origins"]["all"] == 5
+    assert report["checkpoint"]["fitting"]["training_sequences"] == ["fit"]
+    assert report["frame_witness_sha256"] == digest_file(wait_witness)["sha256"]
+    assert witness_rows[-1]["kind"] == "complete"
+    assert witness_rows[1]["steps"][0]["crop_budget"] == {"planning_ms": 5., "dispatch_ms": 3.}
+    assert all(row["sequence"] == "dev" for row in witness_rows[1:-1])
+
+    options.update({"sequence": "sealed", "output": tmp_path / "must-not-write.json",
+                    "frame-witness": tmp_path / "must-not-write.jsonl"})
+    argv = ["road_wait_intervention", *(item for key, value in options.items() for item in (f"--{key}", str(value)))]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as failure:
+        road_wait_intervention.main()
+    assert failure.value.code == 2
+    assert not options["output"].exists() and not options["frame-witness"].exists()
+
+    options.pop("sequence")
+    options["cache-pin"] = cache["train"][1]
+    argv = ["road_wait_intervention", *(item for key, value in options.items() for item in (f"--{key}", str(value)))]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as failure:
+        road_wait_intervention.main()
+    assert failure.value.code == 2
+    assert not options["output"].exists() and not options["frame-witness"].exists()

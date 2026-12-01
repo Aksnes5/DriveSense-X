@@ -9,7 +9,7 @@ from ..datasets.bdd100k import TRACK_CLASSES
 from ..tracking import AdaptiveTracker, TrackerConfig
 from ..tracking.association import fusion_cost
 from ..tracking.scheduling import FeaturePlan
-from .evidence import ActionTrace, TrackEvidence, TrackerSnapshot
+from .evidence import ActionTrace, CropReplayBudget, TrackEvidence, TrackerSnapshot
 from .road_reserve import RoadReserveWait, unique_road_predecessors
 from .value import CROP_LIMIT_STATUSES
 
@@ -19,7 +19,10 @@ VULNERABLE_CLASSES = frozenset(TRACK_CLASSES.index(name) for name in ("pedestria
 
 class V2Tracker(AdaptiveTracker):
     def __init__(self, config=TrackerConfig(), scorer=None, *, options, motion=None, value=None, cost=None,
-                 allow_heuristic_fallback=False):
+                 allow_heuristic_fallback=False, capture_static_wait=False):
+        if capture_static_wait and not (options.capture_training and options.vru_reserve and options.crop_policy == "value"):
+            raise ValueError("Passive road waiting requires an explicit offline value replay with road reservation")
+        self._capture_static_wait = capture_static_wait
         self.v2_options = options
         self.motion_model, self.value_model, self.cost_profile = motion, value, cost
         super().__init__(config, scorer, allow_heuristic_fallback=allow_heuristic_fallback)
@@ -37,21 +40,27 @@ class V2Tracker(AdaptiveTracker):
         self.last_missing_reasons = {}
         options = self.v2_options
         self._road_wait = (RoadReserveWait(options.vru_wait_cap, options.vru_wait_max_gap_seconds)
-                           if options.vru_reserve_policy == "bounded-wait" else None)
+                           if options.vru_reserve_policy == "bounded-wait" or self._capture_static_wait else None)
 
     def snapshot_state(self):
         return TrackerSnapshot(self)
 
     def update(self, detections, timestamp, frame=None, encoder=None, *, scene=None, deadline=None,
-               forced_crops=None, forced_budget_omissions=None, source_frame_index=None, **kwargs):
+               forced_crops=None, forced_budget_omissions=None, source_frame_index=None, replay_crop_budget=None, **kwargs):
         if forced_crops is not None and not self.v2_options.capture_training:
             raise ValueError("Forced crop interventions are restricted to explicit offline mining")
         if forced_budget_omissions is not None and forced_crops is None:
             raise ValueError("Budget omission evidence requires an offline crop intervention")
+        if replay_crop_budget is not None and (
+            not isinstance(replay_crop_budget, CropReplayBudget) or not self.v2_options.capture_training
+            or self.v2_options.crop_policy == "baseline" or deadline is not None or forced_crops is not None
+        ):
+            raise ValueError("Declared crop time budgets require an offline planner replay without a wall deadline or forced crops")
         if source_frame_index is not None and (type(source_frame_index) is not int or source_frame_index < 0):
             raise ValueError("Road reserve expects a nonnegative native frame index")
         self._scene = scene
         self._deadline = deadline
+        self._replay_crop_budget = replay_crop_budget
         self._forced_crops = forced_crops
         self._forced_budget_omissions = forced_budget_omissions
         self._before_gate, self._after_geometry = (), ()
@@ -123,6 +132,7 @@ class V2Tracker(AdaptiveTracker):
         finally:
             # No frame buffer, cost deadline, or spatial sidecar persists in a state snapshot.
             self._scene = self._deadline = self._forced_crops = None
+            self._replay_crop_budget = None
             self._forced_budget_omissions = None
             self._frame_detections = self._frozen_boxes = ()
 
@@ -269,13 +279,14 @@ class V2Tracker(AdaptiveTracker):
                     min_iou=self.config.min_iou, confirm_hits=self.config.confirm_hits,
                     iou_only=self.config.association == "iou", auxiliary=self._aux,
                 )
-                revised = []
-                for item in data:
-                    prior = self._road_wait.previous(self._road_wait_links.get(item.index),
-                                                     contiguous=self._road_wait_contiguous)
-                    revised.append(replace(item, road_wait_denials=prior.denied, road_wait_since_frame=prior.first_denied_frame)
-                                   if prior else item)
-                data = revised
+                if options.vru_reserve_policy == "bounded-wait":
+                    revised = []
+                    for item in data:
+                        prior = self._road_wait.previous(self._road_wait_links.get(item.index),
+                                                         contiguous=self._road_wait_contiguous)
+                        revised.append(replace(item, road_wait_denials=prior.denied, road_wait_since_frame=prior.first_denied_frame)
+                                       if prior else item)
+                    data = revised
         self.last_crop_inputs = tuple(data)
         if options.crop_policy == "baseline":
             self._actual_crops = baseline.requested
@@ -287,11 +298,20 @@ class V2Tracker(AdaptiveTracker):
 
         deadline = self._deadline
         clock = None
+        search_clock = None
         if deadline is not None:
             def clock():
                 return 1000 * (deadline - perf_counter())
 
             self._remaining = clock()
+        elif (replay_budget := self._replay_crop_budget) is not None:
+            def clock():
+                return replay_budget.dispatch_ms
+
+            def search_clock():
+                return replay_budget.planning_ms
+
+            self._remaining = replay_budget.planning_ms
         decision = plan_crops(
             data, policy=options.crop_policy, hard_limit=limit, remaining_ms=self._remaining,
             fallback=fallback, model=self.value_model, cost=self.cost_profile,
@@ -299,7 +319,7 @@ class V2Tracker(AdaptiveTracker):
             expected_model_signature=getattr(self, "expected_value_signature", None),
             expected_cost_signature=getattr(self, "expected_cost_signature", None),
             allow_synthetic=options.allow_synthetic_cost,
-            vru_reserve=options.vru_reserve, dispatch_clock=clock,
+            vru_reserve=options.vru_reserve, dispatch_clock=clock, search_clock=search_clock,
             optimizer=options.crop_optimizer, beam_width=options.crop_beam_width,
             expansion_limit=options.crop_expansion_limit,
         )

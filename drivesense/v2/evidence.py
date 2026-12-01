@@ -2,6 +2,7 @@
 from copy import copy, deepcopy
 from dataclasses import asdict, dataclass
 from math import isfinite
+from numbers import Real
 from typing import TYPE_CHECKING
 
 from ..tracking.types import Box, validated_box
@@ -65,6 +66,20 @@ class ActionTrace:
         if self.road_wait is None:
             row.pop("road_wait")
         return row
+
+
+@dataclass(frozen=True)
+class CropReplayBudget:
+    """Declared remaining time for a fixed-input replay, in milliseconds."""
+
+    planning_ms: float
+    dispatch_ms: float
+
+    def __post_init__(self):
+        if (any(isinstance(value, bool) or not isinstance(value, Real) or not isfinite(value)
+                for value in (self.planning_ms, self.dispatch_ms))
+                or not 0 <= self.dispatch_ms <= self.planning_ms):
+            raise ValueError("Require finite 0 <= dispatch_ms <= planning_ms")
 
 
 class TrackerSnapshot:
