@@ -5,10 +5,15 @@ from time import perf_counter
 
 import numpy as np
 
+from ..datasets.bdd100k import TRACK_CLASSES
 from ..tracking import AdaptiveTracker, TrackerConfig
 from ..tracking.association import fusion_cost
 from ..tracking.scheduling import FeaturePlan
 from .evidence import ActionTrace, TrackEvidence, TrackerSnapshot
+from .value import CROP_LIMIT_STATUSES
+
+
+VULNERABLE_CLASSES = frozenset(TRACK_CLASSES.index(name) for name in ("pedestrian", "rider"))
 
 
 class V2Tracker(AdaptiveTracker):
@@ -45,6 +50,7 @@ class V2Tracker(AdaptiveTracker):
         self._aux, self._aux_verified = {}, {}
         self._frozen_boxes, self._relations = (), {}
         self._crop_reason, self._crop_decisions = "baseline", ()
+        self._crop_reasons = {}
         self._remaining, self._estimated, self._budget = None, None, None
         self._capped_candidates = set()
         self.last_temporal_pairs_v2 = []
@@ -67,6 +73,8 @@ class V2Tracker(AdaptiveTracker):
                 tuple(self._after_identity), self.last_feature_plan.requested, self._actual_crops,
                 tuple(sorted(self._input_embeddings)), self._crop_reason, self._budget, self._remaining, self._estimated,
                 decisions=self._crop_decisions,
+                crop_steps=self._crop_decision.trace if self._crop_decision else (),
+                dispatch_remaining_ms=self._crop_decision.dispatch_remaining_ms if self._crop_decision else None,
             )
             by_track = self.last_assignments
             visible_ids = {item.track_id for item in output}
@@ -201,9 +209,18 @@ class V2Tracker(AdaptiveTracker):
             uncertainty = motion.uncertainty if motion and options.motion in ("soft", "recovery") else (
                 track.motion.uncertainty if track else 1.
             )
+            ambiguity = max((pair.ambiguity for _, pair in pairs), default=0.)
+            road_priority = None
+            if options.vru_reserve and detections[index].class_id in VULNERABLE_CLASSES:
+                if track and track.misses:
+                    road_priority = "reobservation_candidate"
+                elif not pairs or not memory:
+                    road_priority = "new_or_uninitialized"
+                elif ambiguity >= .5:
+                    road_priority = "ambiguous_identity"
             data.append(CropCandidate(
                 index=index, component=components[index],
-                ambiguity=max((pair.ambiguity for _, pair in pairs), default=0.),
+                ambiguity=ambiguity,
                 motion_uncertainty=uncertainty,
                 history_age=timestamp - max(item.timestamp for item in memory) if memory else 0.,
                 history_quality=max((item.quality * item.reliability for item in memory), default=0.),
@@ -212,6 +229,7 @@ class V2Tracker(AdaptiveTracker):
                 confidence=detections[index].confidence,
                 protected=not pairs or all((track_id, index) in self._aux for track_id, _ in pairs)
                 or (road is not None and road.status == "valid" and road.boundary * road.confidence >= .25),
+                road_priority=road_priority,
             ))
         self.last_crop_inputs = tuple(data)
         if options.crop_policy == "baseline":
@@ -222,6 +240,13 @@ class V2Tracker(AdaptiveTracker):
         def fallback(cap):
             return baseline_planner(policy, candidates, controls, cap, low_crops).requested
 
+        deadline = self._deadline
+        clock = None
+        if deadline is not None:
+            def clock():
+                return 1000 * (deadline - perf_counter())
+
+            self._remaining = clock()
         decision = plan_crops(
             data, policy=options.crop_policy, hard_limit=limit, remaining_ms=self._remaining,
             fallback=fallback, model=self.value_model, cost=self.cost_profile,
@@ -229,15 +254,17 @@ class V2Tracker(AdaptiveTracker):
             expected_model_signature=getattr(self, "expected_value_signature", None),
             expected_cost_signature=getattr(self, "expected_cost_signature", None),
             allow_synthetic=options.allow_synthetic_cost,
+            vru_reserve=options.vru_reserve, dispatch_clock=clock,
         )
         self._crop_reason = decision.reason
         self._estimated = decision.estimated_ms
         self._actual_crops = tuple(decision.requested)
         self._crop_decisions = tuple((step.index, step.status) for step in decision.trace)
+        self._crop_reasons = dict(self._crop_decisions)
         self._crop_decision = decision
         return replace(baseline, requested=self._actual_crops,
                        reused={index: track for index, track in baseline.reused.items() if index not in self._actual_crops},
-                       budget_skipped=len(candidates) - len(self._actual_crops))
+                       budget_skipped=sum(reason in CROP_LIMIT_STATUSES for reason in self._crop_reasons.values()))
 
     def _pair_gate(self, track, detection, index, geometry, evidence, features, stage, mode):
         reason = super()._pair_gate(track, detection, index, geometry, evidence, features, stage, mode)
@@ -308,8 +335,7 @@ class V2Tracker(AdaptiveTracker):
             return "present"
         if not self._has_visual:
             return "unavailable"
-        reasons = dict(self._crop_decisions)
-        if reasons.get(index) in ("budget", "hard_limit", "cost_or_deadline_limit", "deadline_exhausted") or (
+        if self._crop_reasons.get(index) in CROP_LIMIT_STATUSES or (
             self._budget == 0 or index in self._capped_candidates
         ):
             return "budget"

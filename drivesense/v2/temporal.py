@@ -378,14 +378,25 @@ def load_temporal_scorer(path, *, expected_contract, device="cpu"):
     model.load_state_dict(state["model"])
     model.to(device).eval()
 
-    def score(vectors, query, history, valid, present, reason, relations):
-        arrays = _temporal_inputs(tuple(map(np.asarray, (vectors, query, history, valid, present, reason, relations))),
-                                  slots, dimension)
+    def forward(inputs, *, include_window=False):
+        arrays = _temporal_inputs(tuple(map(np.asarray, inputs)), slots, dimension)
         if not len(arrays[0]):
-            return np.empty(0, dtype=np.float32)
+            empty = np.empty(0, dtype=np.float32)
+            return empty, empty if include_window else None
         with torch.inference_mode():
             tensors = [torch.from_numpy(item).to(device) for item in arrays]
-            return model(*tensors).sigmoid().cpu().numpy()
+            window_logits = None
+            if include_window:
+                logits, states = model(*tensors, embedding=True)
+                # The window head is affine, so averaging these logits produces the
+                # same track-frame logit as applying it after mean state pooling.
+                window_logits = model.window(states).squeeze(-1).float().cpu().numpy()
+            else:
+                logits = model(*tensors)
+            return logits.sigmoid().cpu().numpy(), window_logits
+
+    def score(vectors, query, history, valid, present, reason, relations):
+        return forward((vectors, query, history, valid, present, reason, relations))[0]
 
     for key in ("input_contract", "appearance_sha256", "split_policy_sha256", "training_objective", "feature_schema",
                 "observation_policy", "mask_mode", "local_relations"):
@@ -396,4 +407,9 @@ def load_temporal_scorer(path, *, expected_contract, device="cpu"):
     score.training_sequences = frozenset(state["training_sequences"])
     score.architecture = "v2-missing-cross-attention"
     score.checkpoint_sha256 = digest_file(Path(path))["sha256"]
+    score.audit_batch = forward
+    score.training_data_sha256 = state["data_sha256"]
+    score.training_cache_sha256 = state["detection_cache_sha256"]
+    score.window_horizon = state.get("window_horizon")
+    score.window_weight = state.get("training_protocol", {}).get("window_weight")
     return score

@@ -142,9 +142,13 @@ def verify_scope(tracker, scope, *, formal):
         models.append(("motion", motion["split_policy_sha256"],
                        motion["training_sequences"] + motion["calibration_sequences"]))
     if formal and tracker.v2_options.crop_policy != "baseline":
+        from .value import ENCODER_COST_SCOPE
+
         if (tracker.cost_profile is None or tracker.cost_profile.kind != "measured"
                 or tracker.cost_profile.signature != tracker.expected_cost_signature):
             raise ValueError("Formal crop policies require a measured device- and encoder-matched cost table")
+        if tracker.cost_profile.scope == ENCODER_COST_SCOPE and tracker.v2_options.reserve_ms <= 0:
+            raise ValueError("Encoder-only cost profiles require a positive external time reserve")
     if tracker.value_model is not None:
         from ..learning.contract import sha256_string
 

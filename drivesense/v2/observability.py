@@ -25,6 +25,18 @@ class TrackFrameEvidence:
     predicted_bbox: tuple[float, float, float, float] | None = None
 
 
+@dataclass(frozen=True)
+class RoadAuditObservation:
+    identity: str
+    category: str
+    kind: str | None
+    outcome: str
+    track_id: int | None
+    prior_track_id: int | None
+    supported: bool
+    strata: tuple[str, ...]
+
+
 def trace_key(sequence, frame_index):
     return f"{sequence}:{frame_index}"
 
@@ -256,7 +268,8 @@ def _observation_counts(outcome, supported, identity_outcome, prior_anchor):
 class BDDObservabilityAudit:
     """Keep annotation populations independent of allocation, delivery and tracker outcomes."""
 
-    def __init__(self, supported_classes, *, small_area_ratio=.0025, related_ioa=.25, dense_count=8, include_events=True):
+    def __init__(self, supported_classes, *, small_area_ratio=.0025, related_ioa=.25, dense_count=8,
+                 include_events=True, frame_sink=None):
         if not 0 < small_area_ratio <= 1 or not 0 < related_ioa <= 1 or dense_count < 2:
             raise ValueError("invalid annotation-led road strata")
         self.supported = set(supported_classes)
@@ -267,6 +280,7 @@ class BDDObservabilityAudit:
         self.timing = []
         self.events = []
         self.include_events = include_events
+        self.frame_sink = frame_sink
         self.diagnostics = defaultdict(Counter)
         self.population = sha256()
 
@@ -309,6 +323,8 @@ class BDDObservabilityAudit:
         if original is None or not isinstance(original.get("labels"), list):
             state.mark_unknown(index)
             self.population.update((json_line([identity, "unknown_annotations"]) + "\n").encode("utf-8"))
+            if self.frame_sink is not None:
+                self.frame_sink(frame, replay, False, ())
             return
         visible, occluded = observations(original, width, height)
         if replay.get("status") not in ("dropped", "late") and "detections" not in row:
@@ -318,6 +334,7 @@ class BDDObservabilityAudit:
         base = _annotation_strata(original, visible, self.dense_count)
         pressure = replay.get("status") in ("late", "dropped") or row.get("appearance_work", {}).get("limit_reasons")
         population = []
+        receipt = []
         for observation, (outcome, track_id) in zip(visible, attribution, strict=True):
             gt_id, category_id, box = observation
             if state.categories.setdefault(gt_id, category_id) != category_id:
@@ -347,10 +364,15 @@ class BDDObservabilityAudit:
                 self.events.append({"trace_id": trace, "scope": "offline_gt", "observation": kind, "outcome": outcome,
                                     "gt_id": gt_id, "category": category, "category_supported": supported,
                                     "track_id": track_id, "identity_outcome": identity_outcome, "strata": strata})
+            if self.frame_sink is not None:
+                receipt.append(RoadAuditObservation(gt_id, category, kind, outcome, track_id,
+                                                    anchor if prior_anchor else None, supported, tuple(strata)))
             state.last_visible[gt_id] = index
             state.occluded.discard(gt_id)
         evidence = [identity, base, sorted(occluded), sorted(population)]
         self.population.update((json_line(evidence) + "\n").encode("utf-8"))
+        if self.frame_sink is not None:
+            self.frame_sink(frame, replay, True, tuple(receipt))
 
     def report(self, *, planned=None):
         combined = defaultdict(Counter)
@@ -370,9 +392,9 @@ class BDDObservabilityAudit:
                 "events": self.events}
 
 
-def evaluate_road_files(tracks, ground_truth, output=None, *, supported_classes, include_events=True):
+def evaluate_road_files(tracks, ground_truth, output=None, *, supported_classes, include_events=True, frame_sink=None):
     """Read replay rows without modifying legacy metrics or requiring a model."""
-    audit = BDDObservabilityAudit(supported_classes, include_events=include_events)
+    audit = BDDObservabilityAudit(supported_classes, include_events=include_events, frame_sink=frame_sink)
     tracks, ground_truth = Path(tracks), Path(ground_truth).resolve()
     from ..datasets.bdd100k import frame_index, frames
 

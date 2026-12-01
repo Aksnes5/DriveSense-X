@@ -35,12 +35,30 @@ python -m drivesense.v2.road_compare \
   --baseline "$RUN/paired/paced-v1.tracks.jsonl" \
   --candidate "$RUN/paired/paced-v2.tracks.jsonl" \
   --ground-truth "$MOT_LABELS" \
-  --output "$RUN/paired-road.json"
+  --output "$RUN/paired-road.json" --service-episodes
 ~~~
 
 命令核对开发或最终分区、检测器和编码器工件、完整同序 RGB 列表、5 Hz 原生注释时基、共用帧实际检测输出，以及 paced 计划时钟。涉及丢帧的情况保留计划帧，并记录没有可比的当前检测一侧。缓存实验采用同一共享缓存，单列为缓存回放。软件、平台、设备字段和精度相同仍需结合服务器运行环境确认同卡与同负载。
 
 `drivesense-road-audit-v2` 为 GT 切片提供样本摘要与逐序列分母，并将模型自身的资源压力标记留在诊断区。`localized_delivery` 允许将位置已确认但身份归因存在并列的样本计入定位完成。`confirmed` 要求 P0 唯一归因。身份不连续和恢复率分别使用对应的 GT 切片报告，查看有效标注数量、支持类数量和两组的绝对计数。时限比率和 crop 使用计划输入作分母。序列重采样得出 candidate 减 baseline 的 95% 区间。只有一个支持序列时仅报告描述性差值。所有区间以对照证据为准，解释时先看支持序列数和护栏。
+
+路口事件层将首见、明确遮挡后重现和未标记间隔后的重现分别建组。从 GT 起点比较指定时限内检测、定位、唯一身份及原 ID 恢复。可见期提前结束、帧标注未知或片段终止时，报告保留右删失。缺少可靠旧 ID 与匹配歧义各有独立计数。`hit` 为共同 GT 起点分母上的已验证比例。回放时限使用原运行轨迹记下的完成时刻，排除额外离线分析和演示渲染。要核对单个遮挡事件，可用 `python -m drivesense.v2.road_episodes --include-episodes` 导出逐事件证据。
+
+## 缺失外观时的关联对照
+
+使用相同固定检测器，以 `mine-temporal --role development --observation-policy selective` 生成独立工件。在同一批候选上分开观察当前外观、有无有效历史、竞争身份和几何回退。Brier、NLL、校准分箱、同帧竞争及留存图上的匹配结果各自报告。原始可见性窗口使用另一套拟合和去重分母。
+
+~~~bash
+python -m drivesense.v2.temporal_audit --input "$RUN/temporal-development.npz" --policy "$POLICY" \
+  --checkpoint "legacy=$RUN/temporal-selective-distribution/last.pt" \
+  --checkpoint "independent=$RUN/temporal-mask/last.pt" --output "$RUN/temporal-audit.json"
+~~~
+
+## 让路口目标优先获得有限计算
+
+`vru_reserve` 默认关闭。开启后，已有预算内为行人或原模型能独立识别的骑行者保留少量 crop。只有疑似重现、历史尚未建立或同类竞争明显的目标有资格。名额由已校验的耗时表与总上限约束。调度完成后再读时钟，已耗完预算时缩减或撤下待发动作。日志逐项保留优先原因、边际分数、估计耗时与取消。自行车检测仍按自行车计数。
+
+用 `crops-value` 与 `crops-value-road-reserve` 配对，随机两组作为相同名额的独立对照。共同检测输入、真实硬件、总预算和价值模型需要随工件核对。先用 `capture-cost` 采集外观编码的分阶段成本，以每档至少 20 个独立语料帧估 p95，保留外部调度和输出预算。最后再比较完整 paced 结果和其他类别退化。
 
 ## 运动分布开发审计
 

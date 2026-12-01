@@ -2,8 +2,12 @@
 from copy import copy, deepcopy
 from dataclasses import dataclass
 from math import isfinite
+from typing import TYPE_CHECKING
 
 from ..tracking.types import Box, validated_box
+
+if TYPE_CHECKING:
+    from .value import CropStep
 
 
 @dataclass(frozen=True)
@@ -49,6 +53,8 @@ class ActionTrace:
     source: str = "adaptive_tracker"
     evidence_scope: str = "detections_and_image_space_tracks"
     decisions: tuple[tuple[int, str], ...] = ()
+    crop_steps: tuple["CropStep", ...] = ()
+    dispatch_remaining_ms: float | None = None
 
 
 class TrackerSnapshot:

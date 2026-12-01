@@ -65,15 +65,19 @@ python -m drivesense run-experiments --config "$CORE" --matrix "$V2_MATRIX" \
 
 ## S4–S5 真机时限与封存
 
-用真实设备和完全一致的 encoder/batch 制备成本表。用同步墙钟或同步 GPU 事件，逐批记录 crops、裁剪预处理、传输、前向、调度自身、排队、输出准备和实际样本数。输入 JSON 需有 `kind=measured`、由 `cost-signature` 得到的长摘要及 `measurements` 数组。充分预热并保存原始工件，单独保留冷启动、显存及业务负载；合成表无法作为正式输入。
+用真实设备和完全一致的 encoder/batch 制备成本表。`capture-cost` 从固定检测缓存挑选不同原始帧，以同步墙钟计量裁剪、传输、前向与编码回传/归一化。预热排除在每档至少 20 个测量帧外。该表的 `encoder_pipeline_only` 范围明确排除数据读取、排队、检测、关联与输出日志。为未覆盖工作设置和验证 `v2.reserve_ms`，再以正式 paced 对照计量完整系统。原始采集工件和 p95 表各自封存，合成表无法作为正式输入。
 
 ~~~bash
-python -m drivesense.v2 cost-signature --config "$CORE"
+python -m drivesense.v2 capture-cost --config "$CORE" --source "$MOT_VAL" --source-kind mot \
+  --cache "$VAL_CACHE" --cache-pin "$VAL_CACHE.pin.json" --split-policy "$POLICY" \
+  --role development --bins 1 2 4 8 --samples-per-bin 20 --output "$RUN/raw-cost.json"
 python -m drivesense.v2 profile-cost --config "$CORE" --kind measured \
   --measurements "$RUN/raw-cost.json" --output "$RUN/cost-profile.json"
 python -m drivesense run-experiments --config "$CORE" --matrix "$V2_MATRIX" \
   --case paced-v1 --case paced-v2 --source "$MOT_VAL" --source-kind mot --ground-truth "$MOT_LABELS" \
   --split-policy "$POLICY" --evaluation-role development --output "$RUN/dev-paced"
+python -m drivesense.v2.road_episodes --tracks "$RUN/dev-paced/paced-v2.tracks.jsonl" \
+  --ground-truth "$MOT_LABELS" --output "$RUN/dev-paced/episodes-v2.json" --include-episodes
 ~~~
 
 在开发集作同序列对照、部署质量与资源护栏审查。按 [实验协议](V2_0_EXPERIMENT_PROTOCOL.md) 封存最终矩阵和评估工件。先以 `experiment-plan --seal-final` 结合确定的 case、policy、原始 source 和 GT 写 seal，再用 `run-experiments --evaluation-role final --final-seal "$SEAL"` 执行相同 case，并保留失败、错误与负结果。缓存 case 同时提交 cache 和 cache pin。T3 实验完全独立，先审双侧预测、时间、坐标与 [许可](V2_0_COOPERATIVE_PERCEPTION_FEASIBILITY.md)。结束后回传日志、协议、SHA、失败阶段和原始分母，等待后续授权。

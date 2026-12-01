@@ -253,7 +253,41 @@ def _compare_strata(first, second, sequences, seed, samples):
     return result
 
 
-def compare_roads(baseline, candidate, ground_truth, *, seed=19, samples=2000):
+def _compare_episode_groups(first, second, sequences, seed, samples):
+    for field in ("protocol", "cohort_population_sha256", "frame_horizons", "service_horizons_ms"):
+        if first[field] != second[field]:
+            raise ValueError("Road service episode populations or horizons differ")
+    baseline, candidate = first["by_sequence"], second["by_sequence"]
+    reports = {}
+    for kind, strata in first["cohorts"].items():
+        reports[kind] = {}
+        for stratum, group in strata.items():
+            left = [baseline[seq].get(kind, {}).get(stratum, {}) for seq in sequences]
+            right = [candidate[seq].get(kind, {}).get(stratum, {}) for seq in sequences]
+            population = [row.get("episodes", 0) for row in left]
+            if population != [row.get("episodes", 0) for row in right]:
+                raise ValueError("Paired road service cohort denominator differs")
+            horizons = reports[kind].setdefault(stratum, {"episodes": sum(population), "within_horizon": {}})
+            for unit, times in group["within_horizon"].items():
+                horizons["within_horizon"][unit] = {}
+                for time, measures in times.items():
+                    results = horizons["within_horizon"][unit].setdefault(time, {})
+                    for metric in measures:
+                        a, b = [[row.get("within_horizon", {}).get(unit, {}).get(time, {}).get(metric, {}) for row in arm]
+                                for arm in (left, right)]
+                        if any(population != [sum(row.values()) for row in arm] for arm in (a, b)):
+                            raise ValueError("Road service dispositions did not close their common denominator")
+                        keys = {"hit", "ambiguous", "unmet_with_observed_followup"}.union(*(row.keys() for row in (*a, *b)))
+                        results[metric] = {
+                            key: _estimate([row.get(key, 0) for row in a], [row.get(key, 0) for row in b],
+                                           population, seed, samples)
+                            for key in sorted(keys)
+                        }
+    return {"protocol": first["protocol"], "cohort_population_sha256": first["cohort_population_sha256"],
+            "denominator": "all_annotated_episode_starts_with_explicit_censoring", "cohorts": reports}
+
+
+def compare_roads(baseline, candidate, ground_truth, *, seed=19, samples=2000, service_episodes=False):
     """Validate pairing before computing candidate-minus-baseline effects."""
     if type(seed) is not int or not 0 <= seed < 2**32 or type(samples) is not int or not 0 <= samples <= 20_000:
         raise ValueError("Choose a nonnegative seed and between 0 and 20000 bootstrap replicates")
@@ -266,11 +300,17 @@ def compare_roads(baseline, candidate, ground_truth, *, seed=19, samples=2000):
             different = sorted(key for key in contract if contract[key] != other[key])
             raise ValueError("Fixed comparison contract differs: " + ", ".join(different))
         frames, identity = _consume_pairs(source_a, source_b, contract)
-    supported = set(TRACK_CLASSES)
-    if contract["detector"]["class_space"] == "coco":
-        supported &= set(COCO_TO_BDD.values())
-    road_a = evaluate_road_files(baseline, ground_truth, supported_classes=supported, include_events=False)
-    road_b = evaluate_road_files(candidate, ground_truth, supported_classes=supported, include_events=False)
+    if service_episodes:
+        from .road_episodes import road_episode_reports
+
+        episode_a, road_a = road_episode_reports(baseline, ground_truth)
+        episode_b, road_b = road_episode_reports(candidate, ground_truth)
+    else:
+        supported = set(TRACK_CLASSES)
+        if contract["detector"]["class_space"] == "coco":
+            supported &= set(COCO_TO_BDD.values())
+        road_a = evaluate_road_files(baseline, ground_truth, supported_classes=supported, include_events=False)
+        road_b = evaluate_road_files(candidate, ground_truth, supported_classes=supported, include_events=False)
     sequences = contract["sequences"]
     seen = {key: pair[0].planned for key, pair in frames.items()}
     if seen != road_a.get("annotation_frames_by_sequence") or seen != road_b.get("annotation_frames_by_sequence"):
@@ -286,7 +326,7 @@ def compare_roads(baseline, candidate, ground_truth, *, seed=19, samples=2000):
     paced = {}
     if contract["mode"] == "paced_replay":
         paced = {outcome: by_planned_frame(outcome) for outcome in ("timely", "late", "dropped")}
-    return {
+    report = {
         "protocol": PROTOCOL, "road_audit_protocol": road_a["protocol"], "source_frames_sha256": identity,
         "contract": contract, "annotation_population_sha256": road_a["annotation_population_sha256"],
         "labels_sha256": road_a["labels_sha256"], "baseline_tracks_sha256": road_a["tracks_sha256"],
@@ -296,6 +336,9 @@ def compare_roads(baseline, candidate, ground_truth, *, seed=19, samples=2000):
         "crops_per_offered_frame": by_planned_frame("crops") if contract["encoder_sha256"] else None,
         "strata": strata,
     }
+    if service_episodes:
+        report["service_episodes"] = _compare_episode_groups(episode_a, episode_b, sequences, seed, samples)
+    return report
 
 
 def main():
@@ -304,11 +347,13 @@ def main():
         parser.add_argument(f"--{name}", required=True, type=Path)
     parser.add_argument("--seed", type=int, default=19)
     parser.add_argument("--samples", type=int, default=2000)
+    parser.add_argument("--service-episodes", action="store_true", help="Compare aligned first and returning visibility episodes")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("choose a fresh output path")
     try:
-        report = compare_roads(args.baseline, args.candidate, args.ground_truth, seed=args.seed, samples=args.samples)
+        report = compare_roads(args.baseline, args.candidate, args.ground_truth, seed=args.seed, samples=args.samples,
+                               service_episodes=args.service_episodes)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         parser.error(str(exc))
     write_json(args.output, report)

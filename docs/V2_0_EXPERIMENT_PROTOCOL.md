@@ -8,6 +8,7 @@
 | T1-A | `v1-attention`、`temporal-selective-distribution`、`temporal-mask`、`temporal-relations`、`temporal-window` | 相同 train 分区、固定 detector、模型容量及计划优化预算。用真实 selective replay 训练。逐项报告缺 q、有无有效历史、门控、AssA/IDF1 和同 ID 恢复。 |
 | T1-B | `motion-kf-shadow`、`motion-learned-shadow`、`motion-soft`、`motion-recovery` | 保留不规则间隔、校准集切分和图像尺度。报 ADE/FDE、概率覆盖、区间面积、新候选真边、错误复活。过宽或较高误复活时回到 soft 或 KF。 |
 | T1-C | `v1-heuristic`、`crops-full`、`crops-random`、`crops-value` | 固定资源上限和同设备成本表。随机与价值策略有相同可用预算，实际 crop 数另报，并在资源匹配的运行点作比较。追踪获批动作、真实执行、未提取和限流原因。 |
+| 行人与骑行者的有界外观优先 | `crops-value` 与 `crops-value-road-reserve`，再用对应两组随机分配 | 保持 detector、encoder、模型、成本表、时限和总上限相同。仅增加一份已有预算内的可选优先名额。比较首见、遮挡重现、同 ID 恢复、其他类别及整体资源。 |
 | 道路语义与事件 | `road-events`、`road-context-sidecar`、`road-context-feedback` | 同帧或有效配准及第三方训练分区门禁。冻结语义实验可比较上下文关闭、可用与置乱/作废；严格封存用经审查的训练来源。道路反馈有害时回到只读层。 |
 | 集成 | `paced-v1`、`paced-v2`，开发集追加已选模块的单开关拆解 | 同 detector、encoder、相同输入帧率与计划 deadline。集成 matcher 或记忆发生语义变化后重新挖样和拟合价值。若最终配置使用道路反馈，paced 配置也启用 live 道路头。 |
 | T3 独立车路 | 车端、及时全接收、等实际字节的确定排序、包过期/丢失与无路侧输入 | 先通过 [双侧预测门禁](V2_0_COOPERATIVE_PERCEPTION_FEASIBILITY.md)。合成、实测通信及配置模拟分别登记。 |
@@ -23,3 +24,5 @@
 最终封存保留模型、数据、原始注释、协议、input hash、代码摘要、缓存与模型权重。V2 新事件不得与旧协议混表。出现工件缺失、回退覆盖或配置未生效时保存独立失败条目。禁止由合成结果推断道路收益。
 
 当前离线道路审计使用 `drivesense-road-audit-v2`，写入 V2 final seal。运行时事件流和 P0 `bdd-mot-visible-events-v2` 延续既有版本。用配对分析核对完整共用帧、固定检测器、原始 GT 和计划时钟。开发运动审计隔离拟合和校准数据，输出一步概率误差与覆盖。命令与合成演示见 [道路研究指南](V2_ROAD_RESEARCH_GUIDE.md)。
+
+`drivesense-road-service-episodes-v1` 也写入封存。事件起点由原始标注定义，分别报告首见、明确遮挡后重现和有可见间隔的重现。以共同计划输入跟踪检测、定位、唯一确认和同 ID 找回，保留无历史 ID、歧义和右删失。有节拍以起点的计划到达到及时帧记录的完成时刻计算服务时延。离线和缓存重放只给出帧差。

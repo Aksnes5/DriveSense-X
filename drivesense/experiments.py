@@ -159,9 +159,11 @@ def execute(args):
     is_core = any(case.get("protocol") in (CORE_PROTOCOL, V2_PROTOCOL) for case in plan)
     is_v2 = any(case.get("protocol") == V2_PROTOCOL for case in plan)
     if is_v2:
+        from .v2.road_episodes import EPISODE_PROTOCOL
         from .v2.observability import ROAD_AUDIT_PROTOCOL
 
-        v2_protocol = {"matrix": V2_PROTOCOL, "evidence": EVIDENCE_PROTOCOL, "road_audit": ROAD_AUDIT_PROTOCOL}
+        v2_protocol = {"matrix": V2_PROTOCOL, "evidence": EVIDENCE_PROTOCOL,
+                       "road_audit": ROAD_AUDIT_PROTOCOL, "road_service_episodes": EPISODE_PROTOCOL}
     if args.command == "run-experiments" and (args.output / "results.json").exists():
         raise ValueError("Use a new output directory for a new attempt; previous results are preserved")
     if getattr(args, "seal_final", False) and (args.output / "final-seal.json").exists():

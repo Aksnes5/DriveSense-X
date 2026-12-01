@@ -15,6 +15,7 @@ class RuntimeV2:
         self.tracker, self.options = tracker, tracker.v2_options
         self.road = self.observer = None
         self.crop_plans = Counter()
+        self.crop_actions = Counter()
         self.motion_records = self.road_records = 0
         self.deadline_ms = self.options.crop_budget_ms or cfg.latency_budget_ms
         self.road_confirmation = None
@@ -53,7 +54,7 @@ class RuntimeV2:
         return {
             "v2_protocol": PROTOCOL, "v2_temporal": options.temporal, "v2_relations": options.relations,
             "v2_motion": options.motion, "v2_crops": options.crop_policy, "v2_events": options.events,
-            "v2_road_feedback": options.road_feedback,
+            "v2_road_feedback": options.road_feedback, "v2_vru_reserve": options.vru_reserve,
         }
 
     def provenance(self):
@@ -68,6 +69,8 @@ class RuntimeV2:
                               "confirmatory": self.road_confirmation} if self.road else None),
             "motion_model": getattr(self.tracker.motion_model, "provenance", None),
             "cost_model_kind": getattr(self.tracker.cost_profile, "kind", None),
+            "cost_model_scope": getattr(self.tracker.cost_profile, "scope", None),
+            "cost_capture_sha256": getattr(self.tracker.cost_profile, "capture_sha256", None),
             "value_model_signature": getattr(self.tracker.value_model, "signature", None),
             "clock": "arrival_monotonic_seconds" if self.deadline_ms is None else "per_frame_monotonic_seconds",
             "late_update_policy": "late_processed_frame_updates_future_track_state",
@@ -99,6 +102,7 @@ class RuntimeV2:
         evidence = self.tracker.last_evidence if not dropped else ()
         if action:
             self.crop_plans[action.reason] += 1
+            self.crop_actions.update(step.status for step in action.crop_steps)
         if self.options.trace:
             row["v2_evidence"] = {
                 "protocol": EVIDENCE_PROTOCOL, "source_time": frame.timestamp,
@@ -141,4 +145,5 @@ class RuntimeV2:
 
     def summary(self):
         return {"v2_protocol": PROTOCOL, "v2_crop_plans": dict(self.crop_plans),
+                "v2_crop_actions": dict(self.crop_actions),
                 "v2_motion_distributions": self.motion_records, "v2_aligned_context_frames": self.road_records}

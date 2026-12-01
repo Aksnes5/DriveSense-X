@@ -25,6 +25,7 @@ class V2Options:
     cost_profile: str | None = None
     reserve_ms: float = 0.0
     crop_budget_ms: float | None = None
+    vru_reserve: int = 0
     events: bool = False
     road_replay: str | None = None
     road_head: str | None = None
@@ -43,6 +44,10 @@ class V2Options:
             raise ValueError("Invalid V2 motion mode")
         if self.crop_policy not in ("baseline", "value", "random"):
             raise ValueError("Invalid V2 crop policy")
+        if type(self.vru_reserve) is not int or not 0 <= self.vru_reserve <= 4:
+            raise ValueError("V2 road crop reservation must be between 0 and 4")
+        if self.vru_reserve and self.crop_policy == "baseline":
+            raise ValueError("Road crop reservation requires a budgeted value or random policy")
         for key in ("trace", "relations", "events", "road_feedback", "allow_synthetic_cost", "capture_training"):
             if type(getattr(self, key)) is not bool:
                 raise ValueError(f"v2.{key} must be boolean")

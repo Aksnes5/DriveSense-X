@@ -178,6 +178,7 @@
       "cache": true,
       "expect": {
         "v2_crops": "random",
+        "v2_vru_reserve": 0,
         "v2_random_applied": true
       },
       "overrides": {
@@ -185,7 +186,8 @@
           "protocol": "drivesense-v2-research-v1",
           "crop_policy": "random",
           "cost_profile": "../artifacts/v2/cost-profile.json",
-          "crop_budget_ms": 60
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
         }
       }
     },
@@ -194,6 +196,7 @@
       "cache": true,
       "expect": {
         "v2_crops": "value",
+        "v2_vru_reserve": 0,
         "v2_value_applied": true
       },
       "overrides": {
@@ -202,7 +205,47 @@
           "crop_policy": "value",
           "cost_profile": "../artifacts/v2/cost-profile.json",
           "value_checkpoint": "../runs/v2/value.json",
-          "crop_budget_ms": 60
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
+        }
+      }
+    },
+    "crops-random-road-reserve": {
+      "label": "Equal-budget random control with one road-priority crop",
+      "cache": true,
+      "expect": {
+        "v2_crops": "random",
+        "v2_random_applied": true,
+        "v2_vru_reserve": 1
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "random",
+          "cost_profile": "../artifacts/v2/cost-profile.json",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1
+        }
+      }
+    },
+    "crops-value-road-reserve": {
+      "label": "Causal crop value and bounded pedestrian or rider priority",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_vru_reserve": 1
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "cost_profile": "../artifacts/v2/cost-profile.json",
+          "value_checkpoint": "../runs/v2/value.json",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1
         }
       }
     },
@@ -294,6 +337,7 @@
           "motion_checkpoint": "../runs/v2/motion-joint.json",
           "crop_policy": "value",
           "cost_profile": "../artifacts/v2/cost-profile.json",
+          "reserve_ms": 8,
           "value_checkpoint": "../runs/v2/value-joint.json",
           "events": true
         }

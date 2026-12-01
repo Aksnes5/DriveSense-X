@@ -3,7 +3,7 @@
 from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from copy import deepcopy
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from math import ceil, isfinite
 from numbers import Real
 from random import Random
@@ -16,6 +16,10 @@ COUNTERFACTUAL_PROTOCOL = "drivesense-v2-crop-counterfactual-v1"
 MINING_PROTOCOL = "drivesense-v2-crop-value-mining-v1"
 VALUE_PROTOCOL = "drivesense-v2-crop-value-v1"
 COST_PROTOCOL = "drivesense-v2-crop-cost-v1"
+ENCODER_COST_SCOPE = "encoder_pipeline_only"
+ROAD_PRIORITIES = ("reobservation_candidate", "new_or_uninitialized", "ambiguous_identity")
+CROP_LIMIT_STATUSES = frozenset({"budget", "hard_limit", "cost_or_deadline_limit", "deadline_exhausted",
+                                 "deadline_after_planning"})
 VALUE_FEATURES = (
     "ambiguity", "motion_uncertainty", "history_age", "history_quality", "misses",
     "overlap", "confidence", "protected", "component_size", "component_selected",
@@ -53,6 +57,7 @@ class CropCandidate:
     overlap: float = 0.0
     confidence: float = 0.0
     protected: bool = False
+    road_priority: str | None = None
 
     def __post_init__(self):
         for name in ("index", "component", "misses"):
@@ -63,6 +68,8 @@ class CropCandidate:
             _check_real(getattr(self, name), name)
         if type(self.protected) is not bool:
             raise ValueError("Invalid protected flag")
+        if self.road_priority is not None and self.road_priority not in ROAD_PRIORITIES:
+            raise ValueError("Unknown road crop priority")
 
 
 def _candidate_map(candidates):
@@ -350,11 +357,19 @@ class CostProfile:
     kind: str
     p95_ms: tuple[tuple[int, float], ...]
     sample_counts: tuple[tuple[int, int], ...]
+    scope: str = "declared_full_action"
+    capture_sha256: str | None = None
 
     def __post_init__(self):
         _check_signature(self.signature)
         if self.kind not in ("synthetic", "measured"):
             raise ValueError("Crop cost requires synthetic or measured provenance")
+        if self.scope not in ("declared_full_action", ENCODER_COST_SCOPE):
+            raise ValueError("Unknown crop measurement scope")
+        if self.scope == ENCODER_COST_SCOPE and self.kind != "measured":
+            raise ValueError("An encoder capture requires measured input")
+        if self.scope == ENCODER_COST_SCOPE or self.capture_sha256 is not None:
+            _check_signature(self.capture_sha256)
         counts = tuple(size for size, _ in self.p95_ms)
         if not counts or tuple(sorted(set(counts))) != counts:
             raise ValueError("Crop cost knots must be distinct and increasing")
@@ -371,7 +386,7 @@ class CostProfile:
 
     @classmethod
     def calibrate(cls, measurements: Sequence[CostMeasurement], signature: str, *,
-                  kind: str, minimum_samples: int | None = None):
+                  kind: str, minimum_samples: int | None = None, scope="declared_full_action", capture_sha256=None):
         if kind not in ("synthetic", "measured"):
             raise ValueError("Crop cost requires synthetic or measured provenance")
         floor = 20 if kind == "measured" else 1
@@ -390,7 +405,7 @@ class CostProfile:
             previous = max(previous, sorted(times)[rank])
             knots.append((size, previous))
             counts.append((size, len(times)))
-        return cls(signature, kind, tuple(knots), tuple(counts))
+        return cls(signature, kind, tuple(knots), tuple(counts), scope=scope, capture_sha256=capture_sha256)
 
     def estimate(self, crops):
         _check_integer(crops, "requested crop count")
@@ -421,6 +436,7 @@ class CropStep:
     status: str
     value: float | None = None
     estimated_ms: float | None = None
+    road_priority: str | None = None
 
 
 @dataclass(frozen=True)
@@ -429,6 +445,7 @@ class CropDecision:
     reason: str
     estimated_ms: float | None
     trace: tuple[CropStep, ...]
+    dispatch_remaining_ms: float | None = None
 
 
 def plan_crops(
@@ -437,6 +454,7 @@ def plan_crops(
     cost: CostProfile | None = None, seed: int = 0, reserve_ms: float = 0.0,
     expected_model_signature: str | None = None, expected_cost_signature: str | None = None,
     allow_synthetic: bool = False, random_count: int | None = None,
+    vru_reserve: int = 0, dispatch_clock: Callable[[], float] | None = None,
 ) -> CropDecision:
     """Greedily recalculate crop value after each selection in a competition component.
 
@@ -452,13 +470,14 @@ def plan_crops(
             raise ValueError("Reference crop count belongs only to random control")
     if hard_limit is not None:
         _check_integer(hard_limit, "crop hard limit")
+    _check_integer(vru_reserve, "road crop reservation")
     if remaining_ms is not None:
         _check_real(remaining_ms, "remaining budget", minimum=None)
     _check_real(reserve_ms, "reserve")
     maximum = min(len(candidates), hard_limit) if hard_limit is not None else len(candidates)
     if remaining_ms is not None and remaining_ms <= reserve_ms:
         return CropDecision((), "deadline_exhausted", 0.0,
-                            tuple(CropStep(index, "deadline_exhausted") for index in sorted(by_index)))
+                            tuple(CropStep(index, "deadline_exhausted") for index in sorted(by_index)), remaining_ms)
 
     reason = None
     cost_compatible = (cost is not None and cost.signature == expected_cost_signature
@@ -467,22 +486,47 @@ def plan_crops(
         reason = "fallback_unverified_cost"
     elif policy == "value" and (model is None or model.signature != expected_model_signature):
         reason = "fallback_unverified_value"
-    permitted = maximum
-    if cost_compatible:
+    def capacity(time_left):
+        if time_left is not None and time_left <= reserve_ms:
+            return 0
+        if not cost_compatible:
+            return maximum
         feasible = (count for count, elapsed in cost.p95_ms
-                    if remaining_ms is None or elapsed + reserve_ms <= remaining_ms)
-        permitted = min(permitted, max(feasible, default=0))
+                    if time_left is None or elapsed + reserve_ms <= time_left)
+        return min(maximum, max(feasible, default=0))
 
-    def fallback_requests():
-        requests = fallback(permitted) if callable(fallback) else fallback[:permitted]
-        if len(requests) > permitted:
+    permitted = capacity(remaining_ms)
+
+    def fallback_requests(cap):
+        requests = fallback(cap) if callable(fallback) else fallback[:cap]
+        if len(requests) > cap:
             raise ValueError("Heuristic fallback exceeded the permitted crop budget")
         return _selection(requests, by_index)
 
+    def finish(selected, trace, chosen_reason):
+        final_ms = dispatch_clock() if dispatch_clock is not None else remaining_ms
+        if final_ms is not None:
+            _check_real(final_ms, "dispatch budget", minimum=None)
+            if remaining_ms is not None:
+                final_ms = min(final_ms, remaining_ms)
+        final_cap = capacity(final_ms)
+        if len(selected) > final_cap:
+            before = set(selected)
+            selected = fallback_requests(final_cap) if chosen_reason.startswith("fallback_") else selected[:final_cap]
+            after = set(selected)
+            revoked, added = before - after, after - before
+            trace = tuple(replace(step, status="deadline_after_planning", estimated_ms=None)
+                          if step.index in revoked else replace(step, status="heuristic")
+                          if step.index in added else step for step in trace)
+            if not selected:
+                chosen_reason = "deadline_after_planning"
+        return CropDecision(tuple(sorted(selected)), chosen_reason,
+                            cost.estimate(len(selected)) if cost_compatible else None, tuple(trace), final_ms)
+
     if reason:
-        requested = fallback_requests()
+        requested = fallback_requests(permitted)
         trace = tuple(CropStep(index, "heuristic" if index in requested else reason) for index in sorted(by_index))
-        return CropDecision(requested, reason, cost.estimate(len(requested)) if cost_compatible else None, trace)
+        return finish(requested, trace, reason)
 
     if policy == "random":
         choices = sorted(by_index)
@@ -490,15 +534,20 @@ def plan_crops(
         # Preserve the same explicit protected-class allocation when comparing policies.
         choices.sort(key=lambda index: not by_index[index].protected)
         count = min(random_count, permitted) if random_count is not None else permitted
-        requested = tuple(sorted(choices[:count]))
-        trace = tuple(CropStep(index, "random" if index in requested else "budget") for index in sorted(by_index))
-        return CropDecision(requested, "random", cost.estimate(len(requested)), trace)
+        reserve = sorted((index for index in choices if by_index[index].road_priority),
+                         key=lambda index: ROAD_PRIORITIES.index(by_index[index].road_priority))[:min(count, vru_reserve)]
+        reserved = set(reserve)
+        requested = (*reserve, *(index for index in choices if index not in reserved))[:count]
+        trace = tuple(CropStep(index, "road_reserved" if index in reserved else "random" if index in requested
+                               else "budget", road_priority=by_index[index].road_priority) for index in sorted(by_index))
+        return finish(requested, trace, "random")
 
     component_sizes = Counter(candidate.component for candidate in candidates)
     component_selected = Counter()
     remaining = dict(by_index)
     selected = []
     trace = []
+    reserved_total = 0
     while remaining and len(selected) < permitted:
         predictions = {
             index: model.predict(_features(
@@ -508,22 +557,29 @@ def plan_crops(
             for index, item in remaining.items()
         }
         if any(not isfinite(value) for value in predictions.values()):
-            requested = fallback_requests()
+            requested = fallback_requests(permitted)
             trace = tuple(CropStep(index, "heuristic" if index in requested else "fallback_nonfinite_value")
                           for index in sorted(by_index))
-            return CropDecision(requested, "fallback_nonfinite_value", cost.estimate(len(requested)), trace)
-        best = min(remaining, key=lambda index: (not remaining[index].protected, -predictions[index], index))
+            return finish(requested, trace, "fallback_nonfinite_value")
+        road = [index for index, item in remaining.items() if item.road_priority] if reserved_total < vru_reserve else []
+        if road:
+            best = min(road, key=lambda index: (ROAD_PRIORITIES.index(remaining[index].road_priority),
+                                               -predictions[index], index))
+            reserved_total += 1
+        else:
+            best = min(remaining, key=lambda index: (not remaining[index].protected, -predictions[index], index))
         candidate = remaining[best]
         benefit = predictions[best]
-        if benefit <= 0 and not candidate.protected:
-            trace.extend(CropStep(index, "nonpositive_value", predictions[index]) for index in sorted(remaining))
+        if benefit <= 0 and not candidate.protected and not road:
+            trace.extend(CropStep(index, "nonpositive_value", predictions[index], road_priority=remaining[index].road_priority)
+                         for index in sorted(remaining))
             remaining.clear()
             break
         selected.append(best)
         component_selected[candidate.component] += 1
         del remaining[best]
-        trace.append(CropStep(best, "protected" if candidate.protected else "positive_value",
-                              benefit, cost.estimate(len(selected))))
+        status = "road_reserved" if road else "protected" if candidate.protected else "positive_value"
+        trace.append(CropStep(best, status, benefit, cost.estimate(len(selected)), candidate.road_priority))
     budget_status = "hard_limit" if permitted == maximum else "cost_or_deadline_limit"
-    trace.extend(CropStep(index, budget_status) for index in sorted(remaining))
-    return CropDecision(tuple(sorted(selected)), "value", cost.estimate(len(selected)), tuple(trace))
+    trace.extend(CropStep(index, budget_status, road_priority=remaining[index].road_priority) for index in sorted(remaining))
+    return finish(selected, trace, "value")

@@ -88,7 +88,7 @@ def test_paced_pairs_include_deadline_misses_on_the_same_road_population(tmp_pat
     candidate[0]["appearance_work"]["encoded_crops"] = 0
     result = compare_roads(write_run(tmp_path / "full.jsonl", manifest, baseline),
                            write_run(tmp_path / "candidate.jsonl", manifest, candidate), truth,
-                           samples=80)
+                           samples=80, service_episodes=True)
     assert result["planned_frames"] == 6
     assert result["deadline_outcomes"]["timely"]["difference"] == pytest.approx(-2 / 6)
     assert result["deadline_outcomes"]["timely"]["paired_sequence_bootstrap_95"] == pytest.approx([-2 / 6] * 2)
@@ -97,6 +97,9 @@ def test_paced_pairs_include_deadline_misses_on_the_same_road_population(tmp_pat
     assert result["strata"]["all"]["late_frame"]["candidate_count"] == 1
     assert result["strata"]["all"]["dropped_frame"]["candidate_count"] == 1
     assert "resource_pressure_diagnostic" not in result["strata"]
+    episodes = result["service_episodes"]["cohorts"]["reappeared_after_annotated_occlusion"]["all"]
+    confirmation = episodes["within_horizon"]["service_ms"]["100"]["unique_confirmation"]
+    assert episodes["episodes"] == 2 and confirmation["hit"]["difference"] == -1.
 
 
 @pytest.mark.parametrize(("change", "error"), [

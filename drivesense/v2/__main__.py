@@ -3,7 +3,7 @@ from argparse import ArgumentParser
 from pathlib import Path
 
 from ..core import load_config
-from ..datasets.common import json_line, read_json, write_json
+from ..datasets.common import digest_file, json_line, read_json, write_json
 from .binding import cost_signature
 from .value import CostMeasurement, CostProfile
 
@@ -16,13 +16,25 @@ def profile_cost(args):
     signature = cost_signature(cfg)
     if records.get("signature") != signature:
         raise ValueError("Measurements do not identify this exact device/encoder configuration")
-    profile = CostProfile.calibrate([CostMeasurement(**row) for row in records["measurements"]], signature,
-                                    kind=args.kind)
+    if args.output.exists():
+        raise ValueError("Choose a fresh crop-cost profile output")
+    rows = [CostMeasurement(**row) for row in records["measurements"]]
+    scope, capture = "declared_full_action", None
+    if "protocol" in records or "scope" in records:
+        from .cost_capture import CAPTURE_SCOPE, validate_capture_evidence
+
+        validate_capture_evidence(records, rows)
+        scope, capture = CAPTURE_SCOPE, digest_file(args.measurements)["sha256"]
+    profile = CostProfile.calibrate(rows, signature, kind=args.kind, scope=scope, capture_sha256=capture)
+    if capture and (records.get("sample_counts") != [list(row) for row in profile.sample_counts]
+                    or records.get("p95_ms") != [list(row) for row in profile.p95_ms]):
+        raise ValueError("Captured p95 or bin support differs from recalibration")
     write_json(args.output, profile.to_dict())
     return {"output": str(args.output), "kind": profile.kind}
 
 
 def parser():
+    from .cost_capture import add_arguments as add_cost_capture_arguments, capture_cost
     from .mining import add_commands
     from .value_mining import (add_value_mining_arguments, add_value_training_arguments,
                                mine_crop_value, train_crop_value)
@@ -41,6 +53,10 @@ def parser():
     signature = commands.add_parser("cost-signature", help="Identify the allocated profiling environment")
     signature.add_argument("--config", type=Path, required=True)
     signature.set_defaults(handler=lambda arg: {"signature": cost_signature(load_config(arg.config))})
+
+    capture = commands.add_parser("capture-cost", help="Measure scoped crop cost on a verified fixed detection cache")
+    add_cost_capture_arguments(capture)
+    capture.set_defaults(handler=capture_cost)
 
     profile = commands.add_parser("profile-cost", help="Calibrate a conservative batch-cost table")
     for option in ("config", "measurements", "output"):

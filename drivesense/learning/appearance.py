@@ -185,11 +185,24 @@ class AppearanceEncoder:
         return np.stack(crops)
 
     def tensor_inputs(self, frame_rgb, boxes):
-        torch = torch_module()
+        return self._to_device(torch_module(), self.crop_inputs(frame_rgb, boxes))
+
+    def _to_device(self, torch, pixels):
         dtype = torch.float16 if self.precision == "fp16" else torch.float32
-        return torch.from_numpy(self.crop_inputs(frame_rgb, boxes)).to(self.device, dtype=dtype)
+        return torch.from_numpy(pixels).to(self.device, dtype=dtype)
+
+    @staticmethod
+    def _to_host(features):
+        return features.float().cpu().numpy()
 
     def __call__(self, frame_rgb, boxes) -> np.ndarray:
+        return self._encode(frame_rgb, boxes)
+
+    def encode_phases(self, frame_rgb, boxes, phase) -> np.ndarray:
+        """Run the same encoder path with an explicit profiler around each phase."""
+        return self._encode(frame_rgb, boxes, phase=phase)
+
+    def _encode(self, frame_rgb, boxes, *, phase=None) -> np.ndarray:
         torch = torch_module()
         boxes = list(boxes)
         if not boxes:
@@ -197,13 +210,18 @@ class AppearanceEncoder:
         result = []
         with torch.inference_mode():
             for offset in range(0, len(boxes), self.batch_size):
-                tensor = self.tensor_inputs(frame_rgb, boxes[offset:offset + self.batch_size])
+                batch = boxes[offset:offset + self.batch_size]
+                if phase is None:
+                    tensor = self.tensor_inputs(frame_rgb, batch)
+                else:
+                    pixels = phase("preprocess_ms", self.crop_inputs, frame_rgb, batch)
+                    tensor = phase("transfer_ms", self._to_device, torch, pixels)
                 precision = torch.autocast("cuda", dtype=torch.float16) if self.precision == "amp" else nullcontext()
                 with precision:
-                    features = self.model(tensor)
+                    features = self.model(tensor) if phase is None else phase("forward_ms", self.model, tensor)
                 self.forward_calls += 1
-                result.append(features.float().cpu().numpy())
-        return np.concatenate(result)
+                result.append(self._to_host(features) if phase is None else phase("output_ms", self._to_host, features))
+        return np.concatenate(result) if phase is None else phase("output_ms", np.concatenate, result)
 
     encode = __call__
 

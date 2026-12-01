@@ -2,6 +2,7 @@ import json
 import random
 from copy import deepcopy
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -24,6 +25,68 @@ MODEL = "a" * 64
 COST = "b" * 64
 SNAPSHOT = "c" * 64
 INPUT = "d" * 64
+
+
+def test_road_reservation_uses_existing_budget_and_never_survives_a_missed_dispatch_deadline():
+    cost = CostProfile(COST, "synthetic", ((1, 10.), (2, 20.)), ((1, 1), (2, 1)))
+    model = SimpleNamespace(signature=MODEL, predict=lambda features: features[6] - .6)
+    candidates = [CropCandidate(0, 0, confidence=.9),
+                  CropCandidate(1, 1, confidence=.4, road_priority="reobservation_candidate"),
+                  CropCandidate(2, 2, confidence=.5, road_priority="ambiguous_identity")]
+    inputs = {"policy": "value", "remaining_ms": 25., "reserve_ms": 2., "fallback": (),
+              "model": model, "cost": cost, "expected_model_signature": MODEL,
+              "expected_cost_signature": COST, "allow_synthetic": True}
+    assert plan_crops(candidates, hard_limit=1, **inputs).requested == (0,)
+    prioritized = plan_crops(candidates, hard_limit=1, vru_reserve=1, **inputs)
+    assert prioritized.requested == (1,)
+    assert prioritized.trace[0].status == "road_reserved"
+    assert prioritized.trace[0].value < 0
+    reduced = plan_crops(candidates, hard_limit=2, vru_reserve=1, dispatch_clock=lambda: 15., **inputs)
+    assert reduced.requested == (1,)
+    assert {s.index: s.status for s in reduced.trace}[0] == "deadline_after_planning"
+    expired = plan_crops(candidates, hard_limit=2, vru_reserve=1, dispatch_clock=lambda: 1., **inputs)
+    assert expired.requested == () and expired.estimated_ms == 0.
+    assert expired.reason == "deadline_after_planning"
+    random_control = plan_crops(candidates, hard_limit=1, vru_reserve=1, **(inputs | {"policy": "random"}))
+    assert random_control.requested == (1,)
+
+
+def test_vru_reservation_is_visible_in_tracker_and_does_not_substitute_bicycle_for_rider():
+    from drivesense.datasets.bdd100k import TRACK_CLASSES
+    from drivesense.tracking import Detection, TrackerConfig
+    from drivesense.v2.config import V2Options
+    from drivesense.v2.tracker import V2Tracker
+
+    cost = CostProfile(COST, "synthetic", ((1, 1.),), ((1, 1),))
+    model = SimpleNamespace(signature=MODEL, predict=lambda features: features[6])
+    opts = V2Options(crop_policy="value", value_checkpoint="value.json", cost_profile="cost.json",
+                     vru_reserve=1, allow_synthetic_cost=True, trace=True)
+    tracker = V2Tracker(TrackerConfig(max_features=1), options=opts, cost=cost, value=model)
+    tracker.expected_value_signature, tracker.expected_cost_signature = MODEL, COST
+    calls = []
+
+    def encode(image, boxes):
+        calls.extend(boxes.tolist())
+        return np.ones((len(boxes), 2))
+
+    image = np.zeros((100, 100, 3), np.uint8)
+    boxes = [Detection((0, 0, 20, 20), .99, TRACK_CLASSES.index("bicycle")),
+             Detection((25, 0, 45, 20), .7, TRACK_CLASSES.index("pedestrian"))]
+    tracker.update(boxes, 0., image, encode)
+    assert calls == [[25., 0., 45., 20.]]
+    assert tracker.last_action.encoded_crops == (1,)
+    assert [item.road_priority for item in tracker.last_crop_inputs] == [None, "new_or_uninitialized"]
+    assert tracker.last_action.crop_steps[0].status == "road_reserved"
+
+
+def test_value_rejection_is_not_reported_as_a_hard_crop_limit():
+    cost = CostProfile(COST, "synthetic", ((1, 1.),), ((1, 1),))
+    model = SimpleNamespace(signature=MODEL, predict=lambda _features: -.1)
+    decision = plan_crops([CropCandidate(0, 0)], policy="value", hard_limit=1,
+                          remaining_ms=3., fallback=(), cost=cost, model=model,
+                          expected_cost_signature=COST, expected_model_signature=MODEL, allow_synthetic=True)
+    assert decision.requested == ()
+    assert decision.trace[0].status == "nonpositive_value"
 
 
 def sample(*, frame=0, value=1, ambiguity=.4, selected=(), opportunities=2):
