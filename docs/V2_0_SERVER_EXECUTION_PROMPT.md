@@ -176,6 +176,8 @@ python -m drivesense.v2.road_crop_wait --baseline "$WAIT_REF" --candidate "$WAIT
 
 如果配对轨迹显示等待改变了实际编码对象，用同一快照的离线干预区分当帧和记忆传到后续的身份变化。下面沿用待审矩阵的 `max_features=4`、一个预留名额及 `reserve_ms=8`。`--budget 60:60` 给两臂提供相同的规划及派发前余量。若要检查预算收缩，事前另登记 `--budget 60:40`，或多次传入 `--budget` 以原生帧序号循环取值。每一种登记使用独立文件名。`CORE` 中的 crop 策略维持训练用的 `baseline`，matcher 和反馈项必须与价值 checkpoint 对应。
 
+若服务器只有可信检测缓存，可复制 `CORE` 作为回放配置并把 `detector.weights` 设为 `null`。使用原来的 cache pin，其余检测字段和精度沿用缓存配置。回放仍需原始图像和匹配的外观权重。
+
 ~~~bash
 python -m drivesense.v2.road_wait_intervention --root "$BDD_ROOT" --index "$PREP/reid-dev.jsonl" \
   --policy "$POLICY" --detector-config "$CORE" --detection-cache "$VAL_CACHE" --cache-pin "$VAL_CACHE.pin.json" \

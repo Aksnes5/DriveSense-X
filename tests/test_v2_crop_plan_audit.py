@@ -263,6 +263,18 @@ def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tm
     assert witness_rows[1]["steps"][0]["crop_budget"] == {"planning_ms": 5., "dispatch_ms": 3.}
     assert all(row["sequence"] == "dev" for row in witness_rows[1:-1])
 
+    replay_cfg = tmp_path / "cache-only.json"
+    raw = read_json(cfg_path)
+    raw["detector"]["weights"] = None
+    write_json(replay_cfg, raw)
+    (tmp_path / "detector.pt").rename(tmp_path / "detector.fixture")
+    options.update({"detector-config": replay_cfg, "output": tmp_path / "wait-cache-only.json",
+                    "frame-witness": tmp_path / "wait-cache-only.jsonl"})
+    argv = ["road_wait_intervention", *(item for key, value in options.items() for item in (f"--{key}", str(value)))]
+    monkeypatch.setattr(sys, "argv", argv)
+    road_wait_intervention.main()
+    assert read_json(options["output"])["summary"] == report["summary"]
+
     options.update({"sequence": "sealed", "output": tmp_path / "must-not-write.json",
                     "frame-witness": tmp_path / "must-not-write.jsonl"})
     argv = ["road_wait_intervention", *(item for key, value in options.items() for item in (f"--{key}", str(value)))]
