@@ -8,6 +8,8 @@ The opt-in V2 profile studies missing-appearance association, calibrated motion 
 
 Run `python -B -m drivesense.v2.road_demo --format markdown` for a synthetic crossing walkthrough. The road research guide links this demonstration to paired BDD road evidence and held-out motion checks. [Road research guide](docs/V2_ROAD_RESEARCH_GUIDE.md)
 
+Run `python -B -m drivesense.v2.road_lab --study-trials 64` to reproduce delayed identity effects and compare bounded crop search with exhaustive synthetic allocation. [Road research guide](docs/V2_ROAD_RESEARCH_GUIDE.md)
+
 ## Architecture
 
 ~~~mermaid

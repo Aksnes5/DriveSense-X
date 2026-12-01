@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from ..tracking.types import Box, validated_box
 
 if TYPE_CHECKING:
+    from .crop_search import CropSearchEvidence
     from .value import CropStep
 
 
@@ -55,6 +56,7 @@ class ActionTrace:
     decisions: tuple[tuple[int, str], ...] = ()
     crop_steps: tuple["CropStep", ...] = ()
     dispatch_remaining_ms: float | None = None
+    crop_search: "CropSearchEvidence | None" = None
 
 
 class TrackerSnapshot:

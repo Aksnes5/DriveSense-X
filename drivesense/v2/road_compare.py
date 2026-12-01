@@ -265,13 +265,21 @@ def _compare_episode_groups(first, second, sequences, seed, samples):
             left = [baseline[seq].get(kind, {}).get(stratum, {}) for seq in sequences]
             right = [candidate[seq].get(kind, {}).get(stratum, {}) for seq in sequences]
             population = [row.get("episodes", 0) for row in left]
-            if population != [row.get("episodes", 0) for row in right]:
+            coverage = [row.get("supported_episodes", 0) for row in left]
+            if (population != [row.get("episodes", 0) for row in right]
+                    or coverage != [row.get("supported_episodes", 0) for row in right]):
                 raise ValueError("Paired road service cohort denominator differs")
-            horizons = reports[kind].setdefault(stratum, {"episodes": sum(population), "within_horizon": {}})
+            horizons = reports[kind].setdefault(stratum, {
+                "episodes": sum(population), "supported_episodes": sum(coverage),
+                "sequences_with_support": sum(value > 0 for value in coverage), "within_horizon": {},
+                "supported_informative_within_horizon": {},
+            })
             for unit, times in group["within_horizon"].items():
                 horizons["within_horizon"][unit] = {}
+                horizons["supported_informative_within_horizon"][unit] = {}
                 for time, measures in times.items():
                     results = horizons["within_horizon"][unit].setdefault(time, {})
+                    informative = horizons["supported_informative_within_horizon"][unit].setdefault(time, {})
                     for metric in measures:
                         a, b = [[row.get("within_horizon", {}).get(unit, {}).get(time, {}).get(metric, {}) for row in arm]
                                 for arm in (left, right)]
@@ -283,14 +291,22 @@ def _compare_episode_groups(first, second, sequences, seed, samples):
                                            population, seed, samples)
                             for key in sorted(keys)
                         }
+                        informative[metric] = {
+                            label: sum(row.get("supported_informative_within_horizon", {}).get(unit, {})
+                                       .get(time, {}).get(metric, 0) for row in arm)
+                            for label, arm in (("baseline", left), ("candidate", right))
+                        }
     return {"protocol": first["protocol"], "cohort_population_sha256": first["cohort_population_sha256"],
             "denominator": "all_annotated_episode_starts_with_explicit_censoring", "cohorts": reports}
 
 
-def compare_roads(baseline, candidate, ground_truth, *, seed=19, samples=2000, service_episodes=False):
+def compare_roads(baseline, candidate, ground_truth, *, seed=19, samples=2000, service_episodes=False,
+                  service_horizons_ms=None):
     """Validate pairing before computing candidate-minus-baseline effects."""
     if type(seed) is not int or not 0 <= seed < 2**32 or type(samples) is not int or not 0 <= samples <= 20_000:
         raise ValueError("Choose a nonnegative seed and between 0 and 20000 bootstrap replicates")
+    if service_horizons_ms is not None and not service_episodes:
+        raise ValueError("Custom road service horizons require service episode evaluation")
     baseline, candidate = Path(baseline).resolve(), Path(candidate).resolve()
     if baseline == candidate:
         raise ValueError("Comparison needs two independently recorded result artifacts")
@@ -303,8 +319,9 @@ def compare_roads(baseline, candidate, ground_truth, *, seed=19, samples=2000, s
     if service_episodes:
         from .road_episodes import road_episode_reports
 
-        episode_a, road_a = road_episode_reports(baseline, ground_truth)
-        episode_b, road_b = road_episode_reports(candidate, ground_truth)
+        horizons = {} if service_horizons_ms is None else {"service_horizons_ms": tuple(service_horizons_ms)}
+        episode_a, road_a = road_episode_reports(baseline, ground_truth, **horizons)
+        episode_b, road_b = road_episode_reports(candidate, ground_truth, **horizons)
     else:
         supported = set(TRACK_CLASSES)
         if contract["detector"]["class_space"] == "coco":

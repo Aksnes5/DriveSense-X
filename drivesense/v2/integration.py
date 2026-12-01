@@ -16,11 +16,13 @@ class RuntimeV2:
         self.road = self.observer = None
         self.crop_plans = Counter()
         self.crop_actions = Counter()
+        self.crop_search = Counter()
         self.motion_records = self.road_records = 0
         self.deadline_ms = self.options.crop_budget_ms or cfg.latency_budget_ms
         self.road_confirmation = None
         self.road_current = {}
         self.formal = cfg.run_profile != "demo"
+        self.paced = cfg.replay_fps is not None
         verify_scope(tracker, scope, formal=self.formal)
         if self.options.events:
             from .observability import RoadObservability
@@ -55,6 +57,8 @@ class RuntimeV2:
             "v2_protocol": PROTOCOL, "v2_temporal": options.temporal, "v2_relations": options.relations,
             "v2_motion": options.motion, "v2_crops": options.crop_policy, "v2_events": options.events,
             "v2_road_feedback": options.road_feedback, "v2_vru_reserve": options.vru_reserve,
+            "v2_crop_optimizer": options.crop_optimizer,
+            "v2_value_target": options.value_target,
         }
 
     def provenance(self):
@@ -74,6 +78,7 @@ class RuntimeV2:
             "value_model_signature": getattr(self.tracker.value_model, "signature", None),
             "clock": "arrival_monotonic_seconds" if self.deadline_ms is None else "per_frame_monotonic_seconds",
             "late_update_policy": "late_processed_frame_updates_future_track_state",
+            "deadline_trace_protocol": "drivesense-v2-paced-cutoff-v1" if self.paced else None,
         }
 
     def frame_options(self, frame, arrival, started, replay):
@@ -103,6 +108,8 @@ class RuntimeV2:
         if action:
             self.crop_plans[action.reason] += 1
             self.crop_actions.update(step.status for step in action.crop_steps)
+            if action.crop_search is not None:
+                self.crop_search[action.crop_search.status] += 1
         if self.options.trace:
             row["v2_evidence"] = {
                 "protocol": EVIDENCE_PROTOCOL, "source_time": frame.timestamp,
@@ -145,5 +152,5 @@ class RuntimeV2:
 
     def summary(self):
         return {"v2_protocol": PROTOCOL, "v2_crop_plans": dict(self.crop_plans),
-                "v2_crop_actions": dict(self.crop_actions),
+                "v2_crop_actions": dict(self.crop_actions), "v2_crop_search": dict(self.crop_search),
                 "v2_motion_distributions": self.motion_records, "v2_aligned_context_frames": self.road_records}

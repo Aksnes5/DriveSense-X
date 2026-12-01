@@ -293,6 +293,12 @@ def test_tracker_adapter_replays_raw_boxes_without_committing_branches(tmp_path)
         manifest, first, second, {"kind": "sample", **rows[0].to_dict()},
         {"kind": "complete", "statistics": dict(miner.stat), "sequences": ["clip1"]},
     ]
+    # Old ledgers predate both the explicit road priority and the rollout fields.
+    for item in (first, second, items[3]):
+        for candidate in item.get("crop_candidates", item.get("candidates", ())):
+            candidate.pop("road_priority")
+        item.pop("future_delta", None)
+        item.pop("future_opportunities", None)
     rows_path.write_text("\n".join(json_line(item) for item in items) + "\n", encoding="utf-8")
     loaded, _, _ = read_crop_value_records(rows_path, policy)
     assert loaded == list(rows)

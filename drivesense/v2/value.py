@@ -11,6 +11,8 @@ from typing import TypeVar
 
 import numpy as np
 
+from .crop_search import CropSearchEvidence, search_crops
+
 
 COUNTERFACTUAL_PROTOCOL = "drivesense-v2-crop-counterfactual-v1"
 MINING_PROTOCOL = "drivesense-v2-crop-value-mining-v1"
@@ -242,9 +244,24 @@ def counterfactual_label(
     )
 
 
+def value_fit_rows(records, *, complete_rollouts_only):
+    return [record for record in records if record.opportunities and (
+        not complete_rollouts_only or record.future_delta is not None and record.future_opportunities
+    )]
+
+
+def value_label(record, future_weight):
+    """Use signed immediate gain, adding a normalized future term only when requested."""
+    if not future_weight:
+        return float(record.delta)
+    if record.future_delta is None or not record.future_opportunities:
+        raise ValueError("Rollout value has no witnessed future observations")
+    return record.delta + future_weight * record.future_delta / record.future_opportunities
+
+
 @dataclass(frozen=True)
 class CropValueModel:
-    """Standardized ridge regression fitted to signed single-frame benefits."""
+    """Standardized ridge regression fitted to signed appearance interventions."""
 
     signature: str
     centers: tuple[float, ...]
@@ -281,21 +298,32 @@ class CropValueModel:
                 or not all(isinstance(sequence, str) and sequence for sequence in sequences)
                 or sequences != sorted(set(sequences))):
             raise ValueError("Crop value checkpoint training sequences must be canonical")
+        target = source.get("value_target", "immediate")
+        if target not in ("immediate", "rollout"):
+            raise ValueError("Unknown crop value training target")
+        if target == "rollout":
+            _check_real(source.get("future_weight"), "rollout identity weight", minimum=0., maximum=5.)
+            if (source["future_weight"] <= 0 or type(source.get("rollout_frames")) is not int
+                    or not 1 <= source["rollout_frames"] <= 5
+                    or source.get("training_rows_basis") != "complete_witnessed_rollouts"):
+                raise ValueError("Invalid bounded-horizon crop value supervision")
 
     @classmethod
-    def fit(cls, records: Sequence[CounterfactualSample], signature: str, *, ridge: float = 1.0):
+    def fit(cls, records: Sequence[CounterfactualSample], signature: str, *, ridge: float = 1.0,
+            future_weight: float = 0., complete_rollouts_only: bool = False):
         _check_real(ridge, "ridge")
         if ridge == 0:
             raise ValueError("Ridge regularization must be positive")
-        eligible = [record for record in records if record.opportunities]
+        _check_real(future_weight, "rollout identity weight", maximum=5.)
+        eligible = value_fit_rows(records, complete_rollouts_only=complete_rollouts_only or bool(future_weight))
         if not eligible:
-            raise ValueError("No trustworthy single-frame identity outcomes for crop value training")
+            raise ValueError("No trustworthy identity outcomes for the selected crop value target")
         keys = {(row.sequence, row.frame_index, row.snapshot, row.detector_input, tuple(sorted(row.selected)), row.candidate)
                 for row in eligible}
         if len(keys) != len(eligible):
             raise ValueError("Duplicate crop interventions would change training weights")
         rows = np.asarray([record.feature_row() for record in eligible], dtype=np.float64)
-        targets = np.asarray([record.delta for record in eligible], dtype=np.float64)
+        targets = np.asarray([value_label(record, future_weight) for record in eligible], dtype=np.float64)
         centers = rows.mean(axis=0)
         scales = rows.std(axis=0)
         scales[scales < 1e-12] = 1.0
@@ -446,6 +474,7 @@ class CropDecision:
     estimated_ms: float | None
     trace: tuple[CropStep, ...]
     dispatch_remaining_ms: float | None = None
+    search: CropSearchEvidence | None = None
 
 
 def plan_crops(
@@ -455,14 +484,17 @@ def plan_crops(
     expected_model_signature: str | None = None, expected_cost_signature: str | None = None,
     allow_synthetic: bool = False, random_count: int | None = None,
     vru_reserve: int = 0, dispatch_clock: Callable[[], float] | None = None,
+    optimizer: str = "greedy", beam_width: int = 8, expansion_limit: int = 4096,
 ) -> CropDecision:
-    """Greedily recalculate crop value after each selection in a competition component.
+    """Recalculate crop value after selections, optionally searching the optional suffix.
 
     Remaining time is measured before crop extraction. Reserve is an additional
     caller allowance beyond costs represented in the supplied profile.
     """
     if policy not in ("value", "random"):
         raise ValueError("Unknown experimental crop policy")
+    if optimizer not in ("greedy", "beam") or optimizer != "greedy" and policy != "value":
+        raise ValueError("Bounded crop search requires the value policy")
     by_index = _candidate_map(candidates)
     if random_count is not None:
         _check_integer(random_count, "reference random count")
@@ -503,7 +535,7 @@ def plan_crops(
             raise ValueError("Heuristic fallback exceeded the permitted crop budget")
         return _selection(requests, by_index)
 
-    def finish(selected, trace, chosen_reason):
+    def finish(selected, trace, chosen_reason, *, search=None, rebuild=None, mandatory=0):
         final_ms = dispatch_clock() if dispatch_clock is not None else remaining_ms
         if final_ms is not None:
             _check_real(final_ms, "dispatch budget", minimum=None)
@@ -512,16 +544,21 @@ def plan_crops(
         final_cap = capacity(final_ms)
         if len(selected) > final_cap:
             before = set(selected)
-            selected = fallback_requests(final_cap) if chosen_reason.startswith("fallback_") else selected[:final_cap]
+            if rebuild is not None and final_cap >= mandatory:
+                selected, trace, search = rebuild(final_cap)
+            else:
+                selected = fallback_requests(final_cap) if chosen_reason.startswith("fallback_") else selected[:final_cap]
+                if search is not None:
+                    search = replace(search, expected_suffix_value=0.)
             after = set(selected)
             revoked, added = before - after, after - before
             trace = tuple(replace(step, status="deadline_after_planning", estimated_ms=None)
                           if step.index in revoked else replace(step, status="heuristic")
-                          if step.index in added else step for step in trace)
+                          if step.index in added and rebuild is None else step for step in trace)
             if not selected:
                 chosen_reason = "deadline_after_planning"
         return CropDecision(tuple(sorted(selected)), chosen_reason,
-                            cost.estimate(len(selected)) if cost_compatible else None, tuple(trace), final_ms)
+                            cost.estimate(len(selected)) if cost_compatible else None, tuple(trace), final_ms, search)
 
     if reason:
         requested = fallback_requests(permitted)
@@ -548,20 +585,52 @@ def plan_crops(
     selected = []
     trace = []
     reserved_total = 0
+    budget_status = "hard_limit" if permitted == maximum else "cost_or_deadline_limit"
+
+    def predict(item, component_count, total_count):
+        return model.predict(_features(item, component_sizes[item.component], component_count, total_count, remaining_ms))
+
+    def search_suffix():
+        prefix = tuple(selected)
+        original_trace = tuple(trace)
+        availability = None
+        if dispatch_clock is not None:
+            availability = lambda: capacity(dispatch_clock()) > len(prefix)
+        result = search_crops(remaining.values(), component_selected, permitted - len(prefix), predict,
+                              width=beam_width, expansion_limit=expansion_limit, has_time=availability)
+        if not result.by_depth:
+            return None, result.evidence
+
+        def rebuild(capacity):
+            path = result.best_within(capacity - len(prefix))
+            chosen = (*prefix, *path.indices)
+            steps = tuple(
+                CropStep(index, "searched_value", value, cost.estimate(position), remaining[index].road_priority)
+                for position, (index, value) in enumerate(zip(path.indices, path.marginals, strict=True), len(prefix) + 1)
+            )
+            admitted = set(path.indices)
+            status = budget_status if len(chosen) == permitted else "search_not_selected"
+            skipped = tuple(CropStep(index, status, road_priority=item.road_priority)
+                            for index, item in sorted(remaining.items()) if index not in admitted)
+            return chosen, (*original_trace, *steps, *skipped), replace(result.evidence, expected_suffix_value=path.total)
+
+        return rebuild, result.evidence
+
     while remaining and len(selected) < permitted:
-        predictions = {
-            index: model.predict(_features(
-                item, component_sizes[item.component], component_selected[item.component],
-                len(selected), remaining_ms,
-            ))
-            for index, item in remaining.items()
-        }
-        if any(not isfinite(value) for value in predictions.values()):
+        road = [index for index, item in remaining.items() if item.road_priority] if reserved_total < vru_reserve else []
+        search_failure = None
+        if optimizer == "beam" and not road and not any(item.protected for item in remaining.values()):
+            rebuild, search_failure = search_suffix()
+            if rebuild is not None:
+                chosen, steps, search = rebuild(permitted)
+                return finish(chosen, steps, "value", search=search, rebuild=rebuild, mandatory=len(selected))
+        predictions = {index: predict(item, component_selected[item.component], len(selected))
+                       for index, item in remaining.items()} if search_failure is None else {}
+        if search_failure is not None or any(not isfinite(value) for value in predictions.values()):
             requested = fallback_requests(permitted)
             trace = tuple(CropStep(index, "heuristic" if index in requested else "fallback_nonfinite_value")
                           for index in sorted(by_index))
-            return finish(requested, trace, "fallback_nonfinite_value")
-        road = [index for index, item in remaining.items() if item.road_priority] if reserved_total < vru_reserve else []
+            return finish(requested, trace, "fallback_nonfinite_value", search=search_failure)
         if road:
             best = min(road, key=lambda index: (ROAD_PRIORITIES.index(remaining[index].road_priority),
                                                -predictions[index], index))
@@ -580,6 +649,5 @@ def plan_crops(
         del remaining[best]
         status = "road_reserved" if road else "protected" if candidate.protected else "positive_value"
         trace.append(CropStep(best, status, benefit, cost.estimate(len(selected)), candidate.road_priority))
-    budget_status = "hard_limit" if permitted == maximum else "cost_or_deadline_limit"
     trace.extend(CropStep(index, budget_status, road_priority=remaining[index].road_priority) for index in sorted(remaining))
     return finish(selected, trace, "value")

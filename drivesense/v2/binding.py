@@ -153,6 +153,8 @@ def verify_scope(tracker, scope, *, formal):
         from ..learning.contract import sha256_string
 
         value = tracker.value_provenance
+        if (value or {}).get("value_target", "immediate") != tracker.v2_options.value_target:
+            raise ValueError("Crop value checkpoint target differs from the declared scheduling arm")
         if formal and tracker.value_model.signature != tracker.expected_value_signature:
             raise ValueError("Crop value checkpoint does not match the active matcher, feedback and appearance settings")
         if formal and (

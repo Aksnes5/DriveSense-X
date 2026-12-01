@@ -42,6 +42,25 @@ python -m drivesense.v2 train-value --input "$RUN/value-train.jsonl" --policy "$
 
 种子、λ、β、覆盖和正则从开发计划确定。为联合候选复制工作配置，先启用已经选定的 V2 temporal 和有资格的运动层，价值调度置 baseline，再从同一固定检测器重新挖 value 后拟合。开启语义反馈的运动训练配置须有有效 Road provider。T1-C 主入口学习单帧增量，长时只能使用另设的滚动干预实验。
 
+跨帧对照使用完整的共同见证。下面以 2 帧和权重 1 为预注册示例。分支在第一帧只改变指定 crop，余下帧使用同一个基线调度规则。开发集与训练集使用相同规则、不同固定缓存和不同序列。对同一原始身份出现多个可信旧 ID 的情况单独剪除并记录。发布前检查序列尾部、无可信未来观测以及实际支持比例。
+
+~~~bash
+python -m drivesense.v2 mine-value "${TRAIN_COMMON[@]}" --rollout-frames 2 \
+  --output "$RUN/value-rollout-train.jsonl"
+python -m drivesense.v2 train-value --input "$RUN/value-rollout-train.jsonl" --policy "$POLICY" \
+  --complete-rollouts-only --output "$RUN/value-rollout-immediate.json"
+python -m drivesense.v2 train-value --input "$RUN/value-rollout-train.jsonl" --policy "$POLICY" \
+  --future-weight 1 --complete-rollouts-only --output "$RUN/value-rollout.json"
+python -m drivesense.v2 mine-value --root "$BDD_ROOT" --index "$PREP/reid-dev.jsonl" --policy "$POLICY" \
+  --detector-config "$CORE" --detection-cache "$VAL_CACHE" --cache-pin "$VAL_CACHE.pin.json" \
+  --role development --observation-policy selective --rollout-frames 2 --output "$RUN/value-rollout-dev.jsonl"
+python -m drivesense.v2.value_audit --input "$RUN/value-rollout-dev.jsonl" --policy "$POLICY" \
+  --checkpoint "immediate=$RUN/value-rollout-immediate.json" \
+  --checkpoint "rollout=$RUN/value-rollout.json" --future-weight 1 --output "$RUN/value-rollout-audit.json"
+~~~
+
+同步更新实际实验矩阵的权重路径。先比较 `crops-value-matched-immediate` 与 `crops-value-rollout`，搜索和预留保持一致。再单独比较 `crops-value` 和 `crops-value-beam`。如需研究道路名额，在两个臂同时使用相同的已注册预留并检查全部类别护栏。真实时限收益只能用完整 paced 运行验证，编码前重选与撤销分别计入日志。
+
 ## S3 道路验证和开发矩阵
 
 授权道路数据后，以同一 policy 建 BDD drivable 索引。`BACKBONE_MANIFEST` 锁定本地 safetensors、预处理、DINO 尺寸和许可；预训练来源不清的模型只进入探索试验。`road_head` 与 `road_backbone` 都设置后才启用 live，`road_replay` 单独用于经验证的预计算质量回放。
@@ -52,6 +71,12 @@ python -m drivesense.v2.road extract-patches --root "$BDD_ROOT" --index "$RUN/ro
   --backbone-manifest "$BACKBONE_MANIFEST" --device "$DEVICE" --output "$RUN/road-patches.json"
 python -m drivesense.v2.road train-head --root "$BDD_ROOT" --index "$RUN/road-index.json" \
   --feature-manifest "$RUN/road-patches.json" --output "$RUN/road-head.json"
+python -m drivesense.v2.road extract-patches --root "$BDD_ROOT" --index "$RUN/road-index.json" \
+  --role development --video-policy "$POLICY" --backbone-manifest "$BACKBONE_MANIFEST" \
+  --device "$DEVICE" --output "$RUN/road-dev-patches.json"
+python -m drivesense.v2.road_semantic_audit --root "$BDD_ROOT" --index "$RUN/road-index.json" \
+  --policy "$POLICY" --feature-manifest "$RUN/road-dev-patches.json" --head "$RUN/road-head.json" \
+  --output "$RUN/road-semantic-dev.json"
 python -m drivesense.v2.road export-context --head "$RUN/road-head.json" \
   --backbone-manifest "$BACKBONE_MANIFEST" --source "$MOT_VAL" --policy "$POLICY" \
   --role development --device "$DEVICE" --output "$RUN/road-context-dev.json"
@@ -81,3 +106,16 @@ python -m drivesense.v2.road_episodes --tracks "$RUN/dev-paced/paced-v2.tracks.j
 ~~~
 
 在开发集作同序列对照、部署质量与资源护栏审查。按 [实验协议](V2_0_EXPERIMENT_PROTOCOL.md) 封存最终矩阵和评估工件。先以 `experiment-plan --seal-final` 结合确定的 case、policy、原始 source 和 GT 写 seal，再用 `run-experiments --evaluation-role final --final-seal "$SEAL"` 执行相同 case，并保留失败、错误与负结果。缓存 case 同时提交 cache 和 cache pin。T3 实验完全独立，先审双侧预测、时间、坐标与 [许可](V2_0_COOPERATIVE_PERCEPTION_FEASIBILITY.md)。结束后回传日志、协议、SHA、失败阶段和原始分母，等待后续授权。
+
+审计模式将 paced V2 工作配置的 `v2.trace` 设为真并在独立目录运行。保持真实相同的成本表和源。窗口从编码前最后一次预算检查到记录中的结果完成。trace 自身的测量开销随报告注明。运营点研究只使用开发序列，每个运行在根 `seed` 与 `v2.seed` 同时配置登记种子。先授时并确认 CPU/GPU 执行记录、可用卡和实验负载一致。
+
+~~~bash
+python -m drivesense.v2.deadline_audit --tracks "$RUN/traced/paced-v2.tracks.jsonl" \
+  --cost-profile "$RUN/cost-profile.json" --output "$RUN/deadline-budget-audit.json" --include-frames
+python -m drivesense.v2.road_frontier --study "$RUN/road-study.json" \
+  --ground-truth "$MOT_LABELS" --output "$RUN/road-operating-frontier.json"
+~~~
+
+`road-study.json` 使用协议 `drivesense-road-operating-study-v1`。注册 `seeds`、`reference`、`candidates`、`primary`、`protections` 和 `timely_max_loss_pp`。每个参考或候选对象有 `name` 和 `runs`，每个运行记 `seed`、`tracks` 与 `sha256`。终点可从 `cohort=reappeared_after_annotated_occlusion`、`stratum=class:pedestrian`、`metric=same_id_recovery`、`horizon_ms=400` 开始，再登记最低有效事件数和序列数。保护项还要写 `max_loss_pp`。用注册的开发集选择运营点，最终集终点和配置随后封存。
+
+启动 paced 质量对照前写明选用的候选、预算、种子、终点、类别护栏与退出门槛。每个 seed 用独立输出目录运行。结束后，按这份登记把实际发出的轨迹路径和 `sha256sum` 补入运营点研究清单。轨迹相对清单文件定位。若 `class:rider` 在当前固定 detector 下缺乏实际覆盖，在保护项报告证据不足。保留该结果，并按事前门槛判断是否有资格选用该配置。

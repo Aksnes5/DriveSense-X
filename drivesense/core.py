@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import os
 import platform
 import re
 import sys
@@ -14,6 +15,9 @@ from typing import Protocol
 import numpy as np
 
 from .datasets.common import digest_file, read_json
+
+
+PACED_HARDWARE_PROTOCOL = "drivesense-paced-hardware-v1"
 
 
 class ConfigurationError(ValueError):
@@ -281,6 +285,25 @@ class CudaMeasurements:
             if not torch.cuda.is_available():
                 raise ConfigurationError("CUDA is unavailable on the selected host")
             self.torch = torch
+
+    def paced_hardware(self) -> dict:
+        """Capture comparable runtime hardware characteristics before paced execution."""
+        host = {
+            "architecture": platform.machine(),
+            "processor": platform.processor() or platform.machine(),
+            "logical_cpus": len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count(),
+        }
+        result = {"protocol": PACED_HARDWARE_PROTOCOL, "host": host, "accelerator": None}
+        if self.torch is not None:
+            properties = self.torch.cuda.get_device_properties(self.device)
+            result["accelerator"] = {
+                "name": properties.name,
+                "total_memory_bytes": properties.total_memory,
+                "compute_capability": [properties.major, properties.minor],
+                "multiprocessors": properties.multi_processor_count,
+                "cuda_runtime": self.torch.version.cuda,
+            }
+        return result
 
     def start(self):
         if self.torch is not None:

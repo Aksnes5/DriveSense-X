@@ -595,6 +595,8 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
     manifest.update({"run_profile": cfg.run_profile, "effective_modules": modules})
     mode = "paced_replay" if replay is not None else "cache_replay" if cache_path is not None else "offline"
     manifest["measurement_mode"] = mode
+    if replay is not None and scope and scope.get("role") in ("development", "final"):
+        manifest["paced_hardware"] = timing.paced_hardware()
     if cfg.event_audit:
         manifest["detection_attribution"] = 1
     expected_modules = getattr(args, "expected_modules", {})

@@ -249,6 +249,92 @@
         }
       }
     },
+    "crops-value-beam": {
+      "label": "Bounded lookahead under the same causal value model and cap",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_crop_optimizer": "beam",
+        "v2_beam_applied": true,
+        "v2_vru_reserve": 0,
+        "v2_value_target": "immediate"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "value_checkpoint": "../runs/v2/value.json",
+          "cost_profile": "../artifacts/v2/cost-profile.json",
+          "crop_optimizer": "beam",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
+        }
+      }
+    },
+    "crops-value-beam-road-reserve": {
+      "label": "Lookahead after an unchanged protected pedestrian/rider prefix",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_crop_optimizer": "beam",
+        "v2_beam_applied": true,
+        "v2_vru_reserve": 1,
+        "v2_value_target": "immediate"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "value_checkpoint": "../runs/v2/value.json",
+          "cost_profile": "../artifacts/v2/cost-profile.json",
+          "crop_optimizer": "beam",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1
+        }
+      }
+    },
+    "crops-value-matched-immediate": {
+      "label": "Immediate benefit fitted on the complete rollout support",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_value_target": "immediate"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "value_checkpoint": "../runs/v2/value-rollout-immediate.json",
+          "cost_profile": "../artifacts/v2/cost-profile.json",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
+        }
+      }
+    },
+    "crops-value-rollout": {
+      "label": "Crop value supervised by the same rows plus normalized future effects",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_value_target": "rollout"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "value_target": "rollout",
+          "value_checkpoint": "../runs/v2/value-rollout.json",
+          "cost_profile": "../artifacts/v2/cost-profile.json",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
+        }
+      }
+    },
     "road-events": {
       "label": "Read-only BDD road diagnosis",
       "cache": true,

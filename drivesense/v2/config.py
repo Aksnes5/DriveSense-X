@@ -21,7 +21,11 @@ class V2Options:
     motion: str = "off"
     motion_checkpoint: str | None = None
     crop_policy: str = "baseline"
+    crop_optimizer: str = "greedy"
+    crop_beam_width: int = 8
+    crop_expansion_limit: int = 4096
     value_checkpoint: str | None = None
+    value_target: str = "immediate"
     cost_profile: str | None = None
     reserve_ms: float = 0.0
     crop_budget_ms: float | None = None
@@ -44,6 +48,11 @@ class V2Options:
             raise ValueError("Invalid V2 motion mode")
         if self.crop_policy not in ("baseline", "value", "random"):
             raise ValueError("Invalid V2 crop policy")
+        if self.crop_optimizer not in ("greedy", "beam") or self.crop_optimizer == "beam" and self.crop_policy != "value":
+            raise ValueError("V2 beam lookahead requires the value policy")
+        if (type(self.crop_beam_width) is not int or not 1 <= self.crop_beam_width <= 32
+                or type(self.crop_expansion_limit) is not int or not 1 <= self.crop_expansion_limit <= 65_536):
+            raise ValueError("Invalid bounded crop lookahead controls")
         if type(self.vru_reserve) is not int or not 0 <= self.vru_reserve <= 4:
             raise ValueError("V2 road crop reservation must be between 0 and 4")
         if self.vru_reserve and self.crop_policy == "baseline":
@@ -73,6 +82,8 @@ class V2Options:
             raise ValueError("Value scheduling requires value and profiled cost artifacts")
         if self.crop_policy != "value" and self.value_checkpoint:
             raise ValueError("V2 value checkpoint would be unused")
+        if self.value_target not in ("immediate", "rollout") or self.value_target == "rollout" and self.crop_policy != "value":
+            raise ValueError("Rollout supervision can only be selected for a value scheduler")
         if bool(self.road_head) != bool(self.road_backbone) or self.road_head and self.road_replay:
             raise ValueError("Select either aligned road replay or a matched live road head and backbone")
         if self.road_feedback and not (self.road_replay or self.road_head):

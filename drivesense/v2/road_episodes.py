@@ -160,6 +160,7 @@ class _Group:
     starts: Counter = field(default_factory=Counter)
     outcomes: Counter = field(default_factory=Counter)
     horizons: dict = field(default_factory=lambda: defaultdict(Counter))
+    supported_informative: Counter = field(default_factory=Counter)
 
     def add(self, episode, reason, disposition):
         self.counts["episodes"] += 1
@@ -171,13 +172,19 @@ class _Group:
         self.outcomes.update(episode.outcomes)
         for key, status in disposition.items():
             self.horizons[key][status] += 1
+            if episode.supported and status in ("hit", "unmet_with_observed_followup"):
+                self.supported_informative[key] += 1
 
     def report(self):
-        results = {}
+        results, informative = {}, {}
         for (unit, horizon, metric), counts in self.horizons.items():
             results.setdefault(unit, {}).setdefault(str(horizon), {})[metric] = dict(counts)
+            informative.setdefault(unit, {}).setdefault(str(horizon), {})[metric] = self.supported_informative[
+                (unit, horizon, metric)
+            ]
         return {**self.counts, "close_reasons": dict(self.closes), "first_frame_outcomes": dict(self.starts),
-                "observation_outcomes": dict(self.outcomes), "within_horizon": results}
+                "observation_outcomes": dict(self.outcomes), "within_horizon": results,
+                "supported_informative_within_horizon": informative}
 
 
 class _EpisodeLedger:

@@ -6,18 +6,21 @@ from hashlib import sha256
 import json
 from math import exp, isfinite
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image
 
-from ..datasets.common import atomic_file, digest_file
+from ..datasets.common import atomic_file, digest_file, file_name
 
 
 ROAD_PROTOCOL = "drivesense-drivable-context-v1"
 ROAD_SPATIAL_CONTRACT = "full-image-stretch-v1"
 INDEX_PROTOCOL = "drivesense-bdd-drivable-index-v1"
 HEAD_PROTOCOL = "drivesense-frozen-drivable-head-v1"
+PATCH_PROTOCOL = "drivesense-road-frozen-patches-v1"
+KEYFRAME_IDENTITY = "bdd100k-keyframe-10s"
 CLASSES = ("direct", "alternative", "background")
 ROLES = ("train", "development", "calibration", "final")
 
@@ -271,21 +274,29 @@ class FrozenPatchRoad:
 
 def _require_training_scope(root, source_scope, license_reference, source_hash, fit_videos,
                             fit_roles_sha256, evaluation_sequences, roles_sha256):
-    if (not license_reference or not fit_videos or fit_roles_sha256 != roles_sha256
+    if not fit_videos or fit_roles_sha256 != roles_sha256:
+        raise ValueError("road context lacks permission or a verified disjoint training-video manifest")
+    _, source_videos = _backbone_training_scope(root, source_scope, license_reference, source_hash)
+    all_fit = (*fit_videos, *source_videos)
+    if {v.casefold() for v in all_fit} & {v.casefold() for v in evaluation_sequences}:
+        raise ValueError("road model training scope is not disjoint")
+
+
+def _backbone_training_scope(root, source_scope, license_reference, source_hash):
+    if (not isinstance(license_reference, str) or not license_reference.strip()
             or not isinstance(source_scope, dict) or root is None):
         raise ValueError("road context lacks permission or a verified disjoint training-video manifest")
     path = _path(root, source_scope["path"])
-    if _digest(path) != _sha(source_scope["sha256"]):
+    raw = path.read_bytes()
+    if sha256(raw).hexdigest() != _sha(source_scope["sha256"]):
         raise ValueError("pretrained road model training membership changed")
-    audited = json.loads(path.read_text(encoding="utf-8"))
+    audited = json.loads(raw)
     if (audited.get("protocol") != "drivesense-road-source-scope-v1"
             or audited.get("model_sha256") != source_hash
             or not isinstance(audited.get("refinement_video_ids"), list) or not audited["refinement_video_ids"]
             or any(not isinstance(v, str) or not v for v in audited["refinement_video_ids"])):
         raise ValueError("pretrained road model has no audited fit scope")
-    all_fit = (*fit_videos, *audited["refinement_video_ids"])
-    if {v.casefold() for v in all_fit} & {v.casefold() for v in evaluation_sequences}:
-        raise ValueError("road model training scope is not disjoint")
+    return raw, tuple(audited["refinement_video_ids"])
 
 
 def _dino_manifest(backbone_manifest):
@@ -384,32 +395,74 @@ def _save_array(path, data):
         np.save(handle, data, allow_pickle=False)
 
 
-def export_frozen_patches(index, dataset_root, backbone_manifest, output, *, device="cpu"):
-    """Produce training features from actual indexed RGB, with source-file and backbone pins."""
-    path, root, output = Path(index), Path(dataset_root).resolve(), Path(output)
-    data = json.loads(path.read_text(encoding="utf-8"))
+def export_frozen_patches(index, dataset_root, backbone_manifest, output, *, device="cpu",
+                          role="train", split_policy=None, video_map=None, extra_roles=None):
+    """Export features for the chosen keyframe role with pixel and backbone identity."""
+    path, root, output = Path(index), Path(dataset_root).resolve(), Path(output).resolve()
+    if role not in ("train", "development") or (role == "development" and split_policy is None):
+        raise ValueError("frozen road patches require train or an explicit development video policy")
+    if split_policy is None and (video_map is not None or extra_roles is not None):
+        raise ValueError("supplemental road roles need the primary video policy")
+    data = (verified_road_index(path, root, split_policy, video_map=video_map, extra_roles=extra_roles)
+            if split_policy is not None else json.loads(path.read_text(encoding="utf-8")))
     if output.exists() or data.get("protocol") != INDEX_PROTOCOL:
         raise ValueError("frozen patch extraction needs a versioned index and fresh output")
-    provider, model_sha = load_dino_patches(backbone_manifest, device=device)
-    videos = {}
     features_root = output.with_suffix(".arrays")
     if features_root.exists():
         raise ValueError("road patch output directory already exists")
-    for sample in data["samples"]:
-        if sample["role"] != "train":
-            continue
-        image = _path(root, sample["image"])
-        if _digest(image) != sample["image_sha256"]:
-            raise ValueError("road keyframe changed after indexing")
-        with Image.open(image) as handle:
-            features = provider(np.asarray(handle.convert("RGB")))
-        file = features_root / f"{len(videos):08d}.npy"
-        _save_array(file, features)
-        videos[sample["video"]] = {"image_sha256": sample["image_sha256"], "sha256": _digest(file),
-                                   "patches": file.relative_to(output.parent).as_posix()}
-    _write(output, {"protocol": "drivesense-road-frozen-patches-v1", "spatial_contract": ROAD_SPATIAL_CONTRACT,
-                    "index_sha256": _digest(index), "feature_model_sha256": model_sha, "videos": videos})
-    return len(videos)
+    samples = [sample for sample in data["samples"] if sample["role"] == role]
+    if not samples:
+        raise ValueError(f"road index has no {role} keyframes")
+    verified = _dino_manifest(backbone_manifest)
+    manifest_path, _, source, model_sha = verified
+    manifest = {"protocol": PATCH_PROTOCOL, "spatial_contract": ROAD_SPATIAL_CONTRACT,
+                "index_sha256": _digest(index), "feature_model_sha256": model_sha, "role": role, "videos": {}}
+    source_scope_raw = None
+    if role == "development":
+        source_scope_raw, fit_videos = _backbone_training_scope(
+            manifest_path.parent, source.get("source_scope"), source.get("license_reference"), model_sha,
+        )
+        if {row["video"].casefold() for row in samples} & {name.casefold() for name in fit_videos}:
+            raise ValueError("road backbone training scope overlaps development video IDs")
+        manifest.update(roles_sha256=data["split_policy_sha256"], frame_identity=KEYFRAME_IDENTITY,
+                        backbone_manifest_sha256=_digest(manifest_path), license_reference=source["license_reference"])
+    provider, actual_model = load_dino_patches(backbone_manifest, device=device, verified=verified)
+    if model_sha != actual_model:
+        raise ValueError("road frozen patch adapter differs from the verified backbone")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".road-patches-", dir=output.parent) as staging:
+        arrays = Path(staging) / "arrays"
+        for number, sample in enumerate(samples):
+            image = _path(root, sample["image"])
+            if _digest(image) != sample["image_sha256"]:
+                raise ValueError("road keyframe changed after indexing")
+            with Image.open(image) as handle:
+                rgb = np.asarray(handle.convert("RGB"))
+            features = provider(rgb)
+            if features.ndim != 3 or min(features.shape) < 1 or not np.isfinite(features).all():
+                raise ValueError("road backbone must produce nonempty finite frozen patches")
+            file = arrays / f"{number:08d}.npy"
+            _save_array(file, features)
+            record = {"image_sha256": sample["image_sha256"], "sha256": _digest(file),
+                      "patches": (features_root / file.name).relative_to(output.parent).as_posix()}
+            if role == "development":
+                record["image_shape"] = list(rgb.shape[:2])
+            manifest["videos"][sample["video"]] = record
+        if source_scope_raw is not None:
+            scope = arrays / "source-scope.json"
+            scope.write_bytes(source_scope_raw)
+            manifest["source_scope"] = {
+                "path": (features_root / scope.name).relative_to(output.parent).as_posix(), "sha256": _digest(scope),
+            }
+        if output.exists() or features_root.exists():
+            raise ValueError("road patch output was created during feature export")
+        arrays.rename(features_root)
+        try:
+            _write(output, manifest)
+        except Exception:
+            features_root.rename(arrays)
+            raise
+    return len(manifest["videos"])
 
 
 
@@ -467,18 +520,93 @@ def export_context(head, backbone_manifest, source, policy, output, *, role, dev
 
 def _video_roles(split_policy):
     manifest = json.loads(Path(split_policy).read_text(encoding="utf-8"))
-    if manifest.get("version") != 1 or not {"train", "development", "final"} <= manifest.keys():
+    if (not isinstance(manifest, dict) or manifest.get("version") != 1
+            or not {"train", "development", "final"} <= manifest.keys()):
         raise ValueError("video policy requires version 1 and train, development and final")
     role_by_video = {}
     for role in ROLES:
-        for value in manifest.get(role, []):
-            if not isinstance(value, str) or not value or value.strip() != value:
+        values = manifest.get(role, [])
+        if not isinstance(values, list):
+            raise ValueError("road video policy roles need arrays of canonical video IDs")
+        for value in values:
+            if not isinstance(value, str) or value.strip() != value:
                 raise ValueError("invalid canonical video ID")
-            key = value.casefold()
+            key = file_name(value, "canonical road video ID").casefold()
             if key in role_by_video:
                 raise ValueError("road/track video roles overlap or contain duplicate IDs")
             role_by_video[key] = role
     return role_by_video
+
+
+def _road_roles(split_policy, video_map, extra_roles):
+    roles = _video_roles(split_policy)
+    if extra_roles is not None:
+        extras = _video_roles(extra_roles)
+        if roles.keys() & extras.keys():
+            raise ValueError("extra road roles must not reassign MOT videos")
+        roles.update(extras)
+    mapping = {} if video_map is None else json.loads(Path(video_map).read_text(encoding="utf-8"))
+    if not isinstance(mapping, dict):
+        raise ValueError("road video map must pair keyframe stems with canonical video IDs")
+    aliases = {file_name(key, "road keyframe stem").casefold(): file_name(value, "canonical road video ID")
+               for key, value in mapping.items()}
+    if len(aliases) != len(mapping):
+        raise ValueError("road video map has duplicate keyframe stems")
+    identity = {"split_policy_sha256": _digest(split_policy),
+                "extra_roles_sha256": _digest(extra_roles) if extra_roles is not None else None,
+                "video_map_sha256": _digest(video_map) if video_map is not None else None}
+    return roles, aliases, identity
+
+
+def _native_road_samples(root, roles, mapping):
+    seen = set()
+    for split in ("train", "val"):
+        images = root / "images" / "100k" / split
+        masks = root / "labels" / "drivable" / "masks" / split
+        for label in sorted(masks.glob("*.png")):
+            key = label.stem.casefold()
+            video = mapping.get(key, label.stem)
+            role = roles.get(video.casefold())
+            if key in roles and role != roles[key]:
+                raise ValueError("video alias cannot override an existing MOT split assignment")
+            if role is None:
+                continue  # Unresolved, never silently assigned to training.
+            if split != "train" and role == "train":
+                raise ValueError("predefined validation mask cannot enter a training role")
+            image = images / (label.stem + ".jpg")
+            if key in seen or video.casefold() in seen:
+                raise ValueError(f"missing image or duplicate source video: {label.name}")
+            seen.update((key, video.casefold()))
+            native_image = image.relative_to(root).as_posix()
+            native_mask = label.relative_to(root).as_posix()
+            _path(root, native_image)
+            _path(root, native_mask)
+            yield {"video": video, "role": role, "frame_identity": KEYFRAME_IDENTITY,
+                   "image": native_image, "mask": native_mask}
+
+
+def verified_road_index(index, dataset_root, split_policy, *, video_map=None, extra_roles=None):
+    """Verify completeness and identity of the indexed native keyframes without decoding them."""
+    root = Path(dataset_root).resolve()
+    roles, mapping, identity = _road_roles(split_policy, video_map, extra_roles)
+    data = json.loads(Path(index).read_text(encoding="utf-8"))
+    if (not isinstance(data, dict) or data.get("protocol") != INDEX_PROTOCOL
+            or any(data.get(key) != value for key, value in identity.items())
+            or not isinstance(data.get("samples"), list)):
+        raise ValueError("road index policy, supplemental roles or video map digest differs")
+    records = data["samples"]
+    sample_rows = list(_native_road_samples(root, roles, mapping))
+    if len(records) != len(sample_rows):
+        raise ValueError("road index does not cover the native enrolled keyframes")
+    for recorded, expected in zip(records, sample_rows):
+        if (not isinstance(recorded, dict) or set(recorded) != {*expected, "image_sha256", "mask_sha256"}
+                or {key: recorded[key] for key in expected} != expected):
+            raise ValueError("road index row does not match the native keyframe and role")
+        _sha(recorded["image_sha256"])
+        _sha(recorded["mask_sha256"])
+    if not any(row["role"] == "train" for row in records):
+        raise ValueError("road index has no training keyframes")
+    return data
 
 
 def build_bdd_road_index(dataset_root, split_policy, output, *, video_map=None, extra_roles=None):
@@ -488,41 +616,12 @@ def build_bdd_road_index(dataset_root, split_policy, output, *, video_map=None, 
     Optional extra video roles may add IDs absent from MOT, but cannot reassign MOT videos.
     """
     root = Path(dataset_root).resolve()
-    roles = _video_roles(split_policy)
-    if extra_roles is not None:
-        extras = _video_roles(extra_roles)
-        if roles.keys() & extras.keys():
-            raise ValueError("extra road roles must not reassign MOT videos")
-        roles.update(extras)
-    mapping = {} if video_map is None else json.loads(Path(video_map).read_text(encoding="utf-8"))
-    rows = []
-    seen = set()
-    for split in ("train", "val"):
-        images = root / "images" / "100k" / split
-        masks = root / "labels" / "drivable" / "masks" / split
-        for label in sorted(masks.glob("*.png")):
-            key = label.stem.casefold()
-            video = mapping.get(label.stem, label.stem)
-            role = roles.get(video.casefold())
-            if key in roles and role != roles[key]:
-                raise ValueError("video alias cannot override an existing MOT split assignment")
-            if role is None:
-                continue  # Unresolved, never silently assigned to training.
-            if split != "train" and role == "train":
-                raise ValueError("predefined validation mask cannot enter a training role")
-            image = images / (label.stem + ".jpg")
-            if not image.is_file() or key in seen or video.casefold() in seen:
-                raise ValueError(f"missing image or duplicate source video: {label.name}")
-            seen.update((key, video.casefold()))
-            rows.append({"video": video, "role": role, "frame_identity": "bdd100k-keyframe-10s",
-                         "image": image.relative_to(root).as_posix(), "image_sha256": _digest(image),
-                         "mask": label.relative_to(root).as_posix(), "mask_sha256": _digest(label)})
+    roles, mapping, identity = _road_roles(split_policy, video_map, extra_roles)
+    rows = [{**row, "image_sha256": _digest(root / row["image"]), "mask_sha256": _digest(root / row["mask"])}
+            for row in _native_road_samples(root, roles, mapping)]
     if not any(row["role"] == "train" for row in rows):
         raise ValueError("no training keyframes matched the video-level policy")
-    data = {"protocol": INDEX_PROTOCOL, "split_policy_sha256": _digest(split_policy),
-            "extra_roles_sha256": _digest(extra_roles) if extra_roles is not None else None,
-            "video_map_sha256": _digest(video_map) if video_map is not None else None,
-            "samples": rows}
+    data = {"protocol": INDEX_PROTOCOL, **identity, "samples": rows}
     _write(output, data)
     return data
 
@@ -581,9 +680,11 @@ def _road_training_samples(index, dataset_root, feature_manifest):
     index_path, feature_path = Path(index), Path(feature_manifest).resolve()
     data = json.loads(index_path.read_text(encoding="utf-8"))
     artifacts = json.loads(feature_path.read_text(encoding="utf-8"))
-    if (data.get("protocol") != INDEX_PROTOCOL or artifacts.get("protocol") != "drivesense-road-frozen-patches-v1"
+    if (data.get("protocol") != INDEX_PROTOCOL or artifacts.get("protocol") != PATCH_PROTOCOL
             or artifacts.get("spatial_contract") != ROAD_SPATIAL_CONTRACT):
         raise ValueError("road index or frozen patches protocol mismatch")
+    if artifacts.get("role", "train") != "train":
+        raise ValueError("road head fitting requires training-only frozen patches")
     if artifacts.get("index_sha256") != _digest(index_path):
         raise ValueError("frozen-patch data does not identify this road index")
     feature_model_sha = _sha(artifacts["feature_model_sha256"])
@@ -594,7 +695,8 @@ def _road_training_samples(index, dataset_root, feature_manifest):
     for sample in samples:
         video = sample["video"]
         pack = artifacts["videos"][video]
-        if pack["image_sha256"] != sample["image_sha256"] or _digest(_path(root, sample["image"])) != sample["image_sha256"]:
+        image_path = _path(root, sample["image"])
+        if pack["image_sha256"] != sample["image_sha256"] or _digest(image_path) != sample["image_sha256"]:
             raise ValueError("frozen patch input identity mismatch")
         mask_path = _path(root, sample["mask"])
         patch_path = _path(feature_path.parent, pack["patches"])
@@ -606,14 +708,24 @@ def _road_training_samples(index, dataset_root, feature_manifest):
             raise ValueError("frozen patches must be a single .npy array")
         if features.ndim != 3 or min(features.shape) < 1 or not np.isfinite(features).all():
             raise ValueError("expected nonempty, finite frozen HxWxD patches")
-        with Image.open(mask_path) as image:
-            if image.mode not in ("L", "P"):
-                raise ValueError("use BDD indexed drivable masks, not colorized overlays")
-            # Resize index values directly. Palette entries are semantic IDs, not RGB luminance.
-            mask = np.asarray(image.resize((features.shape[1], features.shape[0]), Image.Resampling.NEAREST))
-        if np.any(~np.isin(mask, (0, 1, 2, 255))):
-            raise ValueError("unexpected BDD drivable mask class ID")
+        with Image.open(image_path) as image:
+            native = read_native_road_mask(mask_path, image.size)
+        # Resize index values directly. Palette entries are semantic IDs, not RGB luminance.
+        mask = np.asarray(Image.fromarray(native).resize((features.shape[1], features.shape[0]), Image.Resampling.NEAREST))
         yield video, feature_model_sha, _sha(data["split_policy_sha256"]), features, mask
+
+
+def read_native_road_mask(mask_path, image_size):
+    """Load class IDs in exactly the registered image geometry."""
+    with Image.open(mask_path) as image:
+        if image.mode not in ("L", "P"):
+            raise ValueError("use BDD indexed drivable masks, not colorized overlays")
+        if image.size != image_size:
+            raise ValueError("native BDD drivable mask dimensions differ from its image")
+        mask = np.array(image)
+    if np.any(~np.isin(mask, (0, 1, 2, 255))):
+        raise ValueError("unexpected BDD drivable mask class ID")
+    return mask
 
 
 def fit_road_head(index, dataset_root, feature_manifest, *, output, epochs=4, rate=.03, seed=19):
@@ -672,6 +784,10 @@ def main():
     patches.add_argument("--backbone-manifest", required=True, type=Path)
     patches.add_argument("--output", required=True, type=Path)
     patches.add_argument("--device", default="cpu")
+    patches.add_argument("--role", choices=("train", "development"), default="train")
+    patches.add_argument("--video-policy", type=Path)
+    patches.add_argument("--video-map", type=Path)
+    patches.add_argument("--extra-video-roles", type=Path)
     context = sub.add_parser("export-context")
     for name in ("head", "backbone-manifest", "source", "policy", "output"):
         context.add_argument(f"--{name}", required=True, type=Path)
@@ -683,7 +799,9 @@ def main():
                                       video_map=args.video_map, extra_roles=args.extra_video_roles)
         print(json.dumps({"samples": len(result["samples"]), "output": str(args.output)}))
     elif args.command == "extract-patches":
-        videos = export_frozen_patches(args.index, args.root, args.backbone_manifest, args.output, device=args.device)
+        videos = export_frozen_patches(args.index, args.root, args.backbone_manifest, args.output, device=args.device,
+                                       role=args.role, split_policy=args.video_policy, video_map=args.video_map,
+                                       extra_roles=args.extra_video_roles)
         print(json.dumps({"video_count": videos, "output": str(args.output)}))
     elif args.command == "export-context":
         count = export_context(args.head, args.backbone_manifest, args.source, args.policy, args.output,

@@ -75,6 +75,7 @@ class V2Tracker(AdaptiveTracker):
                 decisions=self._crop_decisions,
                 crop_steps=self._crop_decision.trace if self._crop_decision else (),
                 dispatch_remaining_ms=self._crop_decision.dispatch_remaining_ms if self._crop_decision else None,
+                crop_search=self._crop_decision.search if self._crop_decision else None,
             )
             by_track = self.last_assignments
             visible_ids = {item.track_id for item in output}
@@ -255,6 +256,8 @@ class V2Tracker(AdaptiveTracker):
             expected_cost_signature=getattr(self, "expected_cost_signature", None),
             allow_synthetic=options.allow_synthetic_cost,
             vru_reserve=options.vru_reserve, dispatch_clock=clock,
+            optimizer=options.crop_optimizer, beam_width=options.crop_beam_width,
+            expansion_limit=options.crop_expansion_limit,
         )
         self._crop_reason = decision.reason
         self._estimated = decision.estimated_ms
