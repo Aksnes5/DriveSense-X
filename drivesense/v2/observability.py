@@ -1,17 +1,19 @@
 """Versioned online road evidence and independent annotation-led diagnostics."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from hashlib import sha256
 import json
 from math import isfinite
 from pathlib import Path
 
-from ..datasets.bdd100k import ALIASES, TRACK_CLASSES, attributes
-from ..datasets.common import digest_file, write_json
+from ..datasets.bdd100k import TRACK_CLASSES, attributes
+from ..datasets.common import digest_file, json_line, write_json
 from ..events import EVENT_PROTOCOL, observations, outcomes
 
 
 ROAD_EVENT_PROTOCOL = "drivesense-road-observability-v1"
+ROAD_AUDIT_PROTOCOL = "drivesense-road-audit-v2"
 
 
 @dataclass(frozen=True)
@@ -178,169 +180,272 @@ class RoadObservability:
         return result
 
 
-class BDDObservabilityAudit:
-    """Extend the annotation-led strata while reusing the immutable P0 attribution rule."""
+@dataclass
+class _SequenceAudit:
+    previous: int = -1
+    unknown_through: int = -1
+    last_visible: dict = field(default_factory=dict)
+    occluded: set = field(default_factory=set)
+    categories: dict = field(default_factory=dict)
+    anchors: dict = field(default_factory=dict)
+    counts: dict = field(default_factory=lambda: defaultdict(Counter))
 
-    def __init__(self, supported_classes, *, small_area_ratio=.0025, related_ioa=.25, dense_count=8):
+    def mark_unknown(self, index):
+        self.unknown_through = index
+        self.occluded.clear()
+        self.anchors.clear()
+
+    def visibility_kind(self, identity, index):
+        previous = self.last_visible.get(identity)
+        if previous is None:
+            if index == 0:
+                return "left_censored"
+            return "first_visibility_censored" if self.unknown_through >= 0 else "first_visible_annotated"
+        if index == previous + 1:
+            return None
+        if previous < self.unknown_through:
+            return "visibility_gap_censored"
+        if identity in self.occluded:
+            return "reappeared_after_annotated_occlusion"
+        return "reappeared_after_unmarked_visibility_gap"
+
+
+VULNERABLE = frozenset(("pedestrian", "rider", "bicycle", "motorcycle"))
+LARGE_VEHICLES = frozenset(("bus", "truck"))
+REAPPEARANCE = frozenset(("reappeared_after_annotated_occlusion", "reappeared_after_unmarked_visibility_gap"))
+AMBIGUOUS_ID = frozenset(("coverage_ambiguous", "attribution_ambiguous", "identity_ambiguous"))
+
+
+def _annotation_value(metadata, key):
+    value = metadata.get(key)
+    return value.strip().casefold() if isinstance(value, str) and value.strip() else "unknown"
+
+
+def _annotation_strata(original, visible, dense_count):
+    metadata = attributes(original)
+    scene = _annotation_value(metadata, "scene")
+    timeofday = _annotation_value(metadata, "timeofday")
+    weather = _annotation_value(metadata, "weather")
+    strata = ["all", "timeofday:" + timeofday, "scene:" + scene, "weather:" + weather]
+    if timeofday in ("night", "nighttime"):
+        strata.append("nighttime")
+    if scene in ("intersection", "city intersection", "urban intersection"):
+        strata.append("intersection")
+    if len(visible) >= dense_count:
+        strata.append("dense")
+    categories = {TRACK_CLASSES[item[1]] for item in visible}
+    if categories & VULNERABLE and categories & (LARGE_VEHICLES | {"car"}):
+        strata.append("mixed_traffic")
+    return strata
+
+
+def _observation_counts(outcome, supported, identity_outcome, prior_anchor):
+    counts = Counter(eligible_gt=1)
+    counts["supported_gt" if supported else "unsupported_gt"] = 1
+    counts[outcome] = 1
+    if outcome in ("confirmed", "identity_ambiguous"):
+        # An identity tie among qualifying track outputs still verifies localization.
+        counts["localized_delivery"] = 1
+    if identity_outcome:
+        counts[identity_outcome] = 1
+    if prior_anchor:
+        counts["gt_with_prior_track_anchor"] = 1
+    return counts
+
+
+class BDDObservabilityAudit:
+    """Keep annotation populations independent of allocation, delivery and tracker outcomes."""
+
+    def __init__(self, supported_classes, *, small_area_ratio=.0025, related_ioa=.25, dense_count=8, include_events=True):
         if not 0 < small_area_ratio <= 1 or not 0 < related_ioa <= 1 or dense_count < 2:
             raise ValueError("invalid annotation-led road strata")
         self.supported = set(supported_classes)
         if not self.supported <= set(TRACK_CLASSES):
             raise ValueError("supported classes must be explicit BDD100K MOT category names")
         self.small_area_ratio, self.related_ioa, self.dense_count = small_area_ratio, related_ioa, dense_count
-        self.stats = defaultdict(Counter)
         self.sequences = {}
         self.timing = []
         self.events = []
+        self.include_events = include_events
+        self.diagnostics = defaultdict(Counter)
+        self.population = sha256()
+
+    def _object_strata(self, observation, visible, base, kind, width, height):
+        identity, category_id, box = observation
+        category = TRACK_CLASSES[category_id]
+        strata = [*base, "class:" + category]
+        if category in VULNERABLE:
+            strata.append("vulnerable")
+        if kind is not None:
+            strata.append(kind)
+        if area(box) / (width * height) <= self.small_area_ratio:
+            strata.append("small")
+        neighbors = [(TRACK_CLASSES[other_class], overlap(box, other_box))
+                     for other_id, other_class, other_box in visible if other_id != identity]
+        if any(other == category and related >= self.related_ioa for other, related in neighbors):
+            strata.append("same_class_overlap")
+        if any(other in LARGE_VEHICLES and related >= self.related_ioa for other, related in neighbors):
+            strata.append("large_vehicle_overlap_proxy")
+        return strata
 
     def consume(self, original, row):
         frame = row["frame"]
         seq, index = frame["sequence"], frame["index"]
         trace = trace_key(seq, index)
         width, height = frame["width"], frame["height"]
-        if index < 0 or not seq or min(width, height) < 1 or type(original) is not dict:
+        if index < 0 or not seq or min(width, height) < 1 or original is not None and type(original) is not dict:
             raise ValueError("invalid annotation or frame identity for road observability")
-        state = self.sequences.setdefault(seq, {"previous": -1, "first": index, "seen": set(), "occluded": set(), "anchors": {}})
-        if index <= state["previous"]:
+        state = self.sequences.setdefault(seq, _SequenceAudit())
+        if index <= state.previous:
             raise ValueError("road diagnostics received unordered or duplicate frames in a sequence")
-        state["previous"] = index
-        visible, occluded = observations(original, width, height)
+        if index > state.previous + 1:
+            state.mark_unknown(index - 1)
+        state.previous = index
         replay = row.get("replay", {})
-        if replay.get("status") not in ("dropped", "late") and "detections" not in row:
-            raise ValueError("GT observability audit requires detector-to-track state or an explicit deadline miss")
-        attribution, _ = outcomes(row, visible)
         self.timing.append({"replay": replay})
         if "v2_road_events" in row and row["v2_road_events"]["trace_id"] != trace:
             raise ValueError("runtime and offline road event trace IDs differ")
-        state["occluded"].update(state["seen"] & occluded)
-        raw_attrs = attributes(original)
-        scene = str(raw_attrs.get("scene", "")).strip().lower()
-        timeofday = str(raw_attrs.get("timeofday", "")).strip().lower()
-        base = ["all"]
-        base.append("nighttime" if timeofday == "night" else "timeofday:" + (timeofday or "unknown"))
-        base.append("scene:" + (scene or "unknown"))
-        if scene in ("intersection", "city intersection", "urban intersection"):
-            base.append("intersection")
-        if len(visible) >= self.dense_count:
-            base.append("dense")
-        cats = {TRACK_CLASSES[item[1]] for item in visible}
-        vulnerable = {"pedestrian", "rider", "bicycle", "motorcycle"}
-        if cats & vulnerable and cats & {"car", "bus", "truck"}:
-            base.append("mixed_traffic")
-        if replay.get("status") in ("late", "dropped") or row.get("appearance_work", {}).get("limit_reasons"):
-            base.append("resource_pressure_diagnostic")
-        for (identity, category_id, box), (outcome, track_id) in zip(visible, attribution):
+        identity = [seq, index, frame["name"], width, height]
+        if original is None or not isinstance(original.get("labels"), list):
+            state.mark_unknown(index)
+            self.population.update((json_line([identity, "unknown_annotations"]) + "\n").encode("utf-8"))
+            return
+        visible, occluded = observations(original, width, height)
+        if replay.get("status") not in ("dropped", "late") and "detections" not in row:
+            raise ValueError("GT observability audit requires detector-to-track state or an explicit deadline miss")
+        attribution, _ = outcomes(row, visible)
+        state.occluded.update(state.last_visible.keys() & occluded)
+        base = _annotation_strata(original, visible, self.dense_count)
+        pressure = replay.get("status") in ("late", "dropped") or row.get("appearance_work", {}).get("limit_reasons")
+        population = []
+        for observation, (outcome, track_id) in zip(visible, attribution, strict=True):
+            gt_id, category_id, box = observation
+            if state.categories.setdefault(gt_id, category_id) != category_id:
+                raise ValueError("Ground-truth class changed within a road track")
             category = TRACK_CLASSES[category_id]
-            slices = list(base)
-            if category in vulnerable:
-                slices += ["vulnerable", "class:" + category]
-            elif category:
-                slices.append("class:" + category)
-            first = identity not in state["seen"]
-            first_kind = "left_censored" if state["first"] == index else "first_visible_annotated"
-            reappeared = identity in state["occluded"]
-            if first:
-                slices.append(first_kind)
-            if reappeared:
-                slices.append("reappeared_after_annotated_occlusion")
-            if area(box) / (width * height) <= self.small_area_ratio:
-                slices.append("small")
-            neighbors = [(TRACK_CLASSES[other_class], overlap(box, other_box))
-                         for other_id, other_class, other_box in visible if other_id != identity]
-            if any(other == category and related >= self.related_ioa for other, related in neighbors):
-                slices.append("same_class_overlap")
-            if any(other in {"bus", "truck"} and related >= self.related_ioa for other, related in neighbors):
-                slices.append("large_vehicle_overlap_proxy")
+            kind = state.visibility_kind(gt_id, index)
+            strata = self._object_strata(observation, visible, base, kind, width, height)
+            population.append([gt_id, category, box, strata])
             supported = category in self.supported
-            anchor = state["anchors"].get(identity)
-            kind = first_kind if first else "reappeared_after_annotated_occlusion" if reappeared else None
+            anchor = state.anchors.get(gt_id)
+            prior_anchor = kind in REAPPEARANCE and anchor is not None
             identity_outcome = None
             if outcome == "confirmed":
                 if anchor is not None and track_id != anchor:
                     identity_outcome = "identity_discontinuous"
-                elif reappeared and anchor is not None:
+                elif prior_anchor:
                     identity_outcome = "identity_restored"
-                state["anchors"][identity] = track_id
-            for section in slices:
-                counts = self.stats[section]
-                counts["eligible_gt"] += 1
-                counts["supported_gt" if supported else "unsupported_gt"] += 1
-                counts[outcome] += 1
-                if identity_outcome:
-                    counts[identity_outcome] += 1
-            if kind or identity_outcome or outcome != "confirmed":
+                state.anchors[gt_id] = track_id
+            elif outcome in AMBIGUOUS_ID:
+                state.anchors.pop(gt_id, None)
+            counts = _observation_counts(outcome, supported, identity_outcome, prior_anchor)
+            for section in strata:
+                state.counts[section].update(counts)
+            if pressure:
+                self.diagnostics["resource_pressure_diagnostic"].update(counts)
+            if self.include_events and (kind or identity_outcome or outcome != "confirmed"):
                 self.events.append({"trace_id": trace, "scope": "offline_gt", "observation": kind, "outcome": outcome,
-                                    "gt_id": identity, "category": category, "category_supported": supported,
-                                    "track_id": track_id, "identity_outcome": identity_outcome, "strata": slices})
-            state["seen"].add(identity)
-            state["occluded"].discard(identity)
+                                    "gt_id": gt_id, "category": category, "category_supported": supported,
+                                    "track_id": track_id, "identity_outcome": identity_outcome, "strata": strata})
+            state.last_visible[gt_id] = index
+            state.occluded.discard(gt_id)
+        evidence = [identity, base, sorted(occluded), sorted(population)]
+        self.population.update((json_line(evidence) + "\n").encode("utf-8"))
 
     def report(self, *, planned=None):
-        return {"protocol": ROAD_EVENT_PROTOCOL, "base_attribution_protocol": EVENT_PROTOCOL,
-                "strata": {key: dict(counts) for key, counts in sorted(self.stats.items())},
+        combined = defaultdict(Counter)
+        by_sequence = {}
+        for sequence, entry in sorted(self.sequences.items()):
+            by_sequence[sequence] = {name: dict(counts) for name, counts in sorted(entry.counts.items())}
+            for name, counts in entry.counts.items():
+                combined[name].update(counts)
+        return {"protocol": ROAD_AUDIT_PROTOCOL, "base_attribution_protocol": EVENT_PROTOCOL,
+                "runtime_event_protocol": ROAD_EVENT_PROTOCOL, "annotation_population_sha256": self.population.hexdigest(),
+                "strata": {key: dict(counts) for key, counts in sorted(combined.items())},
+                "by_sequence": by_sequence,
+                "diagnostics": {key: dict(counts) for key, counts in sorted(self.diagnostics.items())},
                 "accounting": frame_accounting(self.timing, planned=planned),
                 "stratum_contract": {"small_area_ratio": self.small_area_ratio, "related_ioa": self.related_ioa,
                                       "dense_count": self.dense_count, "supported_classes": sorted(self.supported)},
                 "events": self.events}
 
 
-def evaluate_road_files(tracks, ground_truth, output, *, supported_classes):
+def evaluate_road_files(tracks, ground_truth, output=None, *, supported_classes, include_events=True):
     """Read replay rows without modifying legacy metrics or requiring a model."""
-    audit = BDDObservabilityAudit(supported_classes)
+    audit = BDDObservabilityAudit(supported_classes, include_events=include_events)
     tracks, ground_truth = Path(tracks), Path(ground_truth).resolve()
     from ..datasets.bdd100k import frame_index, frames
 
     with tracks.open(encoding="utf-8") as handle:
-        header = json.loads(next(handle))
+        first_line = next(handle, None)
+        header = json.loads(first_line) if first_line is not None else {}
         if header.get("type") != "tracks":
             raise ValueError("road audit expects a track result stream")
         scope = header.get("manifest", {}).get("evaluation_scope") or {}
         approved = set(scope.get("sequences", ()))
         seal = scope.get("core_evidence", {})
         sealed_labels = seal.get("labels_sha256", {})
-        if scope.get("role") == "final" and (not scope.get("final_seal_sha256") or not approved or not sealed_labels):
-            raise ValueError("final road diagnostics require the sealed BDD annotation manifest")
-        current, annotations, label_digests = None, {}, {}
-        missing = 0
+        sealed_frame_counts = seal.get("frames_per_sequence", {})
+        is_final = scope.get("role") == "final"
+        if is_final and (not scope.get("final_seal_sha256") or not approved or set(sealed_labels) != approved
+                         or set(sealed_frame_counts) != approved
+                         or any(type(count) is not int or count < 1 for count in sealed_frame_counts.values())):
+            raise ValueError("final road diagnostics require sealed BDD annotation digests and frame counts")
+        current, annotations = None, {}
+        label_digests, annotation_frame_counts = {}, {}
+        received = Counter()
+        missing = unlabeled = 0
         for line in handle:
             row = json.loads(line)
             frame = row["frame"]
             sequence = frame["sequence"]
             if approved and sequence not in approved:
                 raise ValueError("road analysis includes a sequence outside the scoped split")
+            if is_final and frame["index"] != received[sequence]:
+                raise ValueError(f"final road analysis must include every native frame for {sequence}")
+            received[sequence] += 1
             if current != sequence:
                 file = (ground_truth / (sequence + ".json")).resolve()
                 if not file.is_relative_to(ground_truth):
                     raise ValueError("invalid ground-truth sequence name")
                 parsed = frames(file) if file.is_file() else []
                 ordered = sorted(parsed, key=frame_index)
-                annotations = {position: item for position, item in enumerate(ordered)}
+                annotations = dict(enumerate(ordered))
+                annotation_frame_counts[sequence] = len(annotations)
                 if len({frame_index(item) for item in parsed}) != len(parsed):
                     raise ValueError("duplicate ground-truth frames")
                 if parsed:
                     label_digests[sequence] = digest_file(file)["sha256"]
-                if (sealed_labels or scope.get("role") == "final") and (
+                if sealed_labels and (
                     sequence not in label_digests or sealed_labels.get(sequence) != label_digests[sequence]
                 ):
                     raise ValueError("road annotation changed after final sealing")
+                if is_final and len(annotations) != sealed_frame_counts[sequence]:
+                    raise ValueError("sealed image and annotation counts disagree")
                 current = sequence
             annotation = annotations.get(frame["index"])
             if annotation is None:
-                # Unknown is visible in accounting and is never used as an empty GT row.
-                audit.timing.append({"replay": row.get("replay", {})})
                 missing += 1
             else:
                 if annotation["name"] != frame["name"]:
                     raise ValueError("frame name disagrees with the BDD ground truth")
-                audit.consume(annotation, row)
+                if not isinstance(annotation.get("labels"), list):
+                    unlabeled += 1
+            audit.consume(annotation, row)
+    if not received:
+        raise ValueError("road audit requires at least one recorded frame")
+    if is_final and (missing or dict(received) != sealed_frame_counts):
+        raise ValueError("final road analysis does not cover every sealed sequence and frame")
     report = audit.report()
-    if scope.get("role") == "final" and (missing or set(label_digests) != approved):
-        raise ValueError("final road analysis does not cover every sealed sequence")
     report["gt_missing_frames"] = missing
+    report["gt_unlabeled_frames"] = unlabeled
     report["labels_sha256"] = label_digests
+    report["annotation_frames_by_sequence"] = annotation_frame_counts
+    report["evaluation_scope"] = scope or None
     report["final_seal_sha256"] = scope.get("final_seal_sha256")
     report["tracks_sha256"] = digest_file(tracks)["sha256"]
-    write_json(Path(output), report)
+    if output is not None:
+        write_json(Path(output), report)
     return report
 
 

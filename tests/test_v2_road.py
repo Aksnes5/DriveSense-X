@@ -7,6 +7,8 @@ import pytest
 
 from drivesense.datasets.bdd100k import TRACK_CLASSES
 from drivesense.v2.observability import (
+    ROAD_AUDIT_PROTOCOL,
+    ROAD_EVENT_PROTOCOL,
     BDDObservabilityAudit,
     RoadObservability,
     TrackFrameEvidence,
@@ -232,3 +234,87 @@ def test_annotation_reader_aligns_sorted_names_and_retains_missing_frames(tmp_pa
     report = evaluate_road_files(preds, tmp_path, tmp_path / "output.json", supported_classes=["car"])
     assert report["gt_missing_frames"] == 1 and report["accounting"]["planned"] == 2
     assert report["events"][0]["outcome"] == "detector_miss"
+
+
+def test_population_and_sequence_strata_invariant_to_deadlines_and_budget_limits():
+    timely = BDDObservabilityAudit(["car", "pedestrian"])
+    overloaded = BDDObservabilityAudit(["car", "pedestrian"])
+    mixed = label("0.jpg")
+    mixed["attributes"] |= {"scene": "city intersection", "weather": "rainy"}
+    mixed["labels"] += label("0.jpg", "walker", "pedestrian")["labels"]
+    limited = live_row(0, state="confirmed", status="late")
+    limited["appearance_work"] = {"limit_reasons": ["deadline_exhausted"]}
+    timely.consume(mixed, live_row(0, state="confirmed"))
+    overloaded.consume(mixed, limited)
+    left, right = timely.report(), overloaded.report()
+    assert left["annotation_population_sha256"] == right["annotation_population_sha256"]
+    assert left["protocol"] == ROAD_AUDIT_PROTOCOL
+    assert left["runtime_event_protocol"] == ROAD_EVENT_PROTOCOL
+    assert left["strata"]["intersection"]["eligible_gt"] == right["strata"]["intersection"]["eligible_gt"] == 2
+    assert left["by_sequence"]["road"]["mixed_traffic"]["confirmed"] == 1
+    assert right["by_sequence"]["road"]["mixed_traffic"]["late_frame"] == 2
+    assert right["strata"]["timeofday:night"]["eligible_gt"] == 2
+    assert right["strata"]["weather:rainy"]["eligible_gt"] == 2
+    assert "resource_pressure_diagnostic" not in right["strata"]
+    assert right["diagnostics"]["resource_pressure_diagnostic"]["late_frame"] == 2
+    assert not left["diagnostics"]
+
+
+def test_visibility_censoring_does_not_invent_first_appearance_or_identity_restoration():
+    audit = BDDObservabilityAudit(["car"])
+    audit.consume(label("0.jpg"), live_row(0, state="confirmed"))
+    audit.consume(None, live_row(1, status="dropped"))
+    audit.consume(label("2.jpg"), live_row(2, state="confirmed"))
+    audit.consume(label("3.jpg", "new"), live_row(3, state="confirmed"))
+    report = audit.report()
+    assert report["strata"]["visibility_gap_censored"]["eligible_gt"] == 1
+    assert "gt_with_prior_track_anchor" not in report["strata"]["visibility_gap_censored"]
+    assert report["strata"]["first_visibility_censored"]["eligible_gt"] == 1
+    assert "first_visible_annotated" not in report["strata"]
+    assert not {"identity_restored", "identity_discontinuous"} & report["strata"]["all"].keys()
+
+
+def test_visible_empty_frame_establishes_unmarked_gap_and_ambiguous_id_clears_anchor():
+    audit = BDDObservabilityAudit(["car"])
+    audit.consume(label("0.jpg"), live_row(0, state="confirmed"))
+    empty = label("1.jpg") | {"labels": []}
+    audit.consume(empty, live_row(1))
+    audit.consume(label("2.jpg"), live_row(2, state="confirmed"))
+    det = {"bbox": BOX, "class_id": CAR, "state": "confirmed", "track_id": 7}
+    alt = det | {"track_id": 8}
+    audit.consume(label("3.jpg"), make_row(3, outputs=[det, alt], detections=[det, alt], status="timely"))
+    audit.consume(label("4.jpg", occluded=True), live_row(4))
+    audit.consume(label("5.jpg"), live_row(5, state="confirmed"))
+    report = audit.report()
+    assert report["strata"]["reappeared_after_unmarked_visibility_gap"]["identity_restored"] == 1
+    assert report["strata"]["reappeared_after_annotated_occlusion"]["confirmed"] == 1
+    assert "identity_restored" not in report["strata"]["reappeared_after_annotated_occlusion"]
+    assert report["strata"]["all"]["identity_ambiguous"] == 1
+    assert report["strata"]["all"]["localized_delivery"] == 4
+
+
+def test_final_audit_checks_entire_sealed_frame_stream_and_needs_no_output_file(tmp_path):
+    gt = tmp_path / "road.json"
+    dump(gt, [label("0.jpg") | {"frameIndex": 0}, label("1.jpg") | {"frameIndex": 1, "labels": None}])
+    scope = {
+        "role": "final",
+        "sequences": ["road"],
+        "final_seal_sha256": SHA,
+        "core_evidence": {"labels_sha256": {"road": file_sha(gt)}, "frames_per_sequence": {"road": 2}},
+    }
+    header = {"type": "tracks", "manifest": {"evaluation_scope": scope}}
+    preds = tmp_path / "tracks.jsonl"
+
+    def publish(*rows):
+        preds.write_text("\n".join(map(json.dumps, [header, *rows])) + "\n", encoding="utf-8")
+
+    publish(live_row(0, state="confirmed"))
+    with pytest.raises(ValueError, match="every sealed sequence and frame"):
+        evaluate_road_files(preds, tmp_path, supported_classes=["car"])
+    publish(live_row(0, state="confirmed"), live_row(1, status="dropped"))
+    report = evaluate_road_files(preds, tmp_path, supported_classes=["car"])
+    assert report["evaluation_scope"] == scope
+    assert report["gt_missing_frames"] == 0 and report["gt_unlabeled_frames"] == 1
+    assert report["strata"]["all"]["eligible_gt"] == 1
+    assert report["accounting"]["planned"] == 2
+    assert report["annotation_frames_by_sequence"] == {"road": 2}

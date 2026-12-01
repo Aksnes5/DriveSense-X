@@ -6,6 +6,8 @@ DriveSense-X studies resource-aware single-vehicle perception in driving videos.
 
 The opt-in V2 profile studies missing-appearance association, calibrated motion feedback, crop-value scheduling, and source-aware road observations. The frozen core remains available as an experimental control. Real data, model and GPU validation is `SERVER_VALIDATION_PENDING`. [Implementation](docs/V2_0_IMPLEMENTATION_REPORT.md) · [Architecture](docs/V2_0_ARCHITECTURE.md) · [Experiment protocol](docs/V2_0_EXPERIMENT_PROTOCOL.md) · [Server handoff](docs/V2_0_SERVER_EXECUTION_PROMPT.md)
 
+Run `python -B -m drivesense.v2.road_demo --format markdown` for a synthetic crossing walkthrough. The road research guide links this demonstration to paired BDD road evidence and held-out motion checks. [Road research guide](docs/V2_ROAD_RESEARCH_GUIDE.md)
+
 ## Architecture
 
 ~~~mermaid

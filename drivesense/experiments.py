@@ -158,6 +158,10 @@ def execute(args):
 
     is_core = any(case.get("protocol") in (CORE_PROTOCOL, V2_PROTOCOL) for case in plan)
     is_v2 = any(case.get("protocol") == V2_PROTOCOL for case in plan)
+    if is_v2:
+        from .v2.observability import ROAD_AUDIT_PROTOCOL
+
+        v2_protocol = {"matrix": V2_PROTOCOL, "evidence": EVIDENCE_PROTOCOL, "road_audit": ROAD_AUDIT_PROTOCOL}
     if args.command == "run-experiments" and (args.output / "results.json").exists():
         raise ValueError("Use a new output directory for a new attempt; previous results are preserved")
     if getattr(args, "seal_final", False) and (args.output / "final-seal.json").exists():
@@ -187,7 +191,7 @@ def execute(args):
             if is_core:
                 seal["core_evidence"] = core_evidence(args, policy)
             if is_v2:
-                seal["v2_protocol"] = {"matrix": V2_PROTOCOL, "evidence": EVIDENCE_PROTOCOL}
+                seal["v2_protocol"] = v2_protocol
             seal_path = args.output / "final-seal.json"
             write_json(seal_path, seal)
             result.update({"final_seal": str(seal_path), "final_seal_sha256": digest_file(seal_path)["sha256"]})
@@ -231,7 +235,7 @@ def execute(args):
                 evidence = core_evidence(args, policy)
                 if seal.get("core_evidence") != evidence:
                     raise ValueError("Core final inputs, implementation or event protocol changed after sealing")
-                if is_v2 and seal.get("v2_protocol") != {"matrix": V2_PROTOCOL, "evidence": EVIDENCE_PROTOCOL}:
+                if is_v2 and seal.get("v2_protocol") != v2_protocol:
                     raise ValueError("Final seal does not identify the V2 protocol")
                 scope["core_evidence"] = evidence
     records = []
