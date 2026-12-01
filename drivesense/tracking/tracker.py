@@ -437,9 +437,7 @@ class AdaptiveTracker:
         policy = "full" if refresh else self.config.scheduler
         controls = (ranked, self._tracks, detections, timestamp, self.metrics.frames, self.config.feature_interval,
                     self.config.max_feature_age)
-        planned = plan_features(
-            policy, candidates, *controls, limit, unused=low_crops,
-        )
+        planned = self._plan_crops(policy, candidates, controls, limit, low_crops)
         crop_counts["eligible_crops"] = len(candidates)
         crop_counts["encoded_crops"] = len(planned.requested)
         crop_counts["low_redundant_crops_omitted"] = planned.low_redundant_crops_omitted
@@ -458,6 +456,9 @@ class AdaptiveTracker:
                 features[index] = unit_embedding(vector)
             calls += 1
         return planned, features, calls, crop_counts
+
+    def _plan_crops(self, policy, candidates, controls, limit, low_crops):
+        return plan_features(policy, candidates, *controls, limit, unused=low_crops)
 
     @staticmethod
     def _quality(detection, frame):
@@ -524,7 +525,7 @@ class AdaptiveTracker:
                     geom.iou, geom.distance, self.config.gate_threshold, track.motion.uncertainty,
                     detection.confidence, age, lost, qualities[index], evidence, geom.ambiguity,
                 )
-                reason = self._gate(track, detection, geom, evidence, features, stage, mode)
+                reason = self._pair_gate(track, detection, index, geom, evidence, features, stage, mode)
                 if self.config.record_candidates or mode == "learned" and reason is None:
                     pairs[(row, col)] = (track_id, index, features, reason, evidence.source if evidence else None)
                 if stage == "high" and self.capture_temporal and reason is None and index in embeddings:
@@ -533,22 +534,18 @@ class AdaptiveTracker:
                     if mode == "learned":
                         eligible.append((row, col))
                     else:
-                        costs[row, col] = fusion_cost(features, evidence, mode)
+                        costs[row, col] = self._pair_cost(
+                            fusion_cost(features, evidence, mode), track_id, index, detection, stage,
+                        )
         if eligible:
             matrix = np.asarray([pairs[key][2] for key in eligible], dtype=np.float32)
             if temporal_slots:
                 scores = []
                 for start in range(0, len(eligible), 256):
-                    payload = []
-                    for key in eligible[start:start + 256]:
-                        track_id, index = pairs[key][:2]
-                        track = self._tracks[track_id]
-                        payload.append(temporal_pair(
-                            track.memory.items, embeddings.get(index), timestamp, temporal_slots, dimension, track.history,
-                        ))
-                    query, history, valid = (np.stack(items) for items in zip(*payload))
-                    scores.extend(self.scorer(matrix[start:start + len(payload)], query, history, valid))
-                    self.temporal_visual_pairs += int(valid.any(axis=1).sum())
+                    keys = [pairs[key][:2] for key in eligible[start:start + 256]]
+                    scores.extend(self._score_temporal(
+                        matrix[start:start + len(keys)], keys, embeddings, timestamp, temporal_slots, dimension,
+                    ))
                 probabilities = np.asarray(scores, dtype=np.float32)
             else:
                 probabilities = np.asarray(self.scorer(matrix), dtype=np.float32)
@@ -558,7 +555,8 @@ class AdaptiveTracker:
             ).any():
                 raise ValueError("Matcher must output one finite same-identity probability in [0,1] per pair")
             for key, probability in zip(eligible, probabilities):
-                costs[key] = 1 - probability
+                track_id, index = pairs[key][:2]
+                costs[key] = self._pair_cost(1 - probability, track_id, index, detections[index], stage)
         limit = self.config.max_cost if stage == "high" else self.config.low_max_cost
         matched = assign(costs, limit)
         if write_margins is not None:
@@ -590,6 +588,23 @@ class AdaptiveTracker:
             )
             self.last_debug.append(debug)
         return [(track_ids[row], indices[col]) for row, col in matched]
+
+    def _pair_gate(self, track, detection, index, geometry, evidence, features, stage, mode):
+        return self._gate(track, detection, geometry, evidence, features, stage, mode)
+
+    def _pair_cost(self, cost, track_id, index, detection, stage):
+        return cost
+
+    def _score_temporal(self, matrix, keys, embeddings, timestamp, slots, dimension):
+        payload = []
+        for track_id, index in keys:
+            track = self._tracks[track_id]
+            payload.append(temporal_pair(
+                track.memory.items, embeddings.get(index), timestamp, slots, dimension, track.history,
+            ))
+        query, history, valid = (np.stack(items) for items in zip(*payload))
+        self.temporal_visual_pairs += int(valid.any(axis=1).sum())
+        return self.scorer(matrix, query, history, valid)
 
     def _memory_event(self, track, action, index=None):
         self.last_memory_events.append({"track_id": track.track_id, "detection_index": index, "action": action})
