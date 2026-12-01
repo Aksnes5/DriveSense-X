@@ -61,6 +61,8 @@ class CropCandidate:
     confidence: float = 0.0
     protected: bool = False
     road_priority: str | None = None
+    road_wait_denials: int = 0
+    road_wait_since_frame: int | None = None
 
     def __post_init__(self):
         for name in ("index", "component", "misses"):
@@ -73,6 +75,12 @@ class CropCandidate:
             raise ValueError("Invalid protected flag")
         if self.road_priority is not None and self.road_priority not in ROAD_PRIORITIES:
             raise ValueError("Unknown road crop priority")
+        _check_integer(self.road_wait_denials, "previous road crop denials")
+        if (self.road_wait_denials > 16 or bool(self.road_wait_denials) != (self.road_wait_since_frame is not None)
+                or self.road_wait_denials and self.road_priority is None):
+            raise ValueError("Road crop waiting evidence needs a bounded count, start frame and priority")
+        if self.road_wait_since_frame is not None:
+            _check_integer(self.road_wait_since_frame, "first road crop denial frame")
 
 
 def _candidate_map(candidates):
@@ -482,6 +490,7 @@ class CropDecision:
     trace: tuple[CropStep, ...]
     dispatch_remaining_ms: float | None = None
     search: CropSearchEvidence | None = None
+    road_wait_promotions: tuple[int, ...] = ()
 
 
 def plan_crops(
@@ -516,7 +525,8 @@ def plan_crops(
     maximum = min(len(candidates), hard_limit) if hard_limit is not None else len(candidates)
     if remaining_ms is not None and remaining_ms <= reserve_ms:
         return CropDecision((), "deadline_exhausted", 0.0,
-                            tuple(CropStep(index, "deadline_exhausted") for index in sorted(by_index)), remaining_ms)
+                            tuple(CropStep(index, "deadline_exhausted", road_priority=by_index[index].road_priority)
+                                  for index in sorted(by_index)), remaining_ms)
 
     reason = None
     cost_compatible = (cost is not None and cost.signature == expected_cost_signature
@@ -538,13 +548,20 @@ def plan_crops(
 
     permitted = capacity(remaining_ms)
 
+    def road_tier(index):
+        return ROAD_PRIORITIES.index(by_index[index].road_priority)
+
+    def wait_rank(index):
+        item = by_index[index]
+        return -item.road_wait_denials, item.road_wait_since_frame or 0
+
     def fallback_requests(cap):
         requests = fallback(cap) if callable(fallback) else fallback[:cap]
         if len(requests) > cap:
             raise ValueError("Heuristic fallback exceeded the permitted crop budget")
         return _selection(requests, by_index)
 
-    def finish(selected, trace, chosen_reason, *, search=None, rebuild=None, mandatory=0):
+    def finish(selected, trace, chosen_reason, *, search=None, rebuild=None, mandatory=0, promotions=()):
         final_ms = dispatch_clock() if dispatch_clock is not None else remaining_ms
         if final_ms is not None:
             _check_real(final_ms, "dispatch budget", minimum=None)
@@ -567,11 +584,13 @@ def plan_crops(
             if not selected:
                 chosen_reason = "deadline_after_planning"
         return CropDecision(tuple(sorted(selected)), chosen_reason,
-                            cost.estimate(len(selected)) if cost_compatible else None, tuple(trace), final_ms, search)
+                            cost.estimate(len(selected)) if cost_compatible else None, tuple(trace), final_ms, search,
+                            tuple(index for index in promotions if index in selected))
 
     if reason:
         requested = fallback_requests(permitted)
-        trace = tuple(CropStep(index, "heuristic" if index in requested else reason) for index in sorted(by_index))
+        trace = tuple(CropStep(index, "heuristic" if index in requested else reason, road_priority=by_index[index].road_priority)
+                      for index in sorted(by_index))
         return finish(requested, trace, reason)
 
     if policy == "random":
@@ -580,19 +599,26 @@ def plan_crops(
         # Preserve the same explicit protected-class allocation when comparing policies.
         choices.sort(key=lambda index: not by_index[index].protected)
         count = min(random_count, permitted) if random_count is not None else permitted
-        reserve = sorted((index for index in choices if by_index[index].road_priority),
-                         key=lambda index: ROAD_PRIORITIES.index(by_index[index].road_priority))[:min(count, vru_reserve)]
+        road = [index for index in choices if by_index[index].road_priority]
+        reserve_count = min(count, vru_reserve)
+        reserve = sorted(road, key=lambda index: (road_tier(index), *wait_rank(index)))[:reserve_count]
+        promotions = ()
+        if any(by_index[index].road_wait_denials for index in road):
+            ordinary_position = {index: slot for slot, index in enumerate(sorted(road, key=road_tier))}
+            promotions = tuple(index for slot, index in enumerate(reserve)
+                               if by_index[index].road_wait_denials and ordinary_position[index] > slot)
         reserved = set(reserve)
         requested = (*reserve, *(index for index in choices if index not in reserved))[:count]
         trace = tuple(CropStep(index, "road_reserved" if index in reserved else "random" if index in requested
                                else "budget", road_priority=by_index[index].road_priority) for index in sorted(by_index))
-        return finish(requested, trace, "random")
+        return finish(requested, trace, "random", promotions=promotions)
 
     component_sizes = Counter(candidate.component for candidate in candidates)
     component_selected = Counter()
     remaining = dict(by_index)
     selected = []
     trace = []
+    promotions = []
     reserved_total = 0
     budget_status = "hard_limit" if permitted == maximum else "cost_or_deadline_limit"
 
@@ -644,17 +670,21 @@ def plan_crops(
             rebuild, search_failure = search_suffix()
             if rebuild is not None:
                 chosen, steps, search = rebuild(permitted)
-                return finish(chosen, steps, "value", search=search, rebuild=rebuild, mandatory=len(selected))
+                return finish(chosen, steps, "value", search=search, rebuild=rebuild, mandatory=len(selected), promotions=promotions)
         predictions = {index: predict(item, component_selected[item.component], len(selected))
                        for index, item in remaining.items()} if search_failure is None else {}
         if search_failure is not None or any(not isfinite(value) for value in predictions.values()):
             requested = fallback_requests(permitted)
-            trace = tuple(CropStep(index, "heuristic" if index in requested else "fallback_nonfinite_value")
+            trace = tuple(CropStep(index, "heuristic" if index in requested else "fallback_nonfinite_value",
+                                   road_priority=by_index[index].road_priority)
                           for index in sorted(by_index))
             return finish(requested, trace, "fallback_nonfinite_value", search=search_failure)
         if road:
-            best = min(road, key=lambda index: (ROAD_PRIORITIES.index(remaining[index].road_priority),
-                                               -predictions[index], index))
+            best = min(road, key=lambda index: (road_tier(index), *wait_rank(index), -predictions[index], index))
+            if by_index[best].road_wait_denials:
+                ordinary = min(road, key=lambda index: (road_tier(index), -predictions[index], index))
+                if best != ordinary:
+                    promotions.append(best)
             reserved_total += 1
         else:
             best = min(remaining, key=lambda index: (not remaining[index].protected, -predictions[index], index))
@@ -671,4 +701,4 @@ def plan_crops(
         status = "road_reserved" if road else "protected" if candidate.protected else "positive_value"
         trace.append(CropStep(best, status, benefit, cost.estimate(len(selected)), candidate.road_priority))
     trace.extend(CropStep(index, budget_status, road_priority=remaining[index].road_priority) for index in sorted(remaining))
-    return finish(selected, trace, "value")
+    return finish(selected, trace, "value", promotions=promotions)

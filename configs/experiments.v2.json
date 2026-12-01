@@ -345,6 +345,59 @@
         }
       }
     },
+    "crops-road-wait-static": {
+      "label": "Static road reservation under the registered traced waiting workload",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_crop_optimizer": "factorized",
+        "v2_vru_reserve": 1,
+        "v2_vru_reserve_policy": "static"
+      },
+      "overrides": {
+        "tracker": { "max_features": 4 },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "trace": true,
+          "crop_policy": "value",
+          "value_checkpoint": "../runs/v2/value.json",
+          "cost_profile": "../artifacts/v2/cost-profile.json",
+          "crop_optimizer": "factorized",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1,
+          "vru_reserve_policy": "static"
+        }
+      }
+    },
+    "crops-road-wait-aged": {
+      "label": "Waiting-aware ordering within the same road reservation tiers and workload",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_crop_optimizer": "factorized",
+        "v2_vru_reserve": 1,
+        "v2_vru_reserve_policy": "bounded-wait",
+        "v2_wait_priority_applied": true
+      },
+      "overrides": {
+        "tracker": { "max_features": 4 },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "trace": true,
+          "crop_policy": "value",
+          "value_checkpoint": "../runs/v2/value.json",
+          "cost_profile": "../artifacts/v2/cost-profile.json",
+          "crop_optimizer": "factorized",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1,
+          "vru_reserve_policy": "bounded-wait"
+        }
+      }
+    },
     "crops-value-matched-immediate": {
       "label": "Immediate benefit fitted on the complete rollout support",
       "cache": true,

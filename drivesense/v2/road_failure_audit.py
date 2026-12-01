@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..datasets.common import json_line, write_json
-from .observability import REAPPEARANCE
+from .observability import REAPPEARANCE, synthetic_evidence
 from .road_compare import compare_roads
 from .road_episodes import AMBIGUOUS_IDENTITY, first_unobserved_offer
 
@@ -228,7 +228,7 @@ def audit_road_failures(reference, candidate, ground_truth, *, unit="service_ms"
                 per_sequence[meta["sequence"]][key].accept(result, right[metric], meta["supported_category"])
         if include_episodes:
             details.append({**meta, "reference": left, "candidate": right})
-    report = {"protocol": FAILURE_PROTOCOL, "paired_road_protocol": pair["protocol"],
+    report = {"protocol": FAILURE_PROTOCOL, "paired_road_protocol": pair["protocol"], **synthetic_evidence(pair["contract"]),
               "road_audit_protocol": pair["road_audit_protocol"],
               "road_episode_protocol": pair["service_episodes"]["protocol"],
               "horizon": {"unit": unit, "value": horizon}, "workload": pair["contract"],

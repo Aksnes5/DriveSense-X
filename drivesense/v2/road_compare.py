@@ -17,7 +17,7 @@ from ..cache_contract import validate_header
 from ..datasets.bdd100k import TRACK_CLASSES
 from ..datasets.common import json_line, write_json
 from ..detectors import COCO_TO_BDD
-from .observability import evaluate_road_files
+from .observability import evaluate_road_files, synthetic_evidence
 
 
 PROTOCOL = "drivesense-paired-road-evidence-v1"
@@ -123,6 +123,7 @@ def _fixed_contract(manifest):
             "batch_size", "fps", "precision", "device", "frame_stride", "replay_fps", "replay_deadline_ms",
         )},
         "environment": {key: manifest.get(key) for key in ("python", "platform", "dependencies")},
+        **synthetic_evidence(manifest),
     }
 
 
@@ -347,6 +348,7 @@ def compare_roads(baseline, candidate, ground_truth, *, seed=19, samples=2000, s
         paced = {outcome: by_planned_frame(outcome) for outcome in ("timely", "late", "dropped")}
     report = {
         "protocol": PROTOCOL, "road_audit_protocol": road_a["protocol"], "source_frames_sha256": identity,
+        **synthetic_evidence(contract),
         "contract": contract, "annotation_population_sha256": road_a["annotation_population_sha256"],
         "labels_sha256": road_a["labels_sha256"], "baseline_tracks_sha256": road_a["tracks_sha256"],
         "candidate_tracks_sha256": road_b["tracks_sha256"], "bootstrap": {"seed": seed, "replicates": samples},

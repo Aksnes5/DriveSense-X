@@ -145,7 +145,7 @@ python -m drivesense.v2.road_episodes --tracks "$CAND_TRACKS" --ground-truth "$M
   --output "$RUN/candidate-episodes.json" --include-episodes
 python -m drivesense.v2.road_service_curve --baseline "$RUN/reference-episodes.json" \
   --candidate "$RUN/candidate-episodes.json" --paired-report "$RUN/paired-road.json" \
-  --unit service_ms --kind reappeared_after_annotated_occlusion --stratum class:pedestrian \
+  --unit service_ms --kind reappeared_after_annotated_occlusion --stratum all --stratum class:pedestrian \
   --output "$RUN/pedestrian-service-curve.json"
 python -m drivesense.v2.road_failure_audit --reference "$REF_TRACKS" --candidate "$CAND_TRACKS" \
   --ground-truth "$MOT_LABELS" --horizon-ms 400 --output "$RUN/service-failure-400ms.json" --include-episodes
@@ -154,3 +154,41 @@ python -m drivesense.v2.road_crop_audit --tracks "$CAND_TRACKS" --ground-truth "
 ~~~
 
 在相同 GT 事件起点上核对服务、失败和不确定性，随后回看真实编码动作与延迟诊断。服务曲线和失效归因均以首个未观察到的计划输入时刻划定随访边界。历史事件表与登记的运营点门禁仍使用已观察末帧的自身截止时间。crop 审计统计实际执行量和物体帧。若参照臂同样有 V2 trace，则用相同参数另跑一次 crop 审计，通过轨迹摘要、标注总体摘要和逐物体帧键联查。对归因歧义、低支持、小目标与骑行者覆盖继续保留独立记录。最后只对入选完整策略披露同一次有节拍运行的质量和效率。
+
+## 道路外观等待与结论稳定性
+
+在开发集使用下列匹配缓存对照。两组都打开 `v2.trace` 并记录原始检测行，使用相同总 crop 上限、同一个 factorized 后缀求解器、同一个价值 checkpoint、同样一个道路名额以及同一成本表。等待组若没有实际发出的优先推进，会记录实验未生效。推进标记表示同级顺序变化，随后用配对外观审计核对真实分配。配置示例沿用一个共同预算。先用开发数据确定是否有足够的连续竞争。重新登记有节拍的两组时固定 trace、输入与硬件，只让等待开关不同。缓存质量回放及其等待帧数和真正按时交付分别保存。
+
+~~~bash
+python -m drivesense run-experiments --config "$CORE" --matrix "$V2_MATRIX" \
+  --case crops-road-wait-static --case crops-road-wait-aged --source "$MOT_VAL" --source-kind mot \
+  --ground-truth "$MOT_LABELS" --cache "$VAL_CACHE" --cache-pin "$VAL_CACHE.pin.json" \
+  --split-policy "$POLICY" --evaluation-role development --output "$RUN/wait-cached"
+
+WAIT_REF="$RUN/wait-cached/crops-road-wait-static.tracks.jsonl"
+WAIT_AGED="$RUN/wait-cached/crops-road-wait-aged.tracks.jsonl"
+python -m drivesense.v2.road_wait_trace --tracks "$WAIT_AGED" --output "$RUN/wait-state.json" --include-frames
+python -m drivesense.v2.road_crop_wait --baseline "$WAIT_REF" --candidate "$WAIT_AGED" \
+  --ground-truth "$MOT_LABELS" --horizon-frames 5 --output "$RUN/crop-wait.json" --include-windows --require-wait-only-change
+~~~
+
+`road_wait_trace` 从等待组的追踪记录复核相邻原生帧、实际编码和已匹配轨迹之间的状态变化。`road_crop_wait` 独立从两个输出文件配对可审计标注窗口。`--require-wait-only-change` 验证两组的模型摘要、成本表、硬上限、各阶段配置和 trace 一致，并记录受控配置摘要。比较共同资格分母下的首次可验证外观、连续漏分配和实际提取。跨过未知、丢帧或等价归因之后的实际 crop 可以记录，等待上界仍无法由它证明。另报告类别支持及晚到时执行的成本。
+
+在跑上述有节拍对照前保存 `wait-sensitivity-plan.json` 及其摘要。计划协议为 `drivesense-road-service-sensitivity-plan-v1`。根字段为 `protocol`、`scope`、`unit`、`primary`、`sensitivity`。`scope` 包含 `role` 与 `split_policy_sha256`，最终角色还需 `final_seal_sha256`。`unit` 选择 `service_ms` 或 `frames`。每个终点写 `cohort`、`stratum`、`metric`、`horizon`、`max_loss_pp`、`min_informative_episodes` 和 `min_sequences`。以重现后 400 ms 内恢复行人原 ID 为一个可登记主终点，预先选少量不同服务窗口作敏感性诊断。摘要核验内容和分区，登记时间由保存的实验记录证明。
+
+~~~bash
+python -m drivesense.v2.road_sensitivity --plan "$RUN/wait-sensitivity-plan.json" \
+  --plan-sha256 "$WAIT_SENS_SHA" --baseline "$RUN/reference-episodes.json" --candidate "$RUN/candidate-episodes.json" \
+  --paired-report "$RUN/paired-road.json" --output "$RUN/wait-sensitivity.json"
+~~~
+
+如果主结论对单个序列敏感、保守界限跨过损失阈值或保护切片缺乏支持，保留结果与相关失败样例。若要生成逐帧案例，对同一份有节拍日志准备两个带 `--include-objects` 的 crop 工件。服务曲线包括 `all` 分层、与失效报告相同的 400 ms 时间点和案例涉及的事件类型。筛选实例只改变展示内容。
+
+~~~bash
+python -m drivesense.v2.road_casebook --failure "$RUN/service-failure-400ms.json" \
+  --service-curve "$RUN/pedestrian-service-curve.json" --paired-report "$RUN/paired-road.json" \
+  --baseline-episodes "$RUN/reference-episodes.json" --candidate-episodes "$RUN/candidate-episodes.json" \
+  --source-origin recorded --kind reappeared_after_annotated_occlusion --output "$RUN/casebook.md"
+~~~
+
+加入 `--baseline-crops` 和 `--candidate-crops` 可将实际外观提取一并列出。合成工件使用 `--source-origin synthetic`，并保留来源标签。真实数据与性能仍为 `SERVER_VALIDATION_PENDING`。

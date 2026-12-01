@@ -10,6 +10,7 @@ from ..tracking import AdaptiveTracker, TrackerConfig
 from ..tracking.association import fusion_cost
 from ..tracking.scheduling import FeaturePlan
 from .evidence import ActionTrace, TrackEvidence, TrackerSnapshot
+from .road_reserve import RoadReserveWait, unique_road_predecessors
 from .value import CROP_LIMIT_STATUSES
 
 
@@ -34,16 +35,21 @@ class V2Tracker(AdaptiveTracker):
         self.last_motion_examples = {}
         self.last_mining_embeddings = {}
         self.last_missing_reasons = {}
+        options = self.v2_options
+        self._road_wait = (RoadReserveWait(options.vru_wait_cap, options.vru_wait_max_gap_seconds)
+                           if options.vru_reserve_policy == "bounded-wait" else None)
 
     def snapshot_state(self):
         return TrackerSnapshot(self)
 
     def update(self, detections, timestamp, frame=None, encoder=None, *, scene=None, deadline=None,
-               forced_crops=None, forced_budget_omissions=None, **kwargs):
+               forced_crops=None, forced_budget_omissions=None, source_frame_index=None, **kwargs):
         if forced_crops is not None and not self.v2_options.capture_training:
             raise ValueError("Forced crop interventions are restricted to explicit offline mining")
         if forced_budget_omissions is not None and forced_crops is None:
             raise ValueError("Budget omission evidence requires an offline crop intervention")
+        if source_frame_index is not None and (type(source_frame_index) is not int or source_frame_index < 0):
+            raise ValueError("Road reserve expects a nonnegative native frame index")
         self._scene = scene
         self._deadline = deadline
         self._forced_crops = forced_crops
@@ -66,11 +72,22 @@ class V2Tracker(AdaptiveTracker):
         self._input_embeddings = {index for index, det in enumerate(self._frame_detections) if det.embedding is not None}
         self._has_visual = frame is not None and encoder is not None
         self._step_dt = timestamp - self._last_timestamp if self._last_timestamp is not None else 0.
+        self._road_wait_links = {}
+        self._road_wait_contiguous = (self._road_wait is not None
+                                      and self._road_wait.contiguous(source_frame_index, self._step_dt))
         rng_state = deepcopy(self.rng.bit_generator.state)
         try:
             output = super().update(
                 self._frame_detections, timestamp, frame, encoder, **kwargs,
             )
+            road_wait = None
+            if self._road_wait is not None:
+                road_wait = self._road_wait.commit(
+                    source_frame_index, contiguous=self._road_wait_contiguous, anchors=self._road_wait_links,
+                    opportunities=(item for item in self.last_crop_inputs if item.road_priority),
+                    assignments=self.last_assignments, encoded=self._actual_crops,
+                    advanced=self._crop_decision.road_wait_promotions if self._crop_decision else (),
+                )
             self.last_action = ActionTrace(
                 float(timestamp), self._before_gate, self._after_geometry, tuple(sorted(self._aux)),
                 tuple(self._after_identity), self.last_feature_plan.requested, self._actual_crops,
@@ -79,6 +96,7 @@ class V2Tracker(AdaptiveTracker):
                 crop_steps=self._crop_decision.trace if self._crop_decision else (),
                 dispatch_remaining_ms=self._crop_decision.dispatch_remaining_ms if self._crop_decision else None,
                 crop_search=self._crop_decision.search if self._crop_decision else None,
+                road_wait=road_wait,
             )
             by_track = self.last_assignments
             visible_ids = {item.track_id for item in output}
@@ -241,6 +259,23 @@ class V2Tracker(AdaptiveTracker):
                 or (road is not None and road.status == "valid" and road.boundary * road.confidence >= .25),
                 road_priority=road_priority,
             ))
+        if self._road_wait is not None:
+            eligible = [item.index for item in data if item.road_priority]
+            if eligible:
+                high_road = [index for index in ranked if detections[index].confidence >= self.config.high_confidence
+                             and detections[index].class_id in VULNERABLE_CLASSES]
+                self._road_wait_links = unique_road_predecessors(
+                    high_road, ranked, tracks, eligible=eligible, gate=self.config.gate_threshold,
+                    min_iou=self.config.min_iou, confirm_hits=self.config.confirm_hits,
+                    iou_only=self.config.association == "iou", auxiliary=self._aux,
+                )
+                revised = []
+                for item in data:
+                    prior = self._road_wait.previous(self._road_wait_links.get(item.index),
+                                                     contiguous=self._road_wait_contiguous)
+                    revised.append(replace(item, road_wait_denials=prior.denied, road_wait_since_frame=prior.first_denied_frame)
+                                   if prior else item)
+                data = revised
         self.last_crop_inputs = tuple(data)
         if options.crop_policy == "baseline":
             self._actual_crops = baseline.requested

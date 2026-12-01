@@ -274,7 +274,7 @@ class ValueReplayMiner:
         witness = {
             "kind": "frame", "sequence": sequence, "frame_index": frame_index, "timestamp": timestamp,
             "snapshot": snapshot_id, "prestate": prefix, "detector_input": detector_input,
-            "action": asdict(action), "crop_candidates": [asdict(candidate) for candidate in pool],
+            "action": action.to_dict(), "crop_candidates": [asdict(candidate) for candidate in pool],
             "camera_shift": current.camera_shift,
         }
         self.stat["frames"] += 1

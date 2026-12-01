@@ -1,6 +1,6 @@
 """Immutable public observations and branch-isolated tracker snapshots."""
 from copy import copy, deepcopy
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from math import isfinite
 from typing import TYPE_CHECKING
 
@@ -8,6 +8,7 @@ from ..tracking.types import Box, validated_box
 
 if TYPE_CHECKING:
     from .crop_search import CropSearchEvidence
+    from .road_reserve import RoadWaitFrame
     from .value import CropStep
 
 
@@ -57,6 +58,13 @@ class ActionTrace:
     crop_steps: tuple["CropStep", ...] = ()
     dispatch_remaining_ms: float | None = None
     crop_search: "CropSearchEvidence | None" = None
+    road_wait: "RoadWaitFrame | None" = None
+
+    def to_dict(self):
+        row = asdict(self)
+        if self.road_wait is None:
+            row.pop("road_wait")
+        return row
 
 
 class TrackerSnapshot:

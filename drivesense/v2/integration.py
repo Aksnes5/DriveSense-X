@@ -5,6 +5,7 @@ from dataclasses import asdict
 from ..tracking.association import ASSOCIATION_FEATURE_SCHEMA
 from . import EVIDENCE_PROTOCOL, PROTOCOL
 from .binding import verify_scope
+from .road_reserve import PROTOCOL as ROAD_WAIT_PROTOCOL
 from .tracker import V2Tracker
 
 
@@ -18,6 +19,7 @@ class RuntimeV2:
         self.crop_actions = Counter()
         self.crop_search = Counter()
         self.factorized_audit = Counter()
+        self.road_wait_audit = Counter()
         self.motion_records = self.road_records = 0
         self.deadline_ms = self.options.crop_budget_ms or cfg.latency_budget_ms
         self.road_confirmation = None
@@ -58,6 +60,7 @@ class RuntimeV2:
             "v2_protocol": PROTOCOL, "v2_temporal": options.temporal, "v2_relations": options.relations,
             "v2_motion": options.motion, "v2_crops": options.crop_policy, "v2_events": options.events,
             "v2_road_feedback": options.road_feedback, "v2_vru_reserve": options.vru_reserve,
+            "v2_vru_reserve_policy": options.vru_reserve_policy,
             "v2_crop_optimizer": options.crop_optimizer,
             "v2_value_target": options.value_target,
         }
@@ -80,6 +83,7 @@ class RuntimeV2:
             "clock": "arrival_monotonic_seconds" if self.deadline_ms is None else "per_frame_monotonic_seconds",
             "late_update_policy": "late_processed_frame_updates_future_track_state",
             "deadline_trace_protocol": "drivesense-v2-paced-cutoff-v1" if self.paced else None,
+            **({"road_wait_protocol": ROAD_WAIT_PROTOCOL} if self.options.vru_reserve_policy == "bounded-wait" else {}),
         }
 
     def frame_options(self, frame, arrival, started, replay):
@@ -101,7 +105,10 @@ class RuntimeV2:
         deadline = arrival.scheduled + replay.deadline if replay is not None else (
             started + self.deadline_ms / 1000 if self.deadline_ms is not None else None
         )
-        return {"scene": scene, "deadline": deadline}
+        options = {"scene": scene, "deadline": deadline}
+        if self.options.vru_reserve_policy == "bounded-wait":
+            options["source_frame_index"] = frame.index
+        return options
 
     def record(self, frame, row, *, dropped=False):
         action = self.tracker.last_action if not dropped else None
@@ -120,11 +127,18 @@ class RuntimeV2:
                     self.factorized_audit["certified_for_model" if search.optimal_for_model else "not_certified"] += 1
                     if search.optimal_for_model and any(step.status == "factorized_value" for step in action.crop_steps):
                         self.factorized_audit["certified_and_dispatched"] += 1
+            if action.road_wait is not None:
+                candidates = action.road_wait.candidates
+                self.road_wait_audit["processed_frames"] += 1
+                self.road_wait_audit["contiguous_frames"] += action.road_wait.contiguous
+                self.road_wait_audit["advanced_dispatches"] += sum(item.advanced_by_wait for item in candidates)
+                self.road_wait_audit["candidates_with_carried_wait"] += sum(item.preceding_denials > 0 for item in candidates)
+                self.road_wait_audit.update("opportunity:" + item.status for item in candidates)
         if self.options.trace:
             row["v2_evidence"] = {
                 "protocol": EVIDENCE_PROTOCOL, "source_time": frame.timestamp,
                 "tracks": [asdict(item) for item in evidence],
-                "action": asdict(action) if action else None,
+                "action": action.to_dict() if action else None,
                 "temporal_pairs": [
                     {"track_id": track_id, "detection_index": index, "q_present": present,
                      "valid_history": valid, "history_read": readable, "missing_reason": reason}
@@ -164,4 +178,5 @@ class RuntimeV2:
         return {"v2_protocol": PROTOCOL, "v2_crop_plans": dict(self.crop_plans),
                 "v2_crop_actions": dict(self.crop_actions), "v2_crop_search": dict(self.crop_search),
                 **({"v2_factorized_search": dict(self.factorized_audit)} if self.options.crop_optimizer == "factorized" else {}),
+                **({"v2_road_wait": dict(self.road_wait_audit)} if self.options.vru_reserve_policy == "bounded-wait" else {}),
                 "v2_motion_distributions": self.motion_records, "v2_aligned_context_frames": self.road_records}

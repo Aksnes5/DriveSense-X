@@ -15,7 +15,7 @@ from ..learning.contract import sha256_string
 from ..tracking import TrackerConfig
 from ..tracking.association import pairwise_iou
 from . import EVIDENCE_PROTOCOL, PROTOCOL
-from .observability import evaluate_road_files
+from .observability import evaluate_road_files, synthetic_evidence
 from .road_episodes import COHORTS, START_CENSORING, _contract as episode_contract
 from .value import ROAD_PRIORITIES
 
@@ -200,7 +200,8 @@ class _Slice:
 
 
 class _RoadCropAudit:
-    def __init__(self, sequences, period, deadline, threshold, horizon, include_objects, detector, cached):
+    def __init__(self, sequences, period, deadline, threshold, horizon, include_objects, detector, cached,
+                 include_reference_objects):
         self.sequences = set(sequences)
         self.period, self.deadline, self.threshold = period, deadline, threshold
         self.horizon, self.include_objects = horizon, include_objects
@@ -212,6 +213,7 @@ class _RoadCropAudit:
         self.cohorts = defaultdict(_Slice)
         self.reference = defaultdict(_Slice)
         self.objects = []
+        self.reference_objects = [] if include_reference_objects else None
         self.ordinal = 0
 
     def _timeliness(self, row):
@@ -310,6 +312,11 @@ class _RoadCropAudit:
         else:
             allocation = "below_crop_threshold"
         reason, priority = evidence.steps.get(detection, (None, None))
+        status_fields = {
+            "sequence": sequence, "gt_id": sample.identity, "category": sample.category, "supported": sample.supported,
+            "frame": index, "delivery": status, "allocation": allocation, "detection_index": detection,
+            "association_outcome": sample.outcome, "planner_step": reason, "road_priority": priority,
+        } if self.include_objects or self.reference_objects is not None else None
         if episode is None:
             self.totals["encoded_linked_to_continuous_reference"] += allocation == "encoded"
             for stratum in sample.strata:
@@ -317,6 +324,8 @@ class _RoadCropAudit:
                     supported=sample.supported, status=status, allocation=allocation, attribution=sample.outcome,
                     reason=reason, priority=priority, same_id=None,
                 )
+            if self.reference_objects is not None:
+                self.reference_objects.append(status_fields)
             return
         self.totals["encoded_linked_to_episode_window"] += allocation == "encoded"
         offset = index - episode.start
@@ -329,15 +338,13 @@ class _RoadCropAudit:
             )
         if self.include_objects:
             self.objects.append({
-                "sequence": sequence, "gt_id": sample.identity, "category": sample.category, "supported": sample.supported,
-                "kind": episode.kind, "episode_start": episode.start, "frame": index, "phase": phase,
-                "delivery": status, "allocation": allocation, "detection_index": detection,
-                "association_outcome": sample.outcome, "same_as_prior_id": same,
-                "planner_step": reason, "road_priority": priority,
+                **status_fields, "kind": episode.kind, "episode_start": episode.start, "phase": phase,
+                "same_as_prior_id": same,
             })
 
 
-def audit_road_crops(tracks, ground_truth, output=None, *, role="development", horizon_frames=5, include_objects=False):
+def audit_road_crops(tracks, ground_truth, output=None, *, role="development", horizon_frames=5, include_objects=False,
+                     include_reference_objects=False):
     """Report observed crop and association exposure on the same annotated GT episodes."""
     if role not in ("development", "final") or type(horizon_frames) is not int or not 0 <= horizon_frames <= 30:
         raise ValueError("Crop audit requires the development/final role and a horizon from 0 to 30 native frames")
@@ -374,7 +381,7 @@ def audit_road_crops(tracks, ground_truth, output=None, *, role="development", h
         raise ValueError("Road crop audit requires a fixed detector identity")
     tracker = TrackerConfig(**(cfg.get("tracker") or {}))
     ledger = _RoadCropAudit(sequences, period, deadline, tracker.high_confidence, horizon_frames, include_objects,
-                            detector, mode == "cache_replay")
+                            detector, mode == "cache_replay", include_reference_objects)
     road = evaluate_road_files(tracks, ground_truth, supported_classes=supported, include_events=False,
                                raw_frame_sink=ledger.add_frame)
     if (road["gt_missing_frames"] or dict(ledger.received) != road["annotation_frames_by_sequence"]
@@ -412,14 +419,21 @@ def audit_road_crops(tracks, ground_truth, output=None, *, role="development", h
                                         ("kind", "class_space", "resolution", "rf_variant", "confidence", "iou")},
                   "configured_crop_policy": options.get("crop_policy", "baseline"),
                   "configured_crop_optimizer": options.get("crop_optimizer", "greedy"),
-                  "configured_road_reserve": options.get("vru_reserve", 0)},
+                  "configured_road_reserve": options.get("vru_reserve", 0),
+                  **({"configured_road_reserve_policy": options["vru_reserve_policy"],
+                      "configured_road_wait_cap": options.get("vru_wait_cap", 3),
+                      "configured_road_wait_gap_seconds": options.get("vru_wait_max_gap_seconds", .25)}
+                     if "vru_reserve_policy" in options else {})},
         "gt_unlabeled_frames": road["gt_unlabeled_frames"], "accounting": road["accounting"],
         "crop_work": dict(ledger.totals), "excluded_gt_starts": dict(ledger.excluded),
         "episode_starts": dict(ledger.starts), "cohorts": cohorts,
         "continuous_visible_reference": {key: value.report() for key, value in sorted(ledger.reference.items())},
     }
+    report.update(synthetic_evidence(manifest))
     if include_objects:
         report["object_frames"] = ledger.objects
+    if include_reference_objects:
+        report["reference_object_frames"] = ledger.reference_objects
     if output is not None:
         write_json(Path(output), report)
     return report

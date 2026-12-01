@@ -11,7 +11,7 @@ from pathlib import Path
 from ..datasets.bdd100k import TRACK_CLASSES
 from ..datasets.common import file_name, json_line, write_json
 from ..learning.contract import sha256_string
-from .observability import REAPPEARANCE
+from .observability import REAPPEARANCE, synthetic_evidence
 from .road_compare import PROTOCOL as PAIR_PROTOCOL
 from .road_episodes import COHORTS, EPISODE_PROTOCOL, METRICS, first_unobserved_offer
 
@@ -86,6 +86,7 @@ def _validate_artifacts(baseline, candidate, paired):
     if (baseline.get("stratum_contract") != candidate.get("stratum_contract")
             or not isinstance(excluded, dict) or excluded != candidate.get("excluded_starts")
             or "excluded_starts" in comparison and excluded != comparison["excluded_starts"]
+            or any(synthetic_evidence(report) != synthetic_evidence(contract) for report in (baseline, candidate))
             or baseline.get("base_attribution_protocol") != candidate.get("base_attribution_protocol")):
         raise ValueError("Detailed road reports differ in their annotation or attribution rules")
     return mode, counts, period, deadline
@@ -308,6 +309,7 @@ def compare_service_curves(baseline_path, candidate_path, paired_path, output=No
         raise ValueError("A requested road-service stratum has no selected annotated episodes")
     result = {
         "protocol": CURVE_PROTOCOL, "episode_protocol": EPISODE_PROTOCOL, "measurement_mode": mode,
+        **synthetic_evidence(paired["contract"]),
         "unit": unit, "horizons": list(points), "configured_frame_deadline_ms": deadline,
         "offered_fps": paired["contract"]["processing"].get("replay_fps"),
         "annotation_population_sha256": paired["annotation_population_sha256"],

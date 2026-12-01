@@ -30,6 +30,9 @@ class V2Options:
     reserve_ms: float = 0.0
     crop_budget_ms: float | None = None
     vru_reserve: int = 0
+    vru_reserve_policy: str = "static"
+    vru_wait_cap: int = 3
+    vru_wait_max_gap_seconds: float = .25
     events: bool = False
     road_replay: str | None = None
     road_head: str | None = None
@@ -58,6 +61,14 @@ class V2Options:
             raise ValueError("V2 road crop reservation must be between 0 and 4")
         if self.vru_reserve and self.crop_policy == "baseline":
             raise ValueError("Road crop reservation requires a budgeted value or random policy")
+        if self.vru_reserve_policy not in ("static", "bounded-wait") or (
+            self.vru_reserve_policy == "bounded-wait" and not self.vru_reserve
+        ):
+            raise ValueError("V2 wait ordering requires an active road crop reservation")
+        if (type(self.vru_wait_cap) is not int or not 1 <= self.vru_wait_cap <= 16
+                or type(self.vru_wait_max_gap_seconds) not in (int, float)
+                or not isfinite(self.vru_wait_max_gap_seconds) or not 0 < self.vru_wait_max_gap_seconds <= 2):
+            raise ValueError("Invalid V2 road wait count or continuity gap")
         for key in ("trace", "relations", "events", "road_feedback", "allow_synthetic_cost", "capture_training"):
             if type(getattr(self, key)) is not bool:
                 raise ValueError(f"v2.{key} must be boolean")

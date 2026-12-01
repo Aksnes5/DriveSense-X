@@ -12,7 +12,7 @@ from ..datasets.bdd100k import TRACK_CLASSES
 from ..datasets.common import file_name, json_line, write_json
 from ..detectors import COCO_TO_BDD
 from ..learning.contract import sha256_string
-from .observability import REAPPEARANCE, evaluate_road_files
+from .observability import REAPPEARANCE, evaluate_road_files, synthetic_evidence
 
 
 EPISODE_PROTOCOL = "drivesense-road-service-episodes-v1"
@@ -333,6 +333,7 @@ def road_episode_reports(tracks, ground_truth, *, frame_horizons=FRAME_HORIZONS,
     ledger.finish()
     result = {
         "protocol": EPISODE_PROTOCOL, "road_audit_protocol": road["protocol"],
+        **synthetic_evidence(header["manifest"]),
         "base_attribution_protocol": road["base_attribution_protocol"], "measurement_mode": mode,
         "evaluation_scope": road["evaluation_scope"], "tracks_sha256": road["tracks_sha256"],
         "labels_sha256": road["labels_sha256"], "annotation_population_sha256": road["annotation_population_sha256"],

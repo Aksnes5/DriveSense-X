@@ -16,6 +16,15 @@ ROAD_EVENT_PROTOCOL = "drivesense-road-observability-v1"
 ROAD_AUDIT_PROTOCOL = "drivesense-road-audit-v2"
 
 
+def synthetic_evidence(source):
+    marker = source.get("synthetic_provenance")
+    if marker is None:
+        return {}
+    if not isinstance(marker, str) or not marker.strip():
+        raise ValueError("Synthetic road evidence needs an explicit provenance label")
+    return {"synthetic_provenance": marker, "evidence_level": "synthetic_contract_only"}
+
+
 @dataclass(frozen=True)
 class TrackFrameEvidence:
     track_id: int

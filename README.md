@@ -10,6 +10,8 @@ Run `python -B -m drivesense.v2.road_demo --format markdown` for a synthetic cro
 
 Run `python -B -m drivesense.v2.road_lab --study-trials 64` to reproduce delayed identity effects and compare greedy, beam, and groupwise crop allocation against exhaustive synthetic search. The same guide covers paired road service curves, failure attribution, and crop allocation audits. [Road research guide](docs/V2_ROAD_RESEARCH_GUIDE.md)
 
+Run `python -B -m drivesense.v2.road_wait_lab --evidence-dir artifacts/road-wait-demo --with-reports` for a complete synthetic replay of static and waiting-aware road reservations. It includes the tracking receipts, crop exposure, service stability checks, and a Chinese casebook. [Road research guide](docs/V2_ROAD_RESEARCH_GUIDE.md)
+
 ## Architecture
 
 ~~~mermaid
