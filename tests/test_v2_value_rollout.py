@@ -3,6 +3,7 @@
 from argparse import Namespace
 from dataclasses import replace
 import json
+import sys
 
 import numpy as np
 import pytest
@@ -12,7 +13,7 @@ from drivesense.tracking import Detection, TrackerConfig
 from drivesense.v2.config import V2Options
 from drivesense.v2.tracker import V2Tracker
 from drivesense.v2.value import CounterfactualSample, CropCandidate, CropValueModel, MINING_PROTOCOL, value_label
-from drivesense.v2.value_audit import evaluate_value_checkpoints
+from drivesense.v2.value_audit import evaluate_value_checkpoints, main as value_audit_cli
 from drivesense.v2.value_mining import (
     ROLLOUT_WINDOW, ReplayObservation, ValueReplayMiner, _native_windows, read_crop_value_records, train_crop_value,
 )
@@ -116,7 +117,7 @@ def test_causal_window_never_crosses_sequences_or_uses_future_feature_labels():
     assert value_label(row, 0.) == 1.
 
 
-def test_same_complete_training_rows_checkpoint_objectives_and_heldout_audit(tmp_path):
+def test_same_complete_training_rows_checkpoint_objectives_and_heldout_audit(tmp_path, monkeypatch):
     policy = tmp_path / "policy.json"
     write_json(policy, {"version": 1, "train": ["fit"], "development": ["dev"], "final": ["final"]})
     training = tmp_path / "train.jsonl"
@@ -134,6 +135,14 @@ def test_same_complete_training_rows_checkpoint_objectives_and_heldout_audit(tmp
     audit = evaluate_value_checkpoints(development, policy, checkpoints)
     assert audit["cohorts"]["immediate"]["rows"] == 10
     assert audit["cohorts"]["combined_on_complete_rollouts"]["rows"] == 6
+    output = tmp_path / "heldout.json"
+    monkeypatch.setattr(sys, "argv", ["value_audit", "--input", str(development), "--policy", str(policy),
+                                      "--checkpoint", f"immediate={checkpoints['immediate']}",
+                                      "--checkpoint", f"rollout={checkpoints['rollout']}", "--output", str(output)])
+    value_audit_cli()
+    saved = read_json(output)
+    assert saved == audit
+    assert saved["cohorts"]["immediate"]["models"]["immediate"]["single_increment_choice"]["matched_contexts"] > 0
     model = read_json(checkpoints["rollout"])
     model["provenance"]["training_sequences"] = ["dev"]
     write_json(checkpoints["rollout"], model)

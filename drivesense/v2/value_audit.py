@@ -55,7 +55,7 @@ def _choice_regret(rows, score, actual):
         if len(indices) < 2:
             continue
         best = min(indices, key=lambda index: (-score[index], rows[index].candidate))
-        taken = score[best] > 0
+        taken = bool(score[best] > 0)
         extracted += taken
         regret.append(max(0., float(actual[indices].max())) - (float(actual[best]) if taken else 0.))
     return {"matched_contexts": len(regret), "contexts_with_choice": extracted,
