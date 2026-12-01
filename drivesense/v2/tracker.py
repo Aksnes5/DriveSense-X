@@ -1,0 +1,349 @@
+"""Opt-in causal wrapper around the existing online assignment and memory writer."""
+from copy import deepcopy
+from dataclasses import replace
+from time import perf_counter
+
+import numpy as np
+
+from ..tracking import AdaptiveTracker, TrackerConfig
+from ..tracking.association import fusion_cost
+from ..tracking.scheduling import FeaturePlan
+from .evidence import ActionTrace, TrackEvidence, TrackerSnapshot
+
+
+class V2Tracker(AdaptiveTracker):
+    def __init__(self, config=TrackerConfig(), scorer=None, *, options, motion=None, value=None, cost=None,
+                 allow_heuristic_fallback=False):
+        self.v2_options = options
+        self.motion_model, self.value_model, self.cost_profile = motion, value, cost
+        super().__init__(config, scorer, allow_heuristic_fallback=allow_heuristic_fallback)
+
+    def reset(self):
+        super().reset()
+        self.rng = np.random.default_rng(self.v2_options.seed)
+        self.last_action = None
+        self.last_evidence = ()
+        self.last_motion = {}
+        self.last_mining_pairs = {}
+        self.last_crop_inputs = ()
+        self.last_motion_examples = {}
+        self.last_mining_embeddings = {}
+        self.last_missing_reasons = {}
+
+    def snapshot_state(self):
+        return TrackerSnapshot(self)
+
+    def update(self, detections, timestamp, frame=None, encoder=None, *, scene=None, deadline=None,
+               forced_crops=None, **kwargs):
+        if forced_crops is not None and not self.v2_options.capture_training:
+            raise ValueError("Forced crop interventions are restricted to explicit offline mining")
+        self._scene = scene
+        self._deadline = deadline
+        self._forced_crops = forced_crops
+        self._before_gate, self._after_geometry = (), ()
+        self._after_identity = []
+        self._aux, self._aux_verified = {}, {}
+        self._frozen_boxes, self._relations = (), {}
+        self._crop_reason, self._crop_decisions = "baseline", ()
+        self._remaining, self._estimated, self._budget = None, None, None
+        self._capped_candidates = set()
+        self.last_temporal_pairs_v2 = []
+        self._crop_decision = None
+        self.last_motion, self.last_motion_examples, self.last_mining_pairs = {}, {}, {}
+        self.last_crop_inputs = ()
+        self.last_mining_embeddings, self.last_missing_reasons = {}, {}
+        self._actual_crops = ()
+        self._frame_detections = tuple(detections)
+        self._input_embeddings = {index for index, det in enumerate(self._frame_detections) if det.embedding is not None}
+        self._has_visual = frame is not None and encoder is not None
+        self._step_dt = timestamp - self._last_timestamp if self._last_timestamp is not None else 0.
+        rng_state = deepcopy(self.rng.bit_generator.state)
+        try:
+            output = super().update(
+                self._frame_detections, timestamp, frame, encoder, **kwargs,
+            )
+            self.last_action = ActionTrace(
+                float(timestamp), self._before_gate, self._after_geometry, tuple(sorted(self._aux)),
+                tuple(self._after_identity), self.last_feature_plan.requested, self._actual_crops,
+                tuple(sorted(self._input_embeddings)), self._crop_reason, self._budget, self._remaining, self._estimated,
+                decisions=self._crop_decisions,
+            )
+            by_track = self.last_assignments
+            visible_ids = {item.track_id for item in output}
+            self.last_evidence = tuple(
+                TrackEvidence(
+                    state.track_id, state.class_id, state.motion.bbox, state.observed_at, timestamp,
+                    ("observed" if state.track_id in visible_ids else "tentative")
+                    if state.track_id in by_track else "prediction" if state.track_id in self.last_motion else "historical",
+                    state.hits, state.misses, tuple(item.timestamp for item in state.memory.items),
+                    tuple(item.reliability for item in state.memory.items), tuple(item.quality for item in state.memory.items),
+                    valid_until=state.observed_at + self.config.max_lost_seconds,
+                    appearance=(
+                        "external" if by_track.get(state.track_id) in self._input_embeddings
+                        else "encoded" if by_track.get(state.track_id) in self._actual_crops
+                        else "missing"
+                    ),
+                )
+                for state in self._tracks.values()
+            ) if self.v2_options.trace or self.v2_options.events else ()
+            return output
+        except Exception:
+            self.rng.bit_generator.state = rng_state
+            raise
+        finally:
+            # No frame buffer, cost deadline, or spatial sidecar persists in a state snapshot.
+            self._scene = self._deadline = self._forced_crops = None
+            self._frame_detections = self._frozen_boxes = ()
+
+    def _geometry(self, detections, selected):
+        geometry, ranked = super()._geometry(detections, selected)
+        options = self.v2_options
+        if options.trace or options.capture_training:
+            self._before_gate = tuple(key for key in geometry if self._tracks[key[0]].class_id == detections[key[1]].class_id)
+            self._after_geometry = tuple(sorted(
+                (track_id, index) for index, pairs in ranked.items() for track_id, pair in pairs
+                if pair.distance <= self.config.gate_threshold
+            ))
+        if options.relations or options.capture_training:
+            self._frozen_boxes = tuple(track.snapshot() for track in self._tracks.values())
+        if options.motion != "off" or options.capture_training:
+            from .motion import auxiliary_candidates, motion_example
+
+            obscured = occlusion_proxy(self._tracks.values())
+            for track_id, track in self._tracks.items():
+                road = self._scene(track.motion.bbox) if self._scene and options.road_feedback else None
+                example = motion_example(
+                    track.motion, track.history, self._geometry_timestamp, last_observed=track.observed_at,
+                    dt=self._step_dt, occlusion=obscured[track_id],
+                    road_probability=(road.direct + road.alternative) * road.confidence
+                    if road is not None and road.status == "valid" else None,
+                )
+                if options.capture_training:
+                    self.last_motion_examples[track_id] = example
+                if self.motion_model is not None and options.motion != "off":
+                    self.last_motion[track_id] = self.motion_model.predict(example)
+                elif options.motion == "shadow":
+                    from .motion import CenterDistribution
+
+                    self.last_motion[track_id] = CenterDistribution(example.center, example.covariance, example.scale)
+            if options.motion == "recovery":
+                base = {key for key, value in geometry.items() if value.distance <= self.config.gate_threshold}
+                self._aux = auxiliary_candidates(
+                    tuple(self._tracks.values()), detections, self.last_motion, base,
+                    timestamp=self._geometry_timestamp, min_confidence=self.config.high_confidence,
+                    max_age=min(.8, self.config.max_lost_seconds),
+                )
+                for (track_id, index), _ in self._aux.items():
+                    if index in ranked and all(entry[0] != track_id for entry in ranked[index]):
+                        # A tentative edge provides scheduling evidence without becoming a committed match.
+                        ranked[index].append((track_id, geometry[track_id, index]))
+        return geometry, ranked
+
+    def _associate_frame(self, detections, embeddings, timestamp, frame, encoder, feature_budget, refresh_features):
+        self._geometry_timestamp = timestamp
+        return super()._associate_frame(
+            detections, embeddings, timestamp, frame, encoder, feature_budget, refresh_features,
+        )
+
+    def _relation(self, index, enabled, track_id=None):
+        from .temporal import RELATION_FEATURES, relation_features
+
+        if not enabled:
+            return np.zeros(len(RELATION_FEATURES), dtype=np.float32)
+        key = index, track_id
+        if key not in self._relations:
+            target = next((track for track in self._frozen_boxes if track.track_id == track_id), None)
+            self._relations[key] = relation_features(
+                self._frame_detections, index, self._frozen_boxes, timestamp=self._geometry_timestamp,
+                target_track=target,
+            )
+        return self._relations[key]
+
+    def _appearance(self, detections, high, low, supplied, ranked, timestamp, frame, encoder, override, refresh):
+        result = super()._appearance(detections, high, low, supplied, ranked, timestamp, frame, encoder, override, refresh)
+        if self.v2_options.capture_training:
+            self.last_mining_embeddings = result[1]
+            self.last_missing_reasons = {
+                index: self.missing_reason(index, result[1]) for index in high
+            }
+        return result
+
+    def _plan_crops(self, policy, candidates, controls, limit, low_crops):
+        baseline = super()._plan_crops(policy, candidates, controls, limit, low_crops)
+        self._budget = limit
+        if baseline.budget_skipped and (self.v2_options.temporal != "off" or self.v2_options.capture_training):
+            without_cap = super()._plan_crops(policy, candidates, controls, None, low_crops)
+            self._capped_candidates = set(without_cap.requested) - set(baseline.requested)
+        self._remaining = None if self._deadline is None else 1000 * (self._deadline - perf_counter())
+        options = self.v2_options
+        if self._forced_crops is not None:
+            requested = tuple(sorted(set(self._forced_crops)))
+            if (len(requested) != len(self._forced_crops) or set(requested) - set(candidates)
+                    or limit is not None and len(requested) > limit):
+                raise ValueError("Invalid forced crop set for this frame or hard cap")
+            self._crop_reason, self._actual_crops = "offline_intervention", requested
+            return FeaturePlan(requested, {}, len(candidates) - len(requested))
+        if options.crop_policy == "baseline" and not options.capture_training:
+            self._actual_crops = baseline.requested
+            return baseline
+
+        from .value import CropCandidate, plan_crops
+
+        ranked, tracks, detections, timestamp, _, _, _ = controls
+        components = competition_components(candidates, ranked)
+        data = []
+        for index in candidates:
+            pairs = ranked[index]
+            track = tracks[pairs[0][0]] if pairs else None
+            memory = track.memory.items if track else ()
+            motion = self.last_motion.get(track.track_id) if track else None
+            road = self._scene(detections[index].bbox) if self._scene and options.road_feedback else None
+            uncertainty = motion.uncertainty if motion and options.motion in ("soft", "recovery") else (
+                track.motion.uncertainty if track else 1.
+            )
+            data.append(CropCandidate(
+                index=index, component=components[index],
+                ambiguity=max((pair.ambiguity for _, pair in pairs), default=0.),
+                motion_uncertainty=uncertainty,
+                history_age=timestamp - max(item.timestamp for item in memory) if memory else 0.,
+                history_quality=max((item.quality * item.reliability for item in memory), default=0.),
+                misses=track.misses if track else 0,
+                overlap=max((pair.iou for _, pair in pairs), default=0.),
+                confidence=detections[index].confidence,
+                protected=not pairs or all((track_id, index) in self._aux for track_id, _ in pairs)
+                or (road is not None and road.status == "valid" and road.boundary * road.confidence >= .25),
+            ))
+        self.last_crop_inputs = tuple(data)
+        if options.crop_policy == "baseline":
+            self._actual_crops = baseline.requested
+            return baseline
+        baseline_planner = super()._plan_crops
+
+        def fallback(cap):
+            return baseline_planner(policy, candidates, controls, cap, low_crops).requested
+
+        decision = plan_crops(
+            data, policy=options.crop_policy, hard_limit=limit, remaining_ms=self._remaining,
+            fallback=fallback, model=self.value_model, cost=self.cost_profile,
+            reserve_ms=options.reserve_ms, seed=int(self.rng.integers(0, 2**32)),
+            expected_model_signature=getattr(self, "expected_value_signature", None),
+            expected_cost_signature=getattr(self, "expected_cost_signature", None),
+            allow_synthetic=options.allow_synthetic_cost,
+        )
+        self._crop_reason = decision.reason
+        self._estimated = decision.estimated_ms
+        self._actual_crops = tuple(decision.requested)
+        self._crop_decisions = tuple((step.index, step.status) for step in decision.trace)
+        self._crop_decision = decision
+        return replace(baseline, requested=self._actual_crops,
+                       reused={index: track for index, track in baseline.reused.items() if index not in self._actual_crops},
+                       budget_skipped=len(candidates) - len(self._actual_crops))
+
+    def _pair_gate(self, track, detection, index, geometry, evidence, features, stage, mode):
+        reason = super()._pair_gate(track, detection, index, geometry, evidence, features, stage, mode)
+        key = track.track_id, index
+        if reason == "motion_gate" and stage == "high" and mode != "iou" and key in self._aux:
+            # The current embedding does not exist until _appearance has returned.
+            if (evidence and evidence.similarity >= self.config.recovery_similarity
+                    and evidence.reliability >= .40):
+                self._aux_verified[key] = evidence.similarity
+                reason = None
+            else:
+                reason = "auxiliary_current_appearance_unverified"
+        if stage == "high" and reason is None:
+            if self.v2_options.trace or self.v2_options.capture_training:
+                self._after_identity.append(key)
+            if self.v2_options.capture_training:
+                self.last_mining_pairs[key] = (
+                    tuple(features), tuple(track.memory.items), tuple(track.history), self._relation(index, True, track.track_id),
+                )
+        return reason
+
+    def _pair_cost(self, cost, track_id, index, detection, stage):
+        if stage != "high" or self.v2_options.motion not in ("soft", "recovery") or track_id not in self.last_motion:
+            return cost
+        motion_cost = self.last_motion[track_id].soft_cost(detection.bbox)
+        similarity = self._aux_verified.get((track_id, index))
+        if similarity is not None:
+            recovery_cost = .20 + .50 * (1 - similarity) + .25 * motion_cost + .05 * (1 - detection.confidence)
+            if self.config.association != "learned":
+                return recovery_cost
+            return max(float(cost), recovery_cost)
+        return .90 * cost + .10 * motion_cost
+
+    def _score_temporal(self, matrix, keys, embeddings, timestamp, slots, dimension):
+        if self.v2_options.temporal == "off":
+            return super()._score_temporal(matrix, keys, embeddings, timestamp, slots, dimension)
+        from .temporal import pack_pair
+
+        payload = []
+        relations = []
+        for track_id, index in keys:
+            track = self._tracks[track_id]
+            payload.append(pack_pair(
+                track.memory.items, embeddings.get(index), timestamp, slots, dimension, track.history,
+                missing_reason=self.missing_reason(index, embeddings),
+            ))
+            relations.append(self._relation(index, self.v2_options.relations, track_id))
+        query, history, valid, present, reason = (np.stack(items) for items in zip(*payload))
+        readable = valid.any(axis=1)
+        if self.v2_options.temporal == "legacy-mask":
+            readable &= present.reshape(-1)
+        self.temporal_visual_pairs += int(readable.sum())
+        if self.v2_options.trace:
+            self.last_temporal_pairs_v2.extend(
+                (track_id, index, bool(present[ordinal]), int(valid[ordinal].sum()),
+                 bool(readable[ordinal]), self.missing_reason(index, embeddings))
+                for ordinal, (track_id, index) in enumerate(keys)
+            )
+        scores = np.asarray(self.scorer(matrix, query, history, valid, present, reason, np.stack(relations)), dtype=np.float32)
+        if scores.shape != (len(keys),):
+            raise ValueError("V2 scorer must return one probability per candidate")
+        for index in np.flatnonzero(~(readable | present.reshape(-1))):
+            scores[index] = 1 - fusion_cost(matrix[index], None, "heuristic")
+        return scores
+
+    def missing_reason(self, index, embeddings):
+        if index in embeddings:
+            return "present"
+        if not self._has_visual:
+            return "unavailable"
+        reasons = dict(self._crop_decisions)
+        if reasons.get(index) in ("budget", "hard_limit", "cost_or_deadline_limit", "deadline_exhausted") or (
+            self._budget == 0 or index in self._capped_candidates
+        ):
+            return "budget"
+        return "not-requested"
+
+
+def occlusion_proxy(states):
+    """Use only predicted boxes of already committed tracks for a local image-plane proxy."""
+    tracks = tuple(states)
+    if not tracks:
+        return {}
+    boxes = np.asarray([track.motion.bbox for track in tracks], dtype=np.float64)
+    intersection = np.maximum(0., np.minimum(boxes[:, None, 2:], boxes[None, :, 2:])
+                              - np.maximum(boxes[:, None, :2], boxes[None, :, :2])).prod(axis=2)
+    area = (boxes[:, 2:] - boxes[:, :2]).prod(axis=1)
+    covered = np.where(boxes[None, :, 3] >= boxes[:, None, 3], intersection / area[:, None], 0.)
+    np.fill_diagonal(covered, 0.)
+    return {track.track_id: float(covered[index].max()) for index, track in enumerate(tracks)}
+
+
+def competition_components(indices, ranked):
+    """Component keys merge detections that compete for any shared track."""
+    roots = {index: index for index in indices}
+    first = {}
+
+    def root(index):
+        while roots[index] != index:
+            roots[index] = roots[roots[index]]
+            index = roots[index]
+        return index
+
+    for index in indices:
+        for track, _ in ranked[index]:
+            previous = first.setdefault(track, index)
+            one, two = sorted((root(previous), root(index)))
+            roots[two] = one
+    return {index: root(index) for index in indices}
