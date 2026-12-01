@@ -1,0 +1,26 @@
+{
+  "run_profile": "trained-appearance",
+  "tracker_kind": "adaptive",
+  "detector": {
+    "kind": "rfdetr",
+    "weights": "../models/approved-rfdetr.pth",
+    "class_space": "coco",
+    "resolution": 512,
+    "rf_variant": "medium",
+    "confidence": 0.1,
+    "iou": 0.7
+  },
+  "encoder_checkpoint": "../runs/appearance-dinov3-projection/last.pt",
+  "device": "cuda:0",
+  "precision": "fp32",
+  "fps": 5,
+  "batch_size": 1,
+  "event_audit": true,
+  "tracker": {
+    "association": "heuristic",
+    "scheduler": "ambiguity",
+    "memory_policy": "diversity",
+    "memory_write": "original",
+    "memory_capacity": 6
+  }
+}

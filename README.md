@@ -2,6 +2,10 @@
 
 DriveSense-X studies resource-aware single-vehicle perception in driving videos. Its core compares fixed full-frame detection with exhaustive or selective appearance extraction, temporal memory and identity association. It measures first-visible detection, track confirmation, identity continuity and latency under the same inputs. Cross-architecture detector routing remains an experimental comparison. [Core protocol](docs/FINAL_SCOPE_IMPLEMENTATION.md)
 
+## V2 research profile
+
+The opt-in V2 profile studies missing-appearance association, calibrated motion feedback, crop-value scheduling, and source-aware road observations. The frozen core remains available as an experimental control. Real data, model and GPU validation is `SERVER_VALIDATION_PENDING`. [Implementation](docs/V2_0_IMPLEMENTATION_REPORT.md) · [Architecture](docs/V2_0_ARCHITECTURE.md) · [Experiment protocol](docs/V2_0_EXPERIMENT_PROTOCOL.md) · [Server handoff](docs/V2_0_SERVER_EXECUTION_PROMPT.md)
+
 ## Architecture
 
 ~~~mermaid

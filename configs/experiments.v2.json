@@ -1,0 +1,303 @@
+{
+  "version": 1,
+  "protocol": "drivesense-v2-research-v1",
+  "cases": {
+    "v1-heuristic": {
+      "label": "V1 fixed detector and selective heuristic",
+      "cache": true,
+      "expect": {
+        "association": "heuristic"
+      },
+      "overrides": {}
+    },
+    "v1-attention": {
+      "label": "V1 trained Attention control",
+      "cache": true,
+      "expect": {
+        "association": "learned"
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "association_checkpoint": "../runs/refinement-rank/last.pt"
+      }
+    },
+    "temporal-selective-distribution": {
+      "label": "Causal selective mining with legacy mask",
+      "cache": true,
+      "expect": {
+        "v2_temporal": "legacy-mask",
+        "v2_relations": false
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "temporal": "legacy-mask",
+          "temporal_checkpoint": "../runs/v2/temporal-selective-distribution/last.pt",
+          "relations": false
+        }
+      }
+    },
+    "temporal-mask": {
+      "label": "Same mining with independent present and historical masks",
+      "cache": true,
+      "expect": {
+        "v2_temporal": "independent-mask",
+        "v2_relations": false
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "temporal": "independent-mask",
+          "temporal_checkpoint": "../runs/v2/temporal-mask/last.pt",
+          "relations": false
+        }
+      }
+    },
+    "temporal-relations": {
+      "label": "Independent mask and sparse road relations",
+      "cache": true,
+      "expect": {
+        "v2_temporal": "independent-mask",
+        "v2_relations": true
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "temporal": "independent-mask",
+          "temporal_checkpoint": "../runs/v2/temporal-relations/last.pt",
+          "relations": true
+        }
+      }
+    },
+    "temporal-window": {
+      "label": "Sparse relations with GT visibility window objective",
+      "cache": true,
+      "expect": {
+        "v2_temporal": "independent-mask",
+        "v2_relations": true
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "temporal": "independent-mask",
+          "temporal_checkpoint": "../runs/v2/temporal-window/last.pt",
+          "relations": true
+        }
+      }
+    },
+    "motion-kf-shadow": {
+      "label": "Kalman shadow reference",
+      "cache": true,
+      "expect": {
+        "v2_motion": "shadow"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "motion": "shadow",
+          "trace": true
+        }
+      }
+    },
+    "motion-learned-shadow": {
+      "label": "Learned distribution shadow",
+      "cache": true,
+      "expect": {
+        "v2_motion": "shadow"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "motion": "shadow",
+          "motion_checkpoint": "../runs/v2/motion.json",
+          "trace": true
+        }
+      }
+    },
+    "motion-soft": {
+      "label": "Learned motion soft evidence",
+      "cache": true,
+      "expect": {
+        "v2_motion": "soft"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "motion": "soft",
+          "motion_checkpoint": "../runs/v2/motion.json"
+        }
+      }
+    },
+    "motion-recovery": {
+      "label": "Soft evidence and verified bounded recovery",
+      "cache": true,
+      "expect": {
+        "v2_motion": "recovery"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "motion": "recovery",
+          "motion_checkpoint": "../runs/v2/motion.json"
+        }
+      }
+    },
+    "crops-full": {
+      "label": "Frozen full-crop upper control",
+      "cache": true,
+      "expect": {
+        "scheduler": "full"
+      },
+      "overrides": {
+        "tracker": {
+          "scheduler": "full"
+        }
+      }
+    },
+    "crops-random": {
+      "label": "Seeded equal-budget random control",
+      "cache": true,
+      "expect": {
+        "v2_crops": "random",
+        "v2_random_applied": true
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "random",
+          "cost_profile": "../artifacts/v2/cost-profile.json",
+          "crop_budget_ms": 60
+        }
+      }
+    },
+    "crops-value": {
+      "label": "Causal crop value and device cost",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "cost_profile": "../artifacts/v2/cost-profile.json",
+          "value_checkpoint": "../runs/v2/value.json",
+          "crop_budget_ms": 60
+        }
+      }
+    },
+    "road-events": {
+      "label": "Read-only BDD road diagnosis",
+      "cache": true,
+      "expect": {
+        "v2_events": true
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "events": true,
+          "trace": true
+        }
+      }
+    },
+    "road-context-sidecar": {
+      "label": "Aligned soft context sidecar",
+      "cache": true,
+      "expect": {
+        "v2_road_feedback": false,
+        "v2_road_aligned": true
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "road_replay": "../artifacts/v2/road-context.json",
+          "events": true
+        }
+      }
+    },
+    "road-context-feedback": {
+      "label": "Gated motion feedback from aligned road context",
+      "cache": true,
+      "expect": {
+        "v2_road_feedback": true,
+        "v2_road_aligned": true
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "road_replay": "../artifacts/v2/road-context.json",
+          "events": true,
+          "road_feedback": true,
+          "motion": "soft",
+          "motion_checkpoint": "../runs/v2/motion-road.json"
+        }
+      }
+    },
+    "paced-v1": {
+      "label": "V1 live fixed baseline",
+      "cache": false,
+      "expect": {
+        "association": "learned"
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "replay_fps": 5,
+        "replay_deadline_ms": 150,
+        "association_checkpoint": "../runs/refinement-rank/last.pt"
+      }
+    },
+    "paced-v2": {
+      "label": "V2 full joint quality and live deadline profile",
+      "cache": false,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_temporal": "independent-mask",
+        "v2_motion": "recovery"
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "replay_fps": 5,
+        "replay_deadline_ms": 150,
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "temporal": "independent-mask",
+          "temporal_checkpoint": "../runs/v2/temporal-window/last.pt",
+          "relations": true,
+          "motion": "recovery",
+          "motion_checkpoint": "../runs/v2/motion-joint.json",
+          "crop_policy": "value",
+          "cost_profile": "../artifacts/v2/cost-profile.json",
+          "value_checkpoint": "../runs/v2/value-joint.json",
+          "events": true
+        }
+      }
+    }
+  }
+}

@@ -360,7 +360,7 @@ def cache_detections(args, cfg: ExperimentConfig, detector_factory=create_detect
     }
 
 
-def create_tracker(cfg: ExperimentConfig):
+def create_tracker(cfg: ExperimentConfig, *, args=None):
     if cfg.tracker_kind == "adaptive":
         if cfg.association_checkpoint:
             from .learning import load_association_scorer
@@ -384,6 +384,10 @@ def create_tracker(cfg: ExperimentConfig):
                     raise ValueError("Association checkpoint and appearance encoder were trained against different digests")
         else:
             scorer = None
+        if cfg.v2:
+            from .v2.binding import make_tracker
+
+            return make_tracker(cfg, args=args, legacy_scorer=scorer)
         return AdaptiveTracker(TrackerConfig(**cfg.tracker), scorer=scorer,
                                allow_heuristic_fallback=cfg.run_profile == "demo")
     from .baselines import BoxMOTTracker
@@ -518,7 +522,13 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
             raise ValueError("Live formal inference requires a local detector artifact")
     timing = CudaMeasurements(cfg.device)
     cache_path = args.cache.resolve() if args.cache else None
-    tracker = create_tracker(cfg) if tracker is None else tracker
+    if tracker is None:
+        tracker = create_tracker(cfg, args=args) if cfg.v2 else create_tracker(cfg)
+    v2 = None
+    if cfg.v2:
+        from .v2.integration import RuntimeV2
+
+        v2 = RuntimeV2(cfg, tracker, getattr(args, "evaluation_scope", None))
     encoder = create_encoder(cfg)
     if required_appearance and encoder is None:
         raise ValueError("Required appearance encoder did not load")
@@ -569,6 +579,9 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
     modules = tracking_modules(cfg, tracker, encoder, forecast)
     modules["appearance_provenance"] = encoder_meta if encoder is not None else None
     modules["refresh_appearance_provenance"] = refresh_meta if refresh_encoder is not None else None
+    if v2:
+        manifest["v2"] = v2.provenance()
+        modules.update(v2.modules())
     if policy.router is not None:
         from .routing import ROUTER_FORMAT
 
@@ -617,7 +630,11 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
         if cache_path is not None:
             cache = CacheReader(cache_path, cfg, args, getattr(args, "cache_pin", None))
             manifest["detection_cache"] = cache.header
-        if learned and cfg.run_profile != "demo":
+        if v2 and v2.options.temporal != "off":
+            v2.verify_encoder(encoder)
+            manifest["association_input_contract"] = tracker.scorer.input_contract
+            manifest["association_training_objective"] = tracker.scorer.training_objective
+        elif learned and cfg.run_profile != "demo":
             from .cache_contract import configured_identities, detector_contract
             from .learning.contract import detector_signature, operational_contract, require_same_inputs, validate_contract
 
@@ -661,6 +678,8 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                     frame_statuses["dropped"] += 1
                     row["replay"].update(status="dropped", reason="deadline_before_detection", finished_ms=None)
                     row.update(detector=None, tracks=[], detections=[])
+                    if v2:
+                        v2.record(frame, row, dropped=True)
                     handle.write(json_line(row) + "\n")
                     continue
                 frame_started = perf_counter()
@@ -704,6 +723,8 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                     feature_options = {"feature_budget": 0} if filtered else (
                         {"feature_budget": cfg.refresh_budget, "refresh_features": True} if refresh else {}
                     )
+                    if v2:
+                        feature_options.update(v2.frame_options(frame, arrival, started, replay))
                     tracks = tracker.update(
                         detections, frame.timestamp, frame.image, current_encoder,
                         camera_shift=camera.step(frame.image), **feature_options,
@@ -728,7 +749,7 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                     "frame_ready_to_result_ms": milliseconds(ready_at),
                     "metrics": printable(getattr(tracker, "metrics", {})),
                 })
-                if cfg.event_audit:
+                if cfg.event_audit or v2 and v2.options.events:
                     row["detections"] = [
                         {"class_id": item.class_id, "bbox": item.bbox, "confidence": item.confidence,
                          **tracker.last_detection_outcomes[index]}
@@ -768,6 +789,8 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                     row["replay"].update(status=status, finished_ms=replay.milliseconds_from_origin(finished))
                     arrival_latency.append((finished - arrival.scheduled) * 1000)
                     queue_latency.append((started - ready_at) * 1000)
+                if v2:
+                    v2.record(frame, row)
                 handle.write(json_line(row) + "\n")
                 time_previous = detect_ms + milliseconds(frame_started)
                 signal = tracker.routing_observation() if policy.router is not None and hasattr(tracker, "routing_observation") else None
@@ -800,6 +823,7 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
             validate_modules(expected_modules, {
                 "effective_modules": modules, "model_switches": policy.switches,
                 "foundation_detector_calls": policy.model_calls["rfdetr"], "appearance_refresh_crops": refresh_crops,
+                **(v2.summary() if v2 else {}),
             })
     finally:
         frames.close()
@@ -870,5 +894,7 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
         "feature_cache_hit_rate": cache_hits / (cache_hits + cache_misses) if adaptive and cache_hits + cache_misses else None,
         "throttled_frames": throttled_frames, "replayed_detections": cache is not None,
     }
+    if v2:
+        result.update(v2.summary())
     write_json(output.with_suffix(".runtime.json"), result)
     return result

@@ -62,7 +62,9 @@ def resolve(matrix: Path, base_config: Path, selected: list[str] | None) -> list
     if definitions.get("version") != 1 or not isinstance(definitions.get("cases"), dict):
         raise ValueError("Expected an experiment matrix with version 1 and a cases object")
     protocol = definitions.get("protocol")
-    if protocol not in (None, CORE_PROTOCOL):
+    from .v2 import PROTOCOL as V2_PROTOCOL
+
+    if protocol not in (None, CORE_PROTOCOL, V2_PROTOCOL):
         raise ValueError("Unknown experiment matrix protocol")
     cases = definitions["cases"]
     names = list(dict.fromkeys(selected)) if selected else list(cases)
@@ -77,9 +79,12 @@ def resolve(matrix: Path, base_config: Path, selected: list[str] | None) -> list
         overrides = item.get("overrides", {})
         if not isinstance(overrides, dict):
             raise ValueError(f"{name}: overrides must be an object")
+        from .v2.config import ARTIFACT_FIELDS
+
         paths = {
             "detector": ("weights", "strong_weights"),
             "forecast": ("checkpoint",),
+            "v2": ARTIFACT_FIELDS,
         }
         for group, keys in paths.items():
             values = overrides.get(group, {})
@@ -94,6 +99,8 @@ def resolve(matrix: Path, base_config: Path, selected: list[str] | None) -> list
             if overrides.get(key):
                 overrides[key] = str((matrix.parent / overrides[key]).resolve())
         config = merge(base, overrides)
+        if not config.get("v2"):
+            config.pop("v2", None)
         case = {"case": name, "label": item["label"], "cache": item.get("cache", True), "config": config}
         if protocol:
             case["protocol"] = protocol
@@ -134,6 +141,8 @@ def case_identity(case, cfg, args):
                          ("replay_fps", None), ("replay_deadline_ms", None)):
         if config.get(key, default) == default:
             config.pop(key, None)
+    if not config.get("v2"):
+        config.pop("v2", None)
     canonical["config"] = config
     return {
         "case_sha256": sha256(json_line(canonical).encode()).hexdigest(),
@@ -145,7 +154,10 @@ def case_identity(case, cfg, args):
 
 def execute(args):
     plan = resolve(args.matrix.resolve(), args.config.resolve(), args.case)
-    is_core = any(case.get("protocol") == CORE_PROTOCOL for case in plan)
+    from .v2 import EVIDENCE_PROTOCOL, PROTOCOL as V2_PROTOCOL
+
+    is_core = any(case.get("protocol") in (CORE_PROTOCOL, V2_PROTOCOL) for case in plan)
+    is_v2 = any(case.get("protocol") == V2_PROTOCOL for case in plan)
     if args.command == "run-experiments" and (args.output / "results.json").exists():
         raise ValueError("Use a new output directory for a new attempt; previous results are preserved")
     if getattr(args, "seal_final", False) and (args.output / "final-seal.json").exists():
@@ -174,6 +186,8 @@ def execute(args):
             }
             if is_core:
                 seal["core_evidence"] = core_evidence(args, policy)
+            if is_v2:
+                seal["v2_protocol"] = {"matrix": V2_PROTOCOL, "evidence": EVIDENCE_PROTOCOL}
             seal_path = args.output / "final-seal.json"
             write_json(seal_path, seal)
             result.update({"final_seal": str(seal_path), "final_seal_sha256": digest_file(seal_path)["sha256"]})
@@ -217,6 +231,8 @@ def execute(args):
                 evidence = core_evidence(args, policy)
                 if seal.get("core_evidence") != evidence:
                     raise ValueError("Core final inputs, implementation or event protocol changed after sealing")
+                if is_v2 and seal.get("v2_protocol") != {"matrix": V2_PROTOCOL, "evidence": EVIDENCE_PROTOCOL}:
+                    raise ValueError("Final seal does not identify the V2 protocol")
                 scope["core_evidence"] = evidence
     records = []
     for case in plan:
@@ -260,6 +276,18 @@ def execute(args):
                         "output": str(event_file), "protocol": events["protocol"],
                         "by_class": events["by_class"], "detector_coverage": events["detector_coverage"],
                     }
+                if cfg.v2.get("events"):
+                    from .datasets.bdd100k import TRACK_CLASSES
+                    from .detectors import COCO_TO_BDD
+                    from .v2.observability import evaluate_road_files
+
+                    supported = set(TRACK_CLASSES)
+                    if cfg.detector.class_space == "coco":
+                        supported &= set(COCO_TO_BDD.values())
+                    metrics["v2_road"] = evaluate_road_files(
+                        prediction, args.ground_truth, args.output / f"{name}.road.json",
+                        supported_classes=supported,
+                    )
             record.update({"status": "passed", "result": metrics})
         except Exception as exc:
             # Separate process-level stage jobs can retry a failed case without invalidating successful siblings.
