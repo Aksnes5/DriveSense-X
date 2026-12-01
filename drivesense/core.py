@@ -93,6 +93,7 @@ class ExperimentConfig:
     replay_deadline_ms: float | None = None
     event_audit: bool = False
     association_memory_probe: bool = False
+    v2: dict = field(default_factory=dict)
 
 
 def validate_replay(cfg):
@@ -148,6 +149,11 @@ def load_config(path: Path) -> ExperimentConfig:
     forecast = data.get("forecast", {})
     if isinstance(forecast, dict) and forecast.get("checkpoint"):
         forecast["checkpoint"] = str((path.parent / forecast["checkpoint"]).resolve())
+    if "v2" in data:
+        from .v2.config import parse_options
+
+        options = parse_options(data["v2"], path.parent)
+        data["v2"] = asdict(options) if options is not None else {}
     cfg = ExperimentConfig(detector=DetectorConfig(**detector_values), **data)
     settings = cfg.detector
     if cfg.run_profile not in ("demo", "geometry-smoke", "detector-control", "baseline",
@@ -178,6 +184,10 @@ def load_config(path: Path) -> ExperimentConfig:
     for value in (cfg.tracker, cfg.baseline_config, cfg.perturbation, cfg.forecast):
         if not isinstance(value, dict):
             raise ConfigurationError("Tracker, baseline, perturbation and forecast settings must be objects")
+    if cfg.v2:
+        from .v2.config import check_profile, parse_options
+
+        check_profile(cfg, parse_options(cfg.v2))
     return cfg
 
 
@@ -241,8 +251,18 @@ def runtime_manifest(cfg: ExperimentConfig, *, include_models: bool = True, incl
             if value:
                 artifact = local_file(value, key)
                 files[key] = {"path": str(artifact), "sha256": digest_file(artifact)["sha256"]}
+    config_record = asdict(cfg)
+    if not cfg.v2:
+        config_record.pop("v2", None)
+    elif include_tracking_models:
+        from .v2.config import ARTIFACT_FIELDS
+
+        for key in ARTIFACT_FIELDS:
+            if value := cfg.v2.get(key):
+                artifact = local_file(value, f"V2 {key}")
+                files[f"v2_{key}"] = {"path": str(artifact), "sha256": digest_file(artifact)["sha256"]}
     return {
-        "config": asdict(cfg), "models": files, "python": sys.version.split()[0],
+        "config": config_record, "models": files, "python": sys.version.split()[0],
         "platform": platform.platform(), "dependencies": engine_versions(),
     }
 

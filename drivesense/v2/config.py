@@ -1,0 +1,104 @@
+"""Configuration and portable model input binding for the V2 research profile."""
+from dataclasses import dataclass, fields
+from math import isfinite
+from pathlib import Path
+
+from . import PROTOCOL
+
+ARTIFACT_FIELDS = (
+    "temporal_checkpoint", "motion_checkpoint", "value_checkpoint", "cost_profile", "road_replay",
+    "road_head", "road_backbone",
+)
+
+
+@dataclass(frozen=True)
+class V2Options:
+    protocol: str = PROTOCOL
+    trace: bool = False
+    temporal: str = "off"
+    relations: bool = False
+    temporal_checkpoint: str | None = None
+    motion: str = "off"
+    motion_checkpoint: str | None = None
+    crop_policy: str = "baseline"
+    value_checkpoint: str | None = None
+    cost_profile: str | None = None
+    reserve_ms: float = 0.0
+    crop_budget_ms: float | None = None
+    events: bool = False
+    road_replay: str | None = None
+    road_head: str | None = None
+    road_backbone: str | None = None
+    road_feedback: bool = False
+    allow_synthetic_cost: bool = False
+    capture_training: bool = False
+    seed: int = 19
+
+    def __post_init__(self):
+        if self.protocol != PROTOCOL:
+            raise ValueError("Unsupported V2 protocol")
+        if self.temporal not in ("off", "legacy-mask", "independent-mask"):
+            raise ValueError("Invalid V2 temporal mask")
+        if self.motion not in ("off", "shadow", "soft", "recovery"):
+            raise ValueError("Invalid V2 motion mode")
+        if self.crop_policy not in ("baseline", "value", "random"):
+            raise ValueError("Invalid V2 crop policy")
+        for key in ("trace", "relations", "events", "road_feedback", "allow_synthetic_cost", "capture_training"):
+            if type(getattr(self, key)) is not bool:
+                raise ValueError(f"v2.{key} must be boolean")
+        if type(self.seed) is not int or not 0 <= self.seed < 2**32:
+            raise ValueError("Invalid V2 seed")
+        if not isfinite(self.reserve_ms) or self.reserve_ms < 0:
+            raise ValueError("Invalid V2 time reserve")
+        if self.crop_budget_ms is not None and (not isfinite(self.crop_budget_ms) or self.crop_budget_ms <= 0):
+            raise ValueError("V2 crop budget must be a positive finite time")
+        for key in ARTIFACT_FIELDS:
+            value = getattr(self, key)
+            if value is not None and (not isinstance(value, str) or not value):
+                raise ValueError(f"v2.{key} must be a path")
+        if self.relations and self.temporal == "off" and not self.capture_training:
+            raise ValueError("Temporal relations require an active V2 association head")
+        if self.temporal != "off" and not self.temporal_checkpoint:
+            raise ValueError("V2 temporal scoring requires a checkpoint")
+        if self.temporal == "off" and self.temporal_checkpoint:
+            raise ValueError("V2 temporal checkpoint would be unused")
+        if self.motion == "off" and self.motion_checkpoint:
+            raise ValueError("V2 motion checkpoint would be unused")
+        if self.crop_policy == "value" and (not self.value_checkpoint or not self.cost_profile):
+            raise ValueError("Value scheduling requires value and profiled cost artifacts")
+        if self.crop_policy != "value" and self.value_checkpoint:
+            raise ValueError("V2 value checkpoint would be unused")
+        if bool(self.road_head) != bool(self.road_backbone) or self.road_head and self.road_replay:
+            raise ValueError("Select either aligned road replay or a matched live road head and backbone")
+        if self.road_feedback and not (self.road_replay or self.road_head):
+            raise ValueError("V2 spatial road feedback requires a gated road source")
+
+def parse_options(raw, base: Path | None = None):
+    if not isinstance(raw, dict):
+        raise ValueError("v2 must be an object")
+    if not raw:
+        return None
+    if set(raw) - {item.name for item in fields(V2Options)}:
+        raise ValueError(f"Unknown V2 options: {sorted(set(raw) - {item.name for item in fields(V2Options)})}")
+    options = V2Options(**raw)
+    if base is None:
+        return options
+    return V2Options(**{**raw, **{key: str((base / getattr(options, key)).resolve())
+                                  for key in ARTIFACT_FIELDS if getattr(options, key)}})
+
+
+def check_profile(cfg, options):
+    if options is None:
+        return
+    if (cfg.tracker_kind != "adaptive" or cfg.routing or cfg.refresh_interval or cfg.detector.strong_weights
+            or cfg.detector.adaptive_resolution or cfg.frame_stride != 1):
+        raise ValueError("V2 requires a fixed detector, a single appearance space and adaptive tracking")
+    if options.temporal != "off" and (cfg.tracker.get("association") != "learned" or cfg.association_checkpoint):
+        raise ValueError("V2 temporal scoring needs learned mode and its own versioned checkpoint")
+    if options.crop_policy != "baseline" and (not cfg.encoder_checkpoint
+                                             or cfg.tracker.get("scheduler") not in ("ambiguity", "budget")):
+        raise ValueError("V2 crop policies require an appearance encoder and selective fallback")
+    if options.capture_training and cfg.run_profile != "demo":
+        raise ValueError("V2 mining diagnostics cannot run as a formal evaluation case")
+    if options.allow_synthetic_cost and cfg.run_profile != "demo":
+        raise ValueError("Synthetic cost tables cannot be used in an official V2 experiment")

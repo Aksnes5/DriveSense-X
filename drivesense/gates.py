@@ -48,7 +48,9 @@ def require_tracking_inputs(cfg):
         if encoder.suffix.lower() not in (".pt", ".onnx"):
             raise ValueError("Formal appearance encoder must be a .pt checkpoint or .onnx export")
     if learned and cfg.run_profile != "demo":
-        checkpoint = local_file(cfg.association_checkpoint, "required association checkpoint")
+        checkpoint = local_file(
+            cfg.v2.get("temporal_checkpoint") or cfg.association_checkpoint, "required association checkpoint",
+        )
         if checkpoint.suffix.lower() != ".pt":
             raise ValueError("Learned association requires a .pt checkpoint")
     return appearance_required, learned
@@ -94,6 +96,11 @@ def validate_modules(expect, result, *, metadata_only=False):
         "rf_calls": bool(result.get("foundation_detector_calls")),
         "refresh": bool(result.get("appearance_refresh_crops")),
     }
+    for name in ("v2_protocol", "v2_temporal", "v2_relations", "v2_motion", "v2_crops", "v2_events", "v2_road_feedback"):
+        actual[name] = effective.get(name)
+    measured["v2_value_applied"] = bool(result.get("v2_crop_plans", {}).get("value"))
+    measured["v2_random_applied"] = bool(result.get("v2_crop_plans", {}).get("random"))
+    measured["v2_road_aligned"] = bool(result.get("v2_aligned_context_frames"))
     if not metadata_only:
         actual.update(measured)
     for key, value in expect.items():
