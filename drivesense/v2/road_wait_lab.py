@@ -279,12 +279,22 @@ def export_wait_effect(identity, directory, *, annotation_context=None, ground_t
     write_json(report, {**manifest, "summary": totals.report(), "reference_anchor_audit": {},
                         "by_sequence": {name: cases[name]["summary"] for name in sequences},
                         "frame_witness_sha256": digest_file(witness)["sha256"]})
-    return audit_road_wait_effect(plan, digest_file(plan)["sha256"], report, witness, directory / "wait-effect.json",
-                                  markdown=directory / "wait-effect.md", **({"ground_truth": ground_truth} if ground_truth else {}))
+    arguments = plan, digest_file(plan)["sha256"], report, witness
+    primary_book = {"casebook_dir": directory / "casebook", "ground_truth": ground_truth} if annotation_context is not None else {}
+    effect = audit_road_wait_effect(*arguments, directory / "wait-effect.json", markdown=directory / "wait-effect.md", **primary_book)
+    if annotation_context is not None:
+        teaching_slices = {("pedestrian", "same_class_overlap"): "overlap-casebook", ("rider", "all"): "rider-casebook"}
+        for index, diagnostic in enumerate(diagnostics, start=1):
+            book = teaching_slices.get((diagnostic["category"], diagnostic["annotation_slice"]))
+            if book is not None:
+                audit_road_wait_effect(*arguments, ground_truth=ground_truth, case_endpoint=index,
+                                       casebook_dir=directory / book)
+    return effect
 
 
 def export_annotation_wait_lab(directory):
     """Build a tiny BDD-shaped annotation population separate from scripted detections."""
+    from .road_wait_case_visual import write_synthetic_case_sheet
     from .road_wait_context import AnnotationContext
 
     directory = Path(directory)
@@ -315,7 +325,9 @@ def export_annotation_wait_lab(directory):
         write_json(paths[name], records)
     context = AnnotationContext(paths)
     result = run_wait_identity_lab(annotation_context=context, image_shapes=shapes)
-    return export_wait_effect(result, directory, annotation_context=context, ground_truth=truth)
+    effect = export_wait_effect(result, directory, annotation_context=context, ground_truth=truth)
+    write_synthetic_case_sheet(directory, image_shapes=shapes)
+    return effect
 
 
 def export_evidence(result, directory):

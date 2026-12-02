@@ -32,6 +32,21 @@ def valid_annotation_stratum(value):
             and label == label.strip().casefold() and all(char.isprintable() for char in label))
 
 
+def annotation_population(row, category, annotation_slice):
+    """Return visible and trusted identities in one verified population slice."""
+    context = row["annotation_context"]
+    if context["status"] == "unknown":
+        return None, None, Counter(unknown_frames=1)
+    field = (annotation_slice or "").partition(":")[0]
+    if field in METADATA_FIELDS and field not in context["attributes"]:
+        return None, None, Counter(unknown_attribute_frames=1)
+    visible = {item["identity_sha256"] for item in context["objects"]
+               if (category == "all" or item["category"] == category)
+               and (annotation_slice in (None, "all") or annotation_slice in item["strata"])}
+    linked = visible.intersection(row["trusted_annotation_identities"])
+    return visible, linked, Counter(known_frames=1, visible_gt_object_frames=len(visible), trusted_detector_gt_object_frames=len(linked))
+
+
 def identity_token(identity):
     """Hash the same sequence/track identity used by the trusted crop index."""
     if not isinstance(identity, (list, tuple)) or len(identity) != 2:

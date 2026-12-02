@@ -8,6 +8,7 @@ from hashlib import sha256
 from html import escape
 from itertools import combinations
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -16,7 +17,8 @@ from ..datasets.common import atomic_file, json_line, write_json
 from ..datasets.partitions import validate_policy
 from ..learning.contract import sha256_string
 from .evidence import CropReplayBudget
-from .road_wait_context import METADATA_FIELDS, valid_annotation_stratum
+from .road_wait_cases import MAX_CASES_PER_GROUP, CaseSelector
+from .road_wait_context import annotation_population, valid_annotation_stratum
 from .road_wait_intervention import POLICIES
 from .road_wait_witness import (
     CONTROL_FIELDS, REPLAY_HASH_FIELDS, REPLAY_THRESHOLD_FIELDS, SYNTHETIC, finite_number, json_object,
@@ -28,6 +30,7 @@ from .value_mining import MAX_ROLLOUT_FRAMES
 
 PLAN_PROTOCOL = "drivesense-road-wait-effect-plan-v1"
 EFFECT_PROTOCOL = "drivesense-road-wait-sequence-effect-v1"
+CASEBOOK_PROTOCOL = "drivesense-road-wait-casebook-v1"
 COHORTS = ("all", "prior_tracker_gap", "redetected_after_shared_input_gap", "adjacent_trusted_input")
 ARTIFACT_FIELDS = (*REPLAY_HASH_FIELDS, "appearance_sha256", "checkpoint_sha256", "cost_profile_sha256")
 ORIGIN_STATUSES = ("no_effective_intervention", "native_gap", "sequence_tail", "unequal_crop_history",
@@ -192,7 +195,7 @@ class SequenceCounts:
         if endpoint.offset >= len(native_steps):
             observed[f"{record['native_window_boundary']}_frames"] += 1
             return
-        visible, _, support = _annotation_population(native_steps[endpoint.offset], endpoint)
+        visible, _, support = annotation_population(native_steps[endpoint.offset], endpoint.category, endpoint.annotation_slice)
         observed.update(support)
         return visible
 
@@ -209,7 +212,7 @@ class SequenceCounts:
             self.origins["unequal_crop_history"] += 1
             return
         if self.annotation_support is not None:
-            _, trusted_visible, support = _annotation_population(row, endpoint)
+            _, trusted_visible, support = annotation_population(row, endpoint.category, endpoint.annotation_slice)
             eligible = self.annotation_support["changed_equal_work"]
             eligible.update(support)
             if trusted_visible is None:
@@ -300,20 +303,6 @@ class SequenceCounts:
 
 def _annotation_ledgers():
     return {name: Counter() for name in ANNOTATION_POPULATIONS}
-
-
-def _annotation_population(row, endpoint):
-    context = row["annotation_context"]
-    if context["status"] == "unknown":
-        return None, None, Counter(unknown_frames=1)
-    field = (endpoint.annotation_slice or "").partition(":")[0]
-    if field in METADATA_FIELDS and field not in context["attributes"]:
-        return None, None, Counter(unknown_attribute_frames=1)
-    visible = {item["identity_sha256"] for item in context["objects"]
-               if (endpoint.category == "all" or item["category"] == endpoint.category)
-               and (endpoint.annotation_slice in (None, "all") or endpoint.annotation_slice in item["strata"])}
-    linked = visible.intersection(row["trusted_annotation_identities"])
-    return visible, linked, Counter(known_frames=1, visible_gt_object_frames=len(visible), trusted_detector_gt_object_frames=len(linked))
 
 
 def _membership_overlap(left_count, right_count, shared):
@@ -436,14 +425,96 @@ def _estimate(endpoint, by_sequence, bootstrap):
             "by_sequence": {seq: result.report() for seq, result in by_sequence.items()}, "leave_one_sequence_out": omissions}
 
 
+def _casebook_contents(selector, effect, endpoint_index, detector_class_space):
+    from .road_wait_case_render import render_casebook
+    from .road_wait_case_trace import build_case_trace
+
+    endpoint = (effect["primary"], *effect["diagnostics"])[endpoint_index]
+    selection = selector.report()
+    groups, support = selection["groups"], endpoint["annotation_support"]
+    observed, eligible = support["observed_common"], support["changed_equal_work"]
+    visible_without_trusted = observed["visible_gt_object_frames"] - observed["trusted_detector_gt_object_frames"]
+    trusted_without_pair = (eligible["trusted_detector_gt_object_frames"] - eligible["anchored_endpoint_pairs"]
+                            - selection["diagnostics"]["trusted_in_pair_outside_endpoint_cohort"])
+    identity = endpoint["identity"]
+    expected_counts = {
+        "gained_same_id": identity["gained"], "lost_same_id": identity["lost"],
+        "kept_same_id_in_both": identity["kept_in_both"], "lost_same_id_in_both": identity["lost_in_both"],
+        "visible_without_trusted_detector": visible_without_trusted, "trusted_without_anchored_pair": trusted_without_pair,
+    }
+    if {name: group["eligible_cases"] for name, group in groups.items()} != expected_counts:
+        raise ValueError("Casebook counts disagree with the verified road wait endpoint")
+    for group in groups.values():
+        group["cases"] = []
+    for candidate in selector.selected():
+        trace = build_case_trace(candidate.origin, candidate.native_steps, token=candidate.identity_sha256,
+                                 offset=selector.endpoint.offset, group=candidate.group, detector_class_space=detector_class_space)
+        groups[candidate.group]["cases"].append(trace)
+
+    bindings = {key: effect[key] for key in ("plan_sha256", "intervention_report_sha256", "frame_witness_sha256",
+                                            "plan_bound_before_replay", "cache_proposal_supervision_reverified")}
+    bindings["effect_report_content_sha256"] = sha256(json_line(effect).encode("utf-8")).hexdigest()
+    book = {
+        "protocol": CASEBOOK_PROTOCOL, "scope": effect["scope"], "evidence_status": effect["evidence_status"],
+        "server_validation": effect["server_validation"], "reference_policy": effect["comparison"]["reference_policy"],
+        "endpoint_index": endpoint_index, "bindings": bindings, "detector_class_space": detector_class_space,
+        **selection, "annotation_support": support,
+        "identity_effect": {key: endpoint[key] for key in ("identity", "status", "sequence_balanced_difference_pp",
+                                                           "paired_sequence_bootstrap_95_pp", "contributing_sequences",
+                                                           "discordant_sequences", "support_shortfalls")},
+    }
+    return book, render_casebook(book)
+
+
+def _write_casebook(destination, book, rendered):
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=destination.parent, prefix=".road-wait-casebook-") as directory:
+        staged = Path(directory) / "casebook"
+        write_json(staged / "casebook.json", book)
+        with atomic_file(staged / "casebook.md") as handle:
+            handle.write(rendered)
+        if destination.exists():
+            raise ValueError("Choose a fresh road wait casebook directory")
+        staged.rename(destination)
+
+
+def _verify_casebook(directory, book, rendered):
+    recorded = json_object((directory / "casebook.json").read_bytes())
+    if json_line(recorded) != json_line(book):
+        raise ValueError("Casebook JSON differs from the verified witness and registered selection")
+    if (directory / "casebook.md").read_bytes() != rendered.encode("utf-8"):
+        raise ValueError("Casebook Markdown differs from the verified casebook rendering")
+
+
 def audit_road_wait_effect(plan, plan_sha256, report, frame_witness, output=None, *, split_policy=None, ground_truth=None,
-                           detection_cache=None, appearance_index=None, markdown=None):
+                           detection_cache=None, appearance_index=None, markdown=None, casebook_dir=None,
+                           check_casebook_dir=None, case_endpoint=0, cases_per_group=1):
     planned, endpoints = read_effect_plan(plan, plan_sha256)
     outputs = [Path(path).resolve() for path in (output, markdown) if path is not None]
-    if len(set(outputs)) != len(outputs) or any(path.exists() for path in outputs):
+    if (any(path.exists() or any(parent.exists() and not parent.is_dir() for parent in path.parents) for path in outputs)
+            or any(left.is_relative_to(right) or right.is_relative_to(left) for left, right in combinations(outputs, 2))):
         raise ValueError("Choose distinct fresh road wait effect outputs")
     scope = planned["scope"]
     annotated = "annotation_context_sha256" in planned["comparison"]
+    selector, detector_class_space = None, None
+    if casebook_dir is not None and check_casebook_dir is not None:
+        raise ValueError("Choose either publishing or verifying a road wait casebook")
+    casebook_path = casebook_dir if casebook_dir is not None else check_casebook_dir
+    if casebook_path is not None:
+        if not annotated:
+            raise ValueError("Casebooks require a registered road wait annotation context")
+        casebook_path = Path(casebook_path).resolve()
+        overlapping = any(path.is_relative_to(casebook_path) or casebook_path.is_relative_to(path) for path in outputs)
+        if casebook_dir is not None and (casebook_path.exists() or overlapping
+                                         or any(parent.exists() and not parent.is_dir() for parent in casebook_path.parents)):
+            raise ValueError("Choose a fresh road wait casebook directory disjoint from the effect outputs")
+        if check_casebook_dir is not None and (not casebook_path.is_dir() or overlapping):
+            raise ValueError("Check an existing road wait casebook directory disjoint from the effect outputs")
+        if not whole_number(case_endpoint) or case_endpoint >= len(endpoints):
+            raise ValueError("Casebook endpoint must be an index in the registered road wait effect plan")
+        selector = CaseSelector(endpoints[case_endpoint], cases_per_group)
+    elif case_endpoint != 0 or cases_per_group != 1:
+        raise ValueError("Specify a road wait casebook directory when selecting cases")
     if annotated and ground_truth is None:
         raise ValueError("An annotation-enabled road wait effect requires the original --ground-truth directory")
     if annotated and scope["role"] == "development" and detection_cache is None:
@@ -492,11 +563,17 @@ def audit_road_wait_effect(plan, plan_sha256, report, frame_witness, output=None
         memberships = [ledger[record["sequence"]].record_native(record, native_steps, endpoint)
                        for endpoint, ledger in zip(endpoints, ledgers, strict=True)]
         overlap.add(overlap.visible, memberships)
+        if selector is not None:
+            selector.observe(record, native_steps)
 
     if annotated:
-        verify_witness(frame_witness, published, planned["comparison"], consume,
-                       ground_truth=ground_truth, detection_cache=detection_cache, consume_native=consume_native,
-                       appearance_index=appearance_index, development_sequences=policy["development"] if policy else None)
+        cache_contract = verify_witness(frame_witness, published, planned["comparison"], consume, ground_truth=ground_truth,
+                                        detection_cache=detection_cache, consume_native=consume_native,
+                                        appearance_index=appearance_index, development_sequences=policy["development"] if policy else None)
+        if selector is not None and cache_contract is not None:
+            detector = cache_contract.get("detector")
+            if isinstance(detector, dict) and detector.get("class_space") in ("bdd", "coco"):
+                detector_class_space = detector["class_space"]
     else:
         verify_witness(frame_witness, published, planned["comparison"], consume)
     primary, *diagnostics = [_estimate(endpoint, ledger, planned["bootstrap"]) for endpoint, ledger in zip(endpoints, ledgers, strict=True)]
@@ -512,11 +589,18 @@ def audit_road_wait_effect(plan, plan_sha256, report, frame_witness, output=None
         result["annotation_context"] = published["annotation_context"]
         result["cache_proposal_supervision_reverified"] = appearance_index is not None
         result["annotation_slice_overlap"] = overlap.report((primary, *diagnostics))
+    if selector is not None:
+        book, rendering = _casebook_contents(selector, result, case_endpoint, detector_class_space)
+        if check_casebook_dir is not None:
+            _verify_casebook(casebook_path, book, rendering)
+    effect_markdown = render_effect(result) if markdown is not None else None
     if output is not None:
         write_json(Path(output), result)
     if markdown is not None:
         with atomic_file(Path(markdown)) as handle:
-            handle.write(render_effect(result))
+            handle.write(effect_markdown)
+    if casebook_dir is not None:
+        _write_casebook(casebook_path, book, rendering)
     return result
 
 
@@ -610,23 +694,38 @@ def render_effect(result):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    for option in ("plan", "report", "frame-witness", "output"):
+    for option in ("plan", "report", "frame-witness"):
         parser.add_argument(f"--{option}", type=Path, required=True)
+    parser.add_argument("--output", type=Path, help="Fresh effect JSON output (optional in casebook check mode)")
     parser.add_argument("--plan-sha256", required=True)
     parser.add_argument("--split-policy", type=Path, help="Required for development evidence")
     parser.add_argument("--ground-truth", type=Path, help="Original BDD100K MOT annotation directory for annotation-enabled evidence")
     parser.add_argument("--detection-cache", type=Path, help="Original fixed detection cache for annotation-enabled development evidence")
     parser.add_argument("--appearance-index", type=Path, help="Original development appearance index for independent proposal verification")
     parser.add_argument("--markdown", type=Path)
+    book = parser.add_mutually_exclusive_group()
+    book.add_argument("--casebook-dir", type=Path, help="Fresh directory for linked JSON and Chinese Markdown examples")
+    book.add_argument("--check-casebook-dir", type=Path, help="Recompute and verify both files in an existing casebook without overwriting it")
+    parser.add_argument("--case-endpoint", type=int, default=0, help="Registered endpoint index (0 primary, 1 and above diagnostics)")
+    parser.add_argument("--cases-per-group", type=int, choices=range(1, MAX_CASES_PER_GROUP + 1), default=1)
     args = parser.parse_args()
+    if args.output is None and args.check_casebook_dir is None:
+        parser.error("--output is required unless checking an existing casebook")
     try:
         summary = audit_road_wait_effect(args.plan, args.plan_sha256, args.report, args.frame_witness, args.output,
                                         split_policy=args.split_policy, ground_truth=args.ground_truth,
                                         detection_cache=args.detection_cache, appearance_index=args.appearance_index,
-                                        markdown=args.markdown)
+                                        markdown=args.markdown, casebook_dir=args.casebook_dir,
+                                        check_casebook_dir=args.check_casebook_dir, case_endpoint=args.case_endpoint,
+                                        cases_per_group=args.cases_per_group)
     except (AttributeError, KeyError, OSError, TypeError, ValueError) as error:
         parser.error(str(error))
-    print(json_line({"protocol": EFFECT_PROTOCOL, "output": str(args.output), "primary_status": summary["primary"]["status"]}))
+    receipt = {"protocol": EFFECT_PROTOCOL, "output": str(args.output) if args.output else None,
+               "primary_status": summary["primary"]["status"]}
+    if args.check_casebook_dir is not None:
+        endpoint = (summary["primary"], *summary["diagnostics"])[args.case_endpoint]
+        receipt.update(casebook_status="VERIFIED", casebook_endpoint=args.case_endpoint, casebook_endpoint_status=endpoint["status"])
+    print(json_line(receipt))
 
 
 if __name__ == "__main__":

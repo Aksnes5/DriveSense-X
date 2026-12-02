@@ -30,7 +30,7 @@ The crop objective combines supervised contrastive and batch-hard triplet terms.
 
 ## Matching and forecasting
 
-Create proposal caches for the official MOT train and val directories using the same unperturbed YOLO config and original frame rate. The example uses `configs/mot.adaptive.example.json`. Cache creation hashes only detector artifacts, so it can precede appearance training.
+Create proposal caches for the official MOT train and val directories using one fixed detector configuration at the native frame rate. The commands below use the YOLO example. An RF-DETR evaluation can use the same mining entry point with matching fixed RF-DETR caches and configuration. Keep detector weights, class mapping, confidence and precision aligned across mining and evaluation. Bind the appearance encoder and projection through their checkpoint, and restrict mining and calibration to the registered training and development sequences. Cache creation hashes only detector artifacts, so it can precede appearance training.
 
 ~~~bash
 for split in train val; do

@@ -349,11 +349,16 @@ def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tm
     annotated = read_json(context_outputs["output"])
     assert annotated["annotation_context"] == manifest["annotation_context"]
     assert annotated["summary"] == report["summary"]  # Report diagnostics do not enter the tracker.
+    casebook = tmp_path / "checked-context-cases"
     result = audit_road_wait_effect(context_plan, context_digest, context_outputs["output"], context_outputs["frame-witness"],
                                     split_policy=policy, ground_truth=labels, detection_cache=cache["val"][0],
-                                    appearance_index=development_index)
+                                    appearance_index=development_index, casebook_dir=casebook)
     assert result["plan_bound_before_replay"] and result["primary"]["annotation_support"]["observed_common"]["visible_gt_object_frames"] > 0
     assert result["primary"]["status"] == "insufficient_support" and result["cache_proposal_supervision_reverified"]
+    case_evidence = read_json(casebook / "casebook.json")
+    assert case_evidence["detector_class_space"] == "bdd"
+    assert case_evidence["bindings"]["plan_bound_before_replay"] and case_evidence["bindings"]["cache_proposal_supervision_reverified"]
+    assert case_evidence["annotation_support"] == result["primary"]["annotation_support"]
     with pytest.raises(ValueError, match="original --appearance-index"):
         audit_road_wait_effect(context_plan, context_digest, context_outputs["output"], context_outputs["frame-witness"],
                                split_policy=policy, ground_truth=labels, detection_cache=cache["val"][0])
@@ -380,11 +385,25 @@ def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tm
     swapped_report = tmp_path / "swapped-context.json"
     write_json(swapped_report, annotated | {"frame_witness_sha256": digest_file(swapped_witness)["sha256"]})
     rejected_json, rejected_markdown = tmp_path / "rejected-audit.json", tmp_path / "rejected-audit.md"
+    rejected_book = tmp_path / "rejected-audit-cases"
     with pytest.raises(ValueError, match="independently matched cache proposals"):
         audit_road_wait_effect(context_plan, context_digest, swapped_report, swapped_witness, rejected_json, split_policy=policy,
                                ground_truth=labels, detection_cache=cache["val"][0], appearance_index=development_index,
-                               markdown=rejected_markdown)
-    assert not rejected_json.exists() and not rejected_markdown.exists()
+                               markdown=rejected_markdown, casebook_dir=rejected_book)
+    assert not any(path.exists() for path in (rejected_json, rejected_markdown, rejected_book))
+
+    # A class-space claim from a header with unchanged detection rows still
+    # requires the exact originally registered detection-cache bytes.
+    cache_header, tail = cache["val"][0].read_bytes().split(b"\n", maxsplit=1)
+    changed_header = json.loads(cache_header)
+    changed_header["contract"]["detector"]["class_space"] = "coco"
+    wrong_cache = tmp_path / "unregistered-class-space.jsonl"
+    wrong_cache.write_bytes(json_line(changed_header).encode("utf-8") + b"\n" + tail)
+    with pytest.raises(ValueError, match="cache bytes differ"):
+        audit_road_wait_effect(context_plan, context_digest, context_outputs["output"], context_outputs["frame-witness"],
+                               rejected_json, split_policy=policy, ground_truth=labels, detection_cache=wrong_cache,
+                               appearance_index=development_index, markdown=rejected_markdown, casebook_dir=rejected_book)
+    assert not any(path.exists() for path in (rejected_json, rejected_markdown, rejected_book))
 
     changed_index = tmp_path / "changed-index.jsonl"
     lines = development_index.read_bytes().splitlines()

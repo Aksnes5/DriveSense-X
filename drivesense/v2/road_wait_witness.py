@@ -314,7 +314,7 @@ def _selected_cache_frames(path, sequences, expected_sha256):
     with Path(path).open("rb") as handle:
         header = handle.readline()
         digest.update(header)
-        validate_header(json_object(header))
+        contract, _ = validate_header(json_object(header))
         for raw in handle:
             digest.update(raw)
             row = json_object(raw)
@@ -334,6 +334,7 @@ def _selected_cache_frames(path, sequences, expected_sha256):
             yield frame, detections, row.get("rgb_sha256")
     if digest.hexdigest() != expected_sha256:
         raise ValueError("Original detection cache bytes differ from the registered SHA-256")
+    return contract
 
 
 def _verify_cached_annotation(cache, sequence, step, labels):
@@ -400,7 +401,7 @@ def _verify_cached_proposals(index, cache_frame, sequence, step, original, compa
 
 def verify_witness(path, report, comparison, consume, *, ground_truth=None, consume_native=None, detection_cache=None,
                    appearance_index=None, development_sequences=None):
-    """Stream a bound witness. Publish downstream results only after this returns."""
+    """Stream a bound witness and return the original cache contract if supplied."""
     scope = report["scope"]
     validate_scope(scope)
     reported = comparison_contract(report)
@@ -437,7 +438,7 @@ def verify_witness(path, report, comparison, consume, *, ground_truth=None, cons
     horizon = comparison["rollout_frames"]
     pending = deque()
     annotation_classes = {} if annotations is not None else None
-    sequence, native, footer = None, None, None
+    sequence, native, footer, cache_contract = None, None, None, None
 
     def flush_one():
         source_steps = _verify_window(pending, comparison, annotation_classes)
@@ -497,8 +498,13 @@ def verify_witness(path, report, comparison, consume, *, ground_truth=None, cons
             total.add(row)
             sequences[sequence].add(row)
             consume(row)
-        if cache is not None and next(cache, None) is not None:
-            raise ValueError("Road wait witness omitted scoped native frames from the original detection cache")
+        if cache is not None:
+            try:
+                next(cache)
+            except StopIteration as complete:
+                cache_contract = complete.value
+            else:
+                raise ValueError("Road wait witness omitted scoped native frames from the original detection cache")
     while pending:
         flush_one()
     if annotations is not None:
@@ -511,3 +517,4 @@ def verify_witness(path, report, comparison, consume, *, ground_truth=None, cons
             or json_line(report["summary"]) != json_line(total.report())
             or json_line(report["by_sequence"]) != json_line({seq: ledger.report() for seq, ledger in sequences.items()})):
         raise ValueError("Road wait witness is incomplete or its aggregate counts disagree")
+    return cache_contract

@@ -54,4 +54,12 @@ V2.0 已接入现有的固定检测、DINO 外观及在线追踪入口。默认�
 
 Windows 全套轻量命令 `python -B -m pytest -q -p no:cacheprovider` 得到 **180 passed、4 skipped、18 subtests passed**。本机合成 HTTP 续传需要 loopback，普通沙箱连接被拒后在授权的本地测试环境复跑通过。跳过项为三项需 PyTorch 的损失或张量测试及一项需固定 TrackEval checkout 的合成评价。86 个 Python 文件通过 AST 解析，16 份配置通过 JSON 解析，18 组 V2 case 通过 CLI 预览，V2、道路与协同 CLI 帮助可运行。全局 pip check 报告本机已有 ONNX Runtime 1.28.0 要求 protobuf >= 4.25.8，当前为 3.20.3。此次保留现有环境，ONNX 真实验证继续待服务器执行。
 
-此交付的代码引用用完整 SHA 固定。发布后在仓库执行 `git log -1 --format=%H -- docs/V2_0_IMPLEMENTATION_REPORT.md` 可取得记录此交付报告的 commit。
+此交付的代码引用用完整 SHA 固定。在仓库执行 `git log -1 --diff-filter=A --format=%H -- docs/V2_0_IMPLEMENTATION_REPORT.md` 可取得最初发布此报告的 commit。
+
+## 道路外观等待的逐帧复核
+
+补充的 `drivesense-road-wait-casebook-v1` 从同一份已登记见证生成中文案例和结构化记录，展示干预前原 ID、可信检测、逐帧外观编码、记忆动作，以及各分支确认或分配的 ID。候选的全量数与原分母交叉核对，跨目标分配只报告有可信配对的记录。
+
+Windows 合成验证覆盖遮挡重现的正反案例、重叠行人的共同失效，以及可见骑行者缺少可信检测关联。独立导出保留旧合成包 31 个工件的原始字节。新增三套案例和一张俯览图可以离线重算。缓存头、标注摘要、逐帧见证或案例内容被修改时，验证拒绝通过。真实道路表现、时限、模型与 GPU 结果为 `SERVER_VALIDATION_PENDING`。 [阅读和复核步骤](V2_ROAD_RESEARCH_GUIDE.md#从场景分母读到逐帧证据)
+
+本次 Windows 轻量回归共 548 项通过、4 项跳过，另有 18 个子测试通过。跳过的是三项可选 PyTorch 测试及一项需固定 TrackEval checkout 的测试。两次独立运行导出的 38 个合成工件逐字节一致，已有 28 组 V2 计划通过 CLI 展开检查。
