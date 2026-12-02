@@ -10,7 +10,10 @@ ROLES = ("train", "development", "final")
 
 
 def load_policy(path: Path) -> dict[str, frozenset]:
-    policy = read_json(path)
+    return validate_policy(read_json(path))
+
+
+def validate_policy(policy) -> dict[str, frozenset]:
     if not isinstance(policy, dict) or policy.get("version") != 1 or set(policy) != {"version", *ROLES}:
         raise ValueError("Sequence policy must declare version 1 and train, development, final lists")
     seen = set()

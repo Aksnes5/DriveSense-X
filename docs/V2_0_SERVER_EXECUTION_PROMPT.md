@@ -178,15 +178,32 @@ python -m drivesense.v2.road_crop_wait --baseline "$WAIT_REF" --candidate "$WAIT
 
 若服务器只有可信检测缓存，可复制 `CORE` 作为回放配置并把 `detector.weights` 设为 `null`。使用原来的 cache pin，其余检测字段和精度沿用缓存配置。回放仍需原始图像和匹配的外观权重。
 
+在查看身份回放结果前保存 `wait-effect-plan.json` 与 SHA-256。计划根字段为 `protocol`、`scope`、`comparison`、`primary`、`diagnostics`、`bootstrap`。合成演示命令 `python -m drivesense.v2.road_wait_lab --evidence-dir "$RUN/wait-lab" --with-reports` 可生成完整的计划结构例子。实际登记使用协议 `drivesense-road-wait-effect-plan-v1` 和 `scope.role=development`，填写已登记的 `policy_sha256` 与排序后的开发 `sequences`。若回放参数没有选择 `--sequence`，填写 policy 中全部开发序列。
+
+`comparison` 填回放实际参数。上例为 `reference_policy=static`、`rollout_frames=2`、`max_features=4`、`vru_reserve=1`、`vru_wait_cap=3`、`vru_wait_max_gap_seconds=0.25`、`reserve_ms=8`、`optimizer=factorized`、`expansion_limit=4096`。`budgets` 为 `[{"planning_ms":60,"dispatch_ms":60}]`，`seed` 取 `v2.seed`，`minimum_iou=0.5`、`identity_margin=0.1` 沿用回放默认值。对实际文件用 SHA-256 计算 `detection_cache_sha256`、`cache_pin_sha256`、`index_sha256`、`appearance_sha256`、`checkpoint_sha256`、`cost_profile_sha256`，分别对应缓存、缓存 pin、开发外观索引、外观 `.pt`、价值模型、成本表。终点填写 `offset`、`category`、`cohort`、`min_pairs`、`min_sequences`、`min_discordant`。可登记两帧后 `pedestrian` 的 `redetected_after_shared_input_gap` 为主终点，适用的 `rider` 或全部可信行人作为诊断。`bootstrap` 填 `seed` 与 `replicates`，按序列抽样。
+
+这组示例的 `road_context_sha256` 填 `null`。若已登记独立道路上下文，先构造与回放一致的对象 `{"manifest_sha256": …, "model_sha256": …, "artifacts": {…}}`。预计算侧文件的摘要写到 `manifest_sha256`，live 配置使用 `null`。`artifacts` 使用回放启用的 `road_head`、`road_backbone` 或 `road_replay` 文件摘要。对该对象使用 `drivesense.datasets.common.json_line` 的 UTF-8 字节计算 `road_context_sha256`。
+
 ~~~bash
+WAIT_EFFECT_PLAN="$RUN/wait-effect-plan.json"
+WAIT_EFFECT_PLAN_SHA=$(sha256sum "$WAIT_EFFECT_PLAN" | cut -d ' ' -f1)
+# 在运行身份回放并查看结果前，将该摘要保存到实验登记记录。
 python -m drivesense.v2.road_wait_intervention --root "$BDD_ROOT" --index "$PREP/reid-dev.jsonl" \
   --policy "$POLICY" --detector-config "$CORE" --detection-cache "$VAL_CACHE" --cache-pin "$VAL_CACHE.pin.json" \
   --role development --checkpoint "$RUN/value.json" --cost-profile "$RUN/cost-profile.json" \
   --reference static --budget 60:60 --reserve-ms 8 --max-crops 4 --vru-reserve 1 \
+  --effect-plan "$WAIT_EFFECT_PLAN" --effect-plan-sha256 "$WAIT_EFFECT_PLAN_SHA" \
   --rollout-frames 2 --output "$RUN/wait-identity-dev.json" --frame-witness "$RUN/wait-identity-dev.jsonl"
+python -m drivesense.v2.road_wait_effect --plan "$WAIT_EFFECT_PLAN" --plan-sha256 "$WAIT_EFFECT_PLAN_SHA" \
+  --split-policy "$POLICY" --report "$RUN/wait-identity-dev.json" --frame-witness "$RUN/wait-identity-dev.jsonl" \
+  --output "$RUN/wait-effect-dev.json" --markdown "$RUN/wait-effect-dev.md"
 ~~~
 
+`--effect-plan` 在进入逐帧回放前校验计划的分区、资源、身份判定阈值和工件摘要，并将摘要写入报告和见证。分析结果通过 `plan_bound_before_replay` 标明这项门禁。历史报告可供离线诊断，实验日志继续提供实际登记时间。
+
 核对 `effective_input_changed`、各偏移步的共同身份机会、等 crop 数下原 ID 的净增减和逐序列支持量，再读具体的编码、写入和身份判定。首次出现、误检、无可信检测和跟踪确认时限从现有独立事件报告读取。候选排序依赖参考历史时，可以预注册 `--reference bounded-wait` 重复诊断。证据稀少、两组都退化或出现反例，均以原分母保留。预算表和固定单 crop 编码使该复现适于解释机制。在整体部署决策中另跑对应配置的真实有节拍质量与资源对照。
+
+等待策略若在少数序列获益而在其他序列退化，汇总和序列均权会提供不同的解释。优先查看主终点各序列的净增减、删取序列后的方向和剩余支持，同时保留逐目标实际提取、未知身份分母和原始反例。如果证据不足或对序列取舍敏感，记录当前诊断状态，原始配对实验证据和候选停止规则继续适用。
 
 在跑上述有节拍对照前保存 `wait-sensitivity-plan.json` 及其摘要。计划协议为 `drivesense-road-service-sensitivity-plan-v1`。根字段为 `protocol`、`scope`、`unit`、`primary`、`sensitivity`。`scope` 包含 `role` 与 `split_policy_sha256`，最终角色还需 `final_seal_sha256`。`unit` 选择 `service_ms` 或 `frames`。每个终点写 `cohort`、`stratum`、`metric`、`horizon`、`max_loss_pp`、`min_informative_episodes` 和 `min_sequences`。以重现后 400 ms 内恢复行人原 ID 为一个可登记主终点，预先选少量不同服务窗口作敏感性诊断。摘要核验内容和分区，登记时间由保存的实验记录证明。
 

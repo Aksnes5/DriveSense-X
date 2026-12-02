@@ -212,6 +212,54 @@ def render_identity_walkthrough(result):
     return "\n".join(lines)
 
 
+def export_wait_effect(identity, directory):
+    """Run the registered diagnosis on the three examples with the same declared budget."""
+    from .road_wait_effect import PLAN_PROTOCOL, audit_road_wait_effect
+    from .road_wait_intervention import InterventionTotals
+    from .road_wait_witness import SYNTHETIC, comparison_contract
+
+    directory = Path(directory)
+    cases = identity["cases"]
+    sequences = sorted(name for name in cases if name != "dispatch-contraction")
+    scope = {"role": "synthetic", "sequences": sequences, "policy_sha256": IDENTITY}
+    fixture_digests = {key: sha256(("synthetic:" + key).encode()).hexdigest()
+                       for key in ("detection_cache_sha256", "cache_pin_sha256", "index_sha256", "appearance_sha256",
+                                   "checkpoint_sha256", "cost_profile_sha256")}
+    manifest = {"protocol": identity["protocol"], "scope": scope, "evidence_status": SYNTHETIC,
+                "control": "same_preintervention_tracker_state", "reference_policy": "static",
+                "common_continuation_policy": "static",
+                "budget_mode": "declared_remaining_ms_by_native_index_modulo_schedule",
+                "appearance_mode": "memoized_fixed_rgb_single_crop_no_latency_measurement",
+                "controls": {"budgets": [{"planning_ms": 3., "dispatch_ms": 3.}], "rollout_frames": 2, "reserve_ms": 0.,
+                             "vru_reserve": 1, "vru_wait_cap": 3, "vru_wait_max_gap_seconds": .25, "seed": 19,
+                             "optimizer": "factorized", "expansion_limit": 4096, "tracker": {"max_features": 2}},
+                "checkpoint": {"sha256": fixture_digests["checkpoint_sha256"]},
+                "cost_profile": {"sha256": fixture_digests["cost_profile_sha256"]},
+                "replay": {"role": "synthetic", "split_policy_sha256": scope["policy_sha256"],
+                           "minimum_iou": .5, "identity_margin": .1, "observation_policy": "selective",
+                           **{key: fixture_digests[key] for key in ("detection_cache_sha256", "cache_pin_sha256", "index_sha256")},
+                           "input_contract": {"appearance_sha256": fixture_digests["appearance_sha256"]}}}
+    endpoint = {"offset": 2, "category": "pedestrian", "cohort": "redetected_after_shared_input_gap",
+                "min_pairs": 2, "min_sequences": 2, "min_discordant": 1}
+    plan, report, witness = (directory / name for name in ("wait-effect-plan.json", "wait-effect-input.json", "wait-effect-input.jsonl"))
+    write_json(plan, {"protocol": PLAN_PROTOCOL, "scope": scope, "comparison": comparison_contract(manifest),
+                      "primary": endpoint, "diagnostics": [endpoint | {"cohort": "all"}, endpoint | {"category": "rider"}],
+                      "bootstrap": {"seed": 19, "replicates": 2000}})
+    totals = InterventionTotals()
+    with atomic_file(witness) as handle:
+        handle.write(json_line({"kind": "manifest", **manifest}) + "\n")
+        for name in sequences:
+            for row in cases[name]["origins"]:
+                totals.add(row)
+                handle.write(json_line(row) + "\n")
+        handle.write(json_line({"kind": "complete", **totals.report()}) + "\n")
+    write_json(report, {**manifest, "summary": totals.report(), "reference_anchor_audit": {},
+                        "by_sequence": {name: cases[name]["summary"] for name in sequences},
+                        "frame_witness_sha256": digest_file(witness)["sha256"]})
+    return audit_road_wait_effect(plan, digest_file(plan)["sha256"], report, witness, directory / "wait-effect.json",
+                                  markdown=directory / "wait-effect.md")
+
+
 def export_evidence(result, directory):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=False)
@@ -262,6 +310,7 @@ def export_reports(directory):
     identity = run_wait_identity_lab()
     write_json(directory / "wait-identity-intervention.json", identity)
     _write_walkthrough(directory / "wait-identity-walkthrough.md", render_identity_walkthrough(identity))
+    export_wait_effect(identity, directory)
 
 
 def _write_walkthrough(path, body):

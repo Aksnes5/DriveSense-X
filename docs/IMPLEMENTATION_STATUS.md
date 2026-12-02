@@ -22,3 +22,5 @@ RF-DETR, a paired-run logistic router, DINO ViT token pooling and fusion, masked
 ## V2 road reservation evidence
 
 The waiting policy has native-frame allocation receipts, paired coverage and service audits, and a development-only replay that isolates one reservation decision from identical tracker state. CPU fixtures verify gains, losses, unchanged identity outcomes, and crop revocations under a declared dispatch cutoff. Real identity estimates, detector class coverage, and paced resource measurements remain `SERVER_VALIDATION_PENDING`. [Road research guide](V2_ROAD_RESEARCH_GUIDE.md)
+
+The sequence effect audit verifies a pinned plan, split policy and frame witness before reporting gains and losses. It reports both opportunity-weighted and sequence-balanced effects along with sequence resampling, leave-one-sequence-out sensitivity and explicit zero-support strata. [Experiment protocol](V2_0_EXPERIMENT_PROTOCOL.md)

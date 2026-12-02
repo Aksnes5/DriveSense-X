@@ -1,0 +1,440 @@
+"""Audit sequence-level identity effects from a registered road wait replay."""
+
+from argparse import ArgumentParser
+from collections import Counter, defaultdict
+from dataclasses import asdict, dataclass, field
+from fractions import Fraction
+from hashlib import sha256
+from pathlib import Path
+
+import numpy as np
+
+from ..datasets.bdd100k import TRACK_CLASSES
+from ..datasets.common import atomic_file, json_line, write_json
+from ..datasets.partitions import validate_policy
+from ..learning.contract import sha256_string
+from .evidence import CropReplayBudget
+from .road_wait_intervention import POLICIES
+from .road_wait_witness import (
+    CONTROL_FIELDS, REPLAY_HASH_FIELDS, REPLAY_THRESHOLD_FIELDS, SYNTHETIC, finite_number, json_object,
+    validate_scope, verify_witness, whole_number,
+)
+from .value import MINING_PROTOCOL
+from .value_mining import MAX_ROLLOUT_FRAMES
+
+
+PLAN_PROTOCOL = "drivesense-road-wait-effect-plan-v1"
+EFFECT_PROTOCOL = "drivesense-road-wait-sequence-effect-v1"
+COHORTS = ("all", "prior_tracker_gap", "redetected_after_shared_input_gap", "adjacent_trusted_input")
+ARTIFACT_FIELDS = (*REPLAY_HASH_FIELDS, "appearance_sha256", "checkpoint_sha256", "cost_profile_sha256")
+ORIGIN_STATUSES = ("no_effective_intervention", "native_gap", "sequence_tail", "unequal_crop_history",
+                   "no_trusted_pair_in_stratum", "contributing")
+CROP_TRANSITIONS = ("gained_crop", "lost_crop", "unchanged_crop", "no_trusted_origin_link")
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    offset: int
+    category: str
+    cohort: str
+    min_pairs: int
+    min_sequences: int
+    min_discordant: int
+
+    @classmethod
+    def parse(cls, value, horizon):
+        if not isinstance(value, dict) or value.keys() != cls.__dataclass_fields__.keys():
+            raise ValueError("Each road wait endpoint requires an offset, category, cohort and support gates")
+        endpoint = cls(**value)
+        if (not whole_number(endpoint.offset) or endpoint.offset > horizon or endpoint.category not in ("all", *TRACK_CLASSES)
+                or endpoint.cohort not in COHORTS or endpoint.offset == 0 and endpoint.cohort in COHORTS[2:]
+                or not whole_number(endpoint.min_pairs, 1) or not whole_number(endpoint.min_sequences, 2)
+                or not whole_number(endpoint.min_discordant, 1)):
+            raise ValueError("Invalid road wait endpoint or support gates for the declared continuation")
+        return endpoint
+
+    def matches(self, item):
+        if self.category != "all" and item["class"] != self.category:
+            return False
+        if self.cohort == "all":
+            return True
+        if self.cohort == "prior_tracker_gap":
+            return item["prior_tracker_gap"]
+        return item["previous_shared_input_without_trusted_detection"] == (self.cohort == COHORTS[2])
+
+
+def read_effect_plan(path, expected_sha256):
+    raw = Path(path).read_bytes()
+    if not sha256_string(expected_sha256) or sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("Provide the previously registered road wait effect plan SHA-256")
+    plan = json_object(raw)
+    if (plan.keys() != {"protocol", "scope", "comparison", "primary", "diagnostics", "bootstrap"}
+            or plan["protocol"] != PLAN_PROTOCOL):
+        raise ValueError("Unsupported or incomplete road wait effect plan")
+    validate_scope(plan["scope"])
+    comparison = plan["comparison"]
+    if (not isinstance(comparison, dict)
+            or comparison.keys() != {*CONTROL_FIELDS, *ARTIFACT_FIELDS, *REPLAY_THRESHOLD_FIELDS,
+                                     "reference_policy", "max_features", "road_context_sha256"}
+            or comparison["reference_policy"] not in POLICIES or comparison["optimizer"] != "factorized"
+            or (comparison["road_context_sha256"] is not None and not sha256_string(comparison["road_context_sha256"]))
+            or not all(sha256_string(comparison[key]) for key in ARTIFACT_FIELDS)):
+        raise ValueError("Register the exact road wait inputs, policies and scheduling controls")
+    horizon, cap, reserve = (comparison[key] for key in ("rollout_frames", "max_features", "vru_reserve"))
+    gap, outside = comparison["vru_wait_max_gap_seconds"], comparison["reserve_ms"]
+    wait_cap, expansion_limit, seed = (comparison[key] for key in ("vru_wait_cap", "expansion_limit", "seed"))
+    minimum_iou, identity_margin = (comparison[key] for key in REPLAY_THRESHOLD_FIELDS)
+    if (not whole_number(horizon) or horizon > MAX_ROLLOUT_FRAMES or not whole_number(cap, 1) or cap > 32
+            or not whole_number(reserve, 1) or reserve > min(cap, 4) or not whole_number(wait_cap, 1) or wait_cap > 16
+            or not finite_number(gap) or not 0 < gap <= 2 or not finite_number(outside) or outside < 0
+            or not whole_number(expansion_limit, 1) or expansion_limit > 65_536 or not whole_number(seed) or seed >= 2**32
+            or not finite_number(minimum_iou) or not finite_number(identity_margin) or not 0 <= identity_margin < minimum_iou <= 1
+            or not isinstance(comparison["budgets"], list) or not comparison["budgets"]):
+        raise ValueError("Invalid registered road wait controls")
+    for budget in comparison["budgets"]:
+        if (not isinstance(budget, dict) or budget.keys() != {"planning_ms", "dispatch_ms"}
+                or not all(finite_number(value) for value in budget.values())):
+            raise ValueError("Each registered budget requires planning and dispatch milliseconds")
+        CropReplayBudget(**budget)
+
+    bootstrap = plan["bootstrap"]
+    if (not isinstance(bootstrap, dict) or bootstrap.keys() != {"seed", "replicates"}
+            or not whole_number(bootstrap["seed"]) or bootstrap["seed"] >= 2**32
+            or not whole_number(bootstrap["replicates"], 100) or bootstrap["replicates"] > 20_000):
+        raise ValueError("Register a deterministic bootstrap seed and 100 to 20000 replicates")
+    if not isinstance(plan["diagnostics"], list) or len(plan["diagnostics"]) > 24:
+        raise ValueError("Register zero to 24 diagnostic endpoints")
+    endpoints = tuple(Endpoint.parse(value, horizon) for value in (plan["primary"], *plan["diagnostics"]))
+    if len({(row.offset, row.category, row.cohort) for row in endpoints}) != len(endpoints):
+        raise ValueError("The primary and each road wait diagnostic endpoint must be distinct")
+    return plan, endpoints
+
+
+@dataclass
+class PairCounts:
+    kept_in_both: int = 0
+    gained: int = 0
+    lost: int = 0
+    lost_in_both: int = 0
+
+    def add(self, before, after):
+        if before and after:
+            self.kept_in_both += 1
+        elif after:
+            self.gained += 1
+        elif before:
+            self.lost += 1
+        else:
+            self.lost_in_both += 1
+
+    @property
+    def pairs(self):
+        return self.kept_in_both + self.gained + self.lost + self.lost_in_both
+
+    @property
+    def net(self):
+        return self.gained - self.lost
+
+    @property
+    def discordant(self):
+        return self.gained + self.lost
+
+    @property
+    def delta(self):
+        return Fraction(self.net, self.pairs) if self.pairs else None
+
+    def merge(self, other):
+        self.kept_in_both += other.kept_in_both
+        self.gained += other.gained
+        self.lost += other.lost
+        self.lost_in_both += other.lost_in_both
+
+    def report(self):
+        return {"pairs": self.pairs, **asdict(self), "discordant_pairs": self.discordant,
+                "static_same_id": self.kept_in_both + self.lost, "bounded_wait_same_id": self.kept_in_both + self.gained,
+                "difference_pp": _pp(self.delta)}
+
+
+@dataclass
+class SequenceCounts:
+    origins: Counter = field(default_factory=Counter)
+    pairs: PairCounts = field(default_factory=PairCounts)
+    identity_transitions: Counter = field(default_factory=Counter)
+    by_crop_transition: dict = field(default_factory=lambda: defaultdict(PairCounts))
+    by_dispatch_budget: dict = field(default_factory=lambda: defaultdict(PairCounts))
+
+    def record(self, record, endpoint):
+        steps = record["steps"]
+        if not record["current_effective_input_changed"]:
+            self.origins["no_effective_intervention"] += 1
+            return
+        if endpoint.offset >= len(steps):
+            self.origins[record["native_window_boundary"]] += 1
+            return
+        row = steps[endpoint.offset]
+        if not row["equal_work_so_far"]:
+            self.origins["unequal_crop_history"] += 1
+            return
+        pairs = [pair for pair in row["identity_pairs"] if endpoint.matches(pair)]
+        if not pairs:
+            self.origins["no_trusted_pair_in_stratum"] += 1
+            return
+        self.origins["contributing"] += 1
+        origin = steps[0]
+        original_rows = {pair["predecessor"]: pair["detection_index"] for pair in origin["identity_pairs"]}
+        static, wait = (set(origin["arms"][key]["encoded_crops"]) for key in POLICIES)
+        added, removed = wait - static, static - wait
+        shrank = any(step["crop_budget"]["dispatch_ms"] < step["crop_budget"]["planning_ms"]
+                     for step in steps[:endpoint.offset + 1])
+        budget = "declared_contraction" if shrank else "declared_steady"
+        for pair in pairs:
+            index = original_rows.get(pair["predecessor"])
+            if index is None:
+                transition = "no_trusted_origin_link"
+            elif index in added:
+                transition = "gained_crop"
+            elif index in removed:
+                transition = "lost_crop"
+            else:
+                transition = "unchanged_crop"
+            states = tuple(_identity_state(pair, policy) for policy in POLICIES)
+            self.identity_transitions["->".join(states)] += 1
+            preserved = tuple(state == "same_id" for state in states)
+            self.pairs.add(*preserved)
+            self.by_crop_transition[transition].add(*preserved)
+            self.by_dispatch_budget[budget].add(*preserved)
+
+    def merge(self, other):
+        self.origins.update(other.origins)
+        self.pairs.merge(other.pairs)
+        self.identity_transitions.update(other.identity_transitions)
+        for grouped, rows in ((self.by_crop_transition, other.by_crop_transition),
+                              (self.by_dispatch_budget, other.by_dispatch_budget)):
+            for key, value in rows.items():
+                grouped[key].merge(value)
+
+    def report(self):
+        total = sum(self.origins.values())
+        changed = total - self.origins["no_effective_intervention"]
+        comparable = self.origins["contributing"] + self.origins["no_trusted_pair_in_stratum"]
+        empty = PairCounts()
+        return {"origins": {"all": total, **{key: self.origins[key] for key in ORIGIN_STATUSES}},
+                "origin_support": {"effective_intervention_share": changed / total if total else None,
+                                   "observed_equal_crop_share_of_changed": comparable / changed if changed else None,
+                                   "contributing_share_of_observed_equal_crop": self.origins["contributing"] / comparable
+                                   if comparable else None},
+                "identity": self.pairs.report(), "identity_transitions": dict(sorted(self.identity_transitions.items())),
+                "by_origin_crop_transition": {
+                    key: self.by_crop_transition.get(key, empty).report() for key in CROP_TRANSITIONS},
+                "by_dispatch_budget": {key: self.by_dispatch_budget.get(key, empty).report()
+                                       for key in ("declared_steady", "declared_contraction")}}
+
+
+def _identity_state(pair, policy):
+    state = pair[policy]
+    if state == "different_id":
+        return "confirmed_new_id" if pair["tracker_outcomes"][policy]["assignment"] == "new" else "different_existing_id"
+    return state
+
+
+def _pp(ratio):
+    return None if ratio is None else float(100 * ratio)
+
+
+def _direction(ratio):
+    return None if ratio is None else "positive" if ratio > 0 else "negative" if ratio < 0 else "zero"
+
+
+def _bootstrap(rows, seed, replicates):
+    counts, differences = (np.array([getattr(row, key) for row in rows], dtype=np.float64) for key in ("pairs", "net"))
+    ratios = differences / counts
+    rng = np.random.default_rng(seed)
+    pooled, balanced = [], []
+    batch = min(256, max(1, 1_000_000 // len(rows)))
+    for start in range(0, replicates, batch):
+        draw = rng.integers(len(rows), size=(min(batch, replicates - start), len(rows)))
+        pooled.extend((100 * differences[draw].sum(axis=1) / counts[draw].sum(axis=1)).tolist())
+        balanced.extend((100 * ratios[draw].mean(axis=1)).tolist())
+    return {"pooled": np.quantile(pooled, [.025, .975]).tolist(), "sequence_balanced": np.quantile(balanced, [.025, .975]).tolist()}
+
+
+def _shortfalls(endpoint, pairs, sequences, discordant):
+    return [name for name, count, required in (("pairs", pairs, endpoint.min_pairs),
+             ("contributing_sequences", sequences, endpoint.min_sequences), ("discordant_pairs", discordant, endpoint.min_discordant))
+            if count < required]
+
+
+def _estimate(endpoint, by_sequence, bootstrap):
+    total = SequenceCounts()
+    for row in by_sequence.values():
+        total.merge(row)
+    active = {seq: row.pairs for seq, row in by_sequence.items() if row.pairs.pairs}
+    count = len(active)
+    summed = sum((row.delta for row in active.values()), Fraction())
+    balanced = summed / count if count else None
+    pooled = total.pairs.delta
+    omissions = []
+    for sequence, row in active.items():
+        kept_pairs = total.pairs.pairs - row.pairs
+        discordant = total.pairs.discordant - row.discordant
+        remaining = (summed - row.delta) / (count - 1) if count > 1 else None
+        remaining_pooled = Fraction(total.pairs.net - row.net, kept_pairs) if kept_pairs else None
+        omissions.append({"omitted_sequence": sequence, "pairs": kept_pairs, "sequences": count - 1,
+                          "discordant_pairs": discordant, "sequence_balanced_difference_pp": _pp(remaining),
+                          "pooled_difference_pp": _pp(remaining_pooled), "pooled_direction": _direction(remaining_pooled),
+                          "sequence_balanced_direction": _direction(remaining),
+                          "support_shortfalls": _shortfalls(endpoint, kept_pairs, count - 1, discordant)})
+    shortfalls = _shortfalls(endpoint, total.pairs.pairs, count, total.pairs.discordant)
+    intervals = None if shortfalls else _bootstrap(list(active.values()), **bootstrap)
+    direction = _direction(balanced)
+    weighting_change = _direction(pooled) != direction
+    omission_change = any(row["sequence_balanced_direction"] != direction or row["pooled_direction"] != _direction(pooled)
+                          for row in omissions)
+    omission_shortfall = any(row["support_shortfalls"] for row in omissions)
+    if shortfalls:
+        status = "insufficient_support"
+    elif weighting_change:
+        status = "weighting_sensitive"
+    elif omission_change or omission_shortfall:
+        status = "sequence_sensitive"
+    elif all(interval[0] > 0 for interval in intervals.values()):
+        status = "positive_direction"
+    elif all(interval[1] < 0 for interval in intervals.values()):
+        status = "negative_direction"
+    else:
+        status = "unresolved_direction"
+    absolute_net = sum(abs(row.net) for row in active.values())
+    return {"endpoint": asdict(endpoint), **total.report(), "contributing_sequences": count,
+            "discordant_sequences": sum(row.discordant > 0 for row in active.values()),
+            "sequence_balanced_difference_pp": _pp(balanced), "paired_sequence_bootstrap_95_pp": intervals,
+            "weighting_changes_direction": weighting_change, "omission_changes_direction": omission_change,
+            "omission_has_support_shortfall": omission_shortfall, "support_shortfalls": shortfalls, "status": status,
+            "max_sequence_share_of_absolute_net": max(abs(row.net) for row in active.values()) / absolute_net if absolute_net else None,
+            "max_sequence_share_of_pairs": max(row.pairs for row in active.values()) / total.pairs.pairs if active else None,
+            "by_sequence": {seq: result.report() for seq, result in by_sequence.items()}, "leave_one_sequence_out": omissions}
+
+
+def audit_road_wait_effect(plan, plan_sha256, report, frame_witness, output=None, *, split_policy=None, markdown=None):
+    planned, endpoints = read_effect_plan(plan, plan_sha256)
+    outputs = [Path(path).resolve() for path in (output, markdown) if path is not None]
+    if len(set(outputs)) != len(outputs) or any(path.exists() for path in outputs):
+        raise ValueError("Choose distinct fresh road wait effect outputs")
+    scope = planned["scope"]
+    policy = None
+    if scope["role"] == "development":
+        if split_policy is None:
+            raise ValueError("Development effect analysis requires the registered --split-policy")
+        policy_bytes = Path(split_policy).read_bytes()
+        policy = validate_policy(json_object(policy_bytes))
+        if sha256(policy_bytes).hexdigest() != scope["policy_sha256"] or not set(scope["sequences"]) <= policy["development"]:
+            raise ValueError("Road wait effect plan differs from the registered development split policy")
+    source = Path(report).read_bytes()
+    published = json_object(source)
+    if published["scope"] != scope:
+        raise ValueError("Road wait report did not use the registered evaluation sequences and policy")
+    bound_plan = published.get("effect_plan_sha256")
+    if bound_plan is not None and bound_plan != plan_sha256:
+        raise ValueError("The road wait replay was bound to a different effect plan")
+    if policy is not None:
+        fit = published["checkpoint"]["fitting"]
+        if not isinstance(fit, dict):
+            raise ValueError("Road wait report is missing value fitting provenance")
+        training = fit.get("training_sequences")
+        if (fit["role"] != "train" or fit["mining_protocol"] != MINING_PROTOCOL or fit["split_policy_sha256"] != scope["policy_sha256"]
+                or fit["reference_observation_policy"] != "selective" or not isinstance(training, list)
+                or not training or not set(training) <= policy["train"]
+                or not all(sha256_string(fit[key]) for key in ("dataset_sha256", "detection_cache_sha256"))
+                or fit["detection_cache_sha256"] == planned["comparison"]["detection_cache_sha256"]):
+            raise ValueError("Value fitting provenance overlaps or differs from the registered development plan")
+    ledgers = [{name: SequenceCounts() for name in scope["sequences"]} for _ in endpoints]
+
+    def consume(record):
+        for endpoint, ledger in zip(endpoints, ledgers, strict=True):
+            ledger[record["sequence"]].record(record, endpoint)
+
+    verify_witness(frame_witness, published, planned["comparison"], consume)
+    primary, *diagnostics = [_estimate(endpoint, ledger, planned["bootstrap"]) for endpoint, ledger in zip(endpoints, ledgers, strict=True)]
+    result = {"protocol": EFFECT_PROTOCOL, "plan_sha256": plan_sha256, "scope": scope,
+              "comparison": planned["comparison"], "intervention_report_sha256": sha256(source).hexdigest(),
+              "frame_witness_sha256": published["frame_witness_sha256"], "bootstrap": planned["bootstrap"],
+              "evidence_status": SYNTHETIC if scope["role"] == "synthetic" else "HELD_OUT_DEVELOPMENT_DIAGNOSTIC",
+              "development_split_verified": scope["role"] == "development",
+              "plan_bound_before_replay": bound_plan is not None,
+              "measurement_scope": "same_origin_changed_input_equal_crop_counts_through_fixed_offset",
+              "primary": primary, "diagnostics": diagnostics, "server_validation": "SERVER_VALIDATION_PENDING"}
+    if output is not None:
+        write_json(Path(output), result)
+    if markdown is not None:
+        with atomic_file(Path(markdown)) as handle:
+            handle.write(render_effect(result))
+    return result
+
+
+def render_effect(result):
+    primary = result["primary"]
+    categories = dict(zip(("all", *TRACK_CLASSES), ("全部类别", "行人", "骑行者", "轿车", "卡车", "公交车", "列车", "摩托车", "自行车"), strict=True))
+    cohorts = dict(zip(COHORTS, ("全部可信配对", "干预前参考轨迹漏配", "共用输入缺口后重获可信检测", "相邻两帧均有可信检测"), strict=True))
+    statuses = {"insufficient_support": "证据不足", "weighting_sensitive": "方向随加权方式改变",
+                "sequence_sensitive": "对序列取舍敏感", "unresolved_direction": "方向未决",
+                "positive_direction": "开发诊断呈正向", "negative_direction": "开发诊断呈负向"}
+
+    def pp(value):
+        return "—" if value is None else f"{value:+.2f}"
+
+    binding = "回放开始时已核对并记录本计划摘要。" if result["plan_bound_before_replay"] else "本报告对已有回放记录做离线分析，计划摘要用于核对本次分析。"
+    lines = ["# 路口外观名额的序列级身份结果", "", result["evidence_status"] + " · SERVER_VALIDATION_PENDING", "", binding, "",
+             "各组从同一追踪状态出发。只纳入当帧输入确实改变、截至指定偏移每帧实际提取次数相同的窗口。"
+             "序列均权先在每段视频内计算原 ID 的净得失，再平均各视频结果。", "",
+             "| 分组 | 原生帧偏移 | 可信配对 | 多找回 | 少找回 | 汇总差值（百分点） | 序列均权差值（百分点） | 结论状态 |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |"]
+    for index, row in enumerate((primary, *result["diagnostics"])):
+        endpoint, count = row["endpoint"], row["identity"]
+        name = ("主终点" if index == 0 else "诊断") + f" · {categories[endpoint['category']]} / {cohorts[endpoint['cohort']]}"
+        lines.append(f"| {name} | {endpoint['offset']} | {count['pairs']} | {count['gained']} | {count['lost']} | "
+                     f"{pp(count['difference_pp'])} | {pp(row['sequence_balanced_difference_pp'])} | {statuses[row['status']]} |")
+    omitted = {row["omitted_sequence"]: row["sequence_balanced_difference_pp"] for row in primary["leave_one_sequence_out"]}
+    lines.extend(["", "| 主终点序列 | 可信配对 | 多找回 | 少找回 | 本序列差值（百分点） | 去掉本序列后的均权差值（百分点） |",
+                  "| --- | ---: | ---: | ---: | ---: | ---: |"])
+    for sequence, row in primary["by_sequence"].items():
+        count = row["identity"]
+        safe_name = sequence.replace("`", "\\`").replace("|", "\\|")
+        lines.append(f"| {safe_name} | {count['pairs']} | {count['gained']} | {count['lost']} | "
+                     f"{pp(count['difference_pp'])} | {pp(omitted.get(sequence))} |")
+    counts = primary["origins"]
+    lines.extend(["", f"主终点核对 {counts['all']} 个起点，其中 {counts['contributing']} 个提供可信身份配对。"
+                  f"其余起点分为动作无实际改变 {counts['no_effective_intervention']}、随访遇到原生帧缺口 {counts['native_gap']}、"
+                  f"到达序列尾部 {counts['sequence_tail']}、逐帧提取量不同 {counts['unequal_crop_history']}、"
+                  f"当前切片无可信配对 {counts['no_trusted_pair_in_stratum']}。"])
+    if intervals := primary["paired_sequence_bootstrap_95_pp"]:
+        low, high = intervals["sequence_balanced"]
+        lines.extend(["", f"按视频成组重采样，主终点的序列均权 95% 区间为 {pp(low)} 到 {pp(high)} 个百分点。"])
+    by_crop = primary["by_origin_crop_transition"]
+    if by_crop["gained_crop"]["pairs"] or by_crop["lost_crop"]["pairs"]:
+        lines.extend(["", f"主终点中，等待组在干预帧给 {by_crop['gained_crop']['pairs']} 个可信配对的目标新增了外观名额，"
+                      f"给 {by_crop['lost_crop']['pairs']} 个配对的目标撤去了名额。"
+                      f"这两类配对的净身份增减分别为 {by_crop['gained_crop']['gained'] - by_crop['gained_crop']['lost']:+d} 和 "
+                      f"{by_crop['lost_crop']['gained'] - by_crop['lost_crop']['lost']:+d} 次。"])
+    lines.extend(["", "共同输入缺口指上一帧没有可信检测。真实遮挡、检测器覆盖和及时交付需分别核对原始标注与有节拍实验。"
+                  "身份配对有分母才报告差值。支持不足或删去一段视频后方向改变时，保留结果及其不确定性。", "",
+                  f"计划 SHA-256 `{result['plan_sha256']}`", "", f"逐帧见证 SHA-256 `{result['frame_witness_sha256']}`", ""])
+    return "\n".join(lines)
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    for option in ("plan", "report", "frame-witness", "output"):
+        parser.add_argument(f"--{option}", type=Path, required=True)
+    parser.add_argument("--plan-sha256", required=True)
+    parser.add_argument("--split-policy", type=Path, help="Required for development evidence")
+    parser.add_argument("--markdown", type=Path)
+    args = parser.parse_args()
+    try:
+        summary = audit_road_wait_effect(args.plan, args.plan_sha256, args.report, args.frame_witness, args.output,
+                                        split_policy=args.split_policy, markdown=args.markdown)
+    except (AttributeError, KeyError, OSError, TypeError, ValueError) as error:
+        parser.error(str(error))
+    print(json_line({"protocol": EFFECT_PROTOCOL, "output": str(args.output), "primary_status": summary["primary"]["status"]}))
+
+
+if __name__ == "__main__":
+    main()

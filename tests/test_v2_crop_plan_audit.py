@@ -22,6 +22,8 @@ from drivesense.v2 import crop_plan_audit as audit
 from drivesense.v2 import mining
 from drivesense.v2.road_lab import HARM_CROSSING, _crossing, _encode_marker
 from drivesense.v2 import road_wait_intervention
+from drivesense.v2.road_wait_effect import PLAN_PROTOCOL, audit_road_wait_effect
+from drivesense.v2.road_wait_witness import comparison_contract
 from drivesense.v2.temporal import MISSING_REASONS
 from drivesense.v2.tracker import V2Tracker
 from drivesense.v2.value import MINING_PROTOCOL, VALUE_FEATURES, BranchOutcome, CostProfile, CropCandidate, CropValueModel, IdentityTruth
@@ -263,18 +265,69 @@ def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tm
     assert witness_rows[1]["steps"][0]["crop_budget"] == {"planning_ms": 5., "dispatch_ms": 3.}
     assert all(row["sequence"] == "dev" for row in witness_rows[1:-1])
 
+    effect_plan = tmp_path / "effect-plan.json"
+    effect_output = tmp_path / "effect.json"
+    plan_record = {"protocol": PLAN_PROTOCOL, "scope": report["scope"], "comparison": comparison_contract(report),
+                   "primary": {"offset": 2, "category": "pedestrian", "cohort": "all", "min_pairs": 2,
+                               "min_sequences": 2, "min_discordant": 1},
+                   "diagnostics": [], "bootstrap": {"seed": 19, "replicates": 100}}
+    write_json(effect_plan, plan_record)
+    plan_digest = digest_file(effect_plan)["sha256"]
+    effects = audit_road_wait_effect(effect_plan, plan_digest, wait_report, wait_witness, effect_output, split_policy=policy)
+    assert effects["evidence_status"] == "HELD_OUT_DEVELOPMENT_DIAGNOSTIC" and effects["development_split_verified"]
+    assert not effects["plan_bound_before_replay"]
+    assert effects["primary"]["origins"]["all"] == 5 and effects["primary"]["status"] == "insufficient_support"
+    assert effects["intervention_report_sha256"] == digest_file(wait_report)["sha256"]
+    with pytest.raises(ValueError, match="requires the registered --split-policy"):
+        audit_road_wait_effect(effect_plan, plan_digest, wait_report, wait_witness)
+    reused = tmp_path / "overlapping-fit.json"
+    reused_report = read_json(wait_report)
+    reused_report["checkpoint"]["fitting"]["detection_cache_sha256"] = plan_record["comparison"]["detection_cache_sha256"]
+    write_json(reused, reused_report)
+    with pytest.raises(ValueError, match="fitting provenance overlaps"):
+        audit_road_wait_effect(effect_plan, plan_digest, reused, wait_witness, split_policy=policy)
+    wrong_scope = tmp_path / "wrong-scope.json"
+    write_json(wrong_scope, plan_record | {"scope": plan_record["scope"] | {"sequences": ["sealed"]}})
+    with pytest.raises(ValueError, match="registered development split policy"):
+        audit_road_wait_effect(wrong_scope, digest_file(wrong_scope)["sha256"], wait_report, wait_witness, split_policy=policy)
+
     replay_cfg = tmp_path / "cache-only.json"
     raw = read_json(cfg_path)
     raw["detector"]["weights"] = None
     write_json(replay_cfg, raw)
     (tmp_path / "detector.pt").rename(tmp_path / "detector.fixture")
     options.update({"detector-config": replay_cfg, "output": tmp_path / "wait-cache-only.json",
-                    "frame-witness": tmp_path / "wait-cache-only.jsonl"})
+                    "frame-witness": tmp_path / "wait-cache-only.jsonl", "effect-plan": effect_plan,
+                    "effect-plan-sha256": plan_digest})
     argv = ["road_wait_intervention", *(item for key, value in options.items() for item in (f"--{key}", str(value)))]
     monkeypatch.setattr(sys, "argv", argv)
     road_wait_intervention.main()
     assert read_json(options["output"])["summary"] == report["summary"]
+    effects = audit_road_wait_effect(effect_plan, plan_digest, options["output"], options["frame-witness"], split_policy=policy)
+    assert effects["plan_bound_before_replay"] and effects["plan_sha256"] == plan_digest
+    assert effects["primary"]["status"] == "insufficient_support"
+    alternative = tmp_path / "alternative-effect-plan.json"
+    write_json(alternative, plan_record | {"primary": plan_record["primary"] | {"min_pairs": 3}})
+    with pytest.raises(ValueError, match="bound to a different effect plan"):
+        audit_road_wait_effect(alternative, digest_file(alternative)["sha256"], options["output"], options["frame-witness"],
+                               split_policy=policy)
 
+    wrong_budget = options | {"budget": "5:2", "output": tmp_path / "mismatched-budget.json",
+                              "frame-witness": tmp_path / "mismatched-budget.jsonl"}
+    argv = ["road_wait_intervention", *(item for key, value in wrong_budget.items() for item in (f"--{key}", str(value)))]
+    monkeypatch.setattr(sys, "argv", argv)
+    def unexpected_appearance_load(*_args, **_kwargs):
+        pytest.fail("A budget mismatch must be rejected before loading the appearance encoder")
+
+    with monkeypatch.context() as budget_check:
+        budget_check.setattr(mining, "load_appearance_encoder", unexpected_appearance_load)
+        with pytest.raises(SystemExit) as failure:
+            road_wait_intervention.main()
+    assert failure.value.code == 2
+    assert not wrong_budget["output"].exists() and not wrong_budget["frame-witness"].exists()
+
+    options.pop("effect-plan")
+    options.pop("effect-plan-sha256")
     options.update({"sequence": "sealed", "output": tmp_path / "must-not-write.json",
                     "frame-witness": tmp_path / "must-not-write.jsonl"})
     argv = ["road_wait_intervention", *(item for key, value in options.items() for item in (f"--{key}", str(value)))]

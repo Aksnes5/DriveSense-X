@@ -22,3 +22,4 @@
 
 - Shared-state intervention estimates apply to pre-existing confirmed identities with trusted detector matches. Report the detector coverage and uncertain or missing supervision alongside the estimates. Use annotation-led road service episodes for population coverage and first sightings.
 - Shared-state replay uses declared budgets and fixed single-crop appearance. Overlapping windows reuse observations and can share identities. Report sequence support and measure latency, VRAM, and timely delivery in separate paced runs of the chosen whole configuration.
+- The sequence effect report describes the registered set of changed-action windows with equal crop counts. The bootstrap treats the registered videos as clusters. Common footage or capture conditions can create dependence across videos. Retain coverage, per-sequence effects and leave-one-sequence-out results when interpreting the signal.
