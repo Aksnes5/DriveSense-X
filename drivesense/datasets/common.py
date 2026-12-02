@@ -48,6 +48,7 @@ def write_json(path: Path, value) -> None:
 
 
 def digest_file(path: Path, algorithms=("sha256",)) -> dict[str, str]:
+    path = Path(path)
     digests = {name: hashlib.new(name, usedforsecurity=False) for name in algorithms}
     with path.open("rb") as handle:
         while block := handle.read(CHUNK_SIZE):
