@@ -184,6 +184,27 @@ python -m drivesense.v2.road_crop_wait --baseline "$WAIT_REF" --candidate "$WAIT
 
 这组示例的 `road_context_sha256` 填 `null`。若已登记独立道路上下文，先构造与回放一致的对象 `{"manifest_sha256": …, "model_sha256": …, "artifacts": {…}}`。预计算侧文件的摘要写到 `manifest_sha256`，live 配置使用 `null`。`artifacts` 使用回放启用的 `road_head`、`road_backbone` 或 `road_replay` 文件摘要。对该对象使用 `drivesense.datasets.common.json_line` 的 UTF-8 字节计算 `road_context_sha256`。
 
+原标注诊断另外填写 `comparison.annotation_context_sha256`。它绑定参与评估的原始标注文件，可由下列只读命令生成。示例使用 policy 中全部开发序列。如果登记了 `--sequence` 子集，生成摘要和回放时都使用这份子集。公开示例 `annotation-scenes/wait-effect-plan.json` 给出完整字段，实际参数以当次计划为准。
+
+~~~bash
+python - "$POLICY" "$MOT_LABELS" <<'PY'
+import sys
+from hashlib import sha256
+from pathlib import Path
+
+from drivesense.datasets.common import json_line
+from drivesense.datasets.partitions import load_policy
+from drivesense.v2.road_wait_context import AnnotationContext
+
+policy_file, labels_dir = map(Path, sys.argv[1:])
+scope = load_policy(policy_file)["development"]
+annotation = AnnotationContext.from_directory(labels_dir, scope)
+print(sha256(json_line(annotation.manifest).encode("utf-8")).hexdigest())
+PY
+~~~
+
+在终点填 `annotation_slice`，例如 `reappeared_after_annotated_occlusion`、`dense`、`small`、`same_class_overlap` 或原标注中的 `timeofday:night`。原标注遮挡重现的主终点可用 `category=pedestrian`、`cohort=all`、`offset=2`。`cohort=redetected_after_shared_input_gap` 则只在计划明确需要前一帧没有可信检测时加入。骑行者单列 `category=rider`。使用 detector-only 旧计划时沿用旧版的回放和复核参数，历史记录继续可读。
+
 ~~~bash
 WAIT_EFFECT_PLAN="$RUN/wait-effect-plan.json"
 WAIT_EFFECT_PLAN_SHA=$(sha256sum "$WAIT_EFFECT_PLAN" | cut -d ' ' -f1)
@@ -192,14 +213,17 @@ python -m drivesense.v2.road_wait_intervention --root "$BDD_ROOT" --index "$PREP
   --policy "$POLICY" --detector-config "$CORE" --detection-cache "$VAL_CACHE" --cache-pin "$VAL_CACHE.pin.json" \
   --role development --checkpoint "$RUN/value.json" --cost-profile "$RUN/cost-profile.json" \
   --reference static --budget 60:60 --reserve-ms 8 --max-crops 4 --vru-reserve 1 \
-  --effect-plan "$WAIT_EFFECT_PLAN" --effect-plan-sha256 "$WAIT_EFFECT_PLAN_SHA" \
+  --effect-plan "$WAIT_EFFECT_PLAN" --effect-plan-sha256 "$WAIT_EFFECT_PLAN_SHA" --annotation-context \
   --rollout-frames 2 --output "$RUN/wait-identity-dev.json" --frame-witness "$RUN/wait-identity-dev.jsonl"
 python -m drivesense.v2.road_wait_effect --plan "$WAIT_EFFECT_PLAN" --plan-sha256 "$WAIT_EFFECT_PLAN_SHA" \
   --split-policy "$POLICY" --report "$RUN/wait-identity-dev.json" --frame-witness "$RUN/wait-identity-dev.jsonl" \
+  --ground-truth "$MOT_LABELS" --detection-cache "$VAL_CACHE" --appearance-index "$PREP/reid-dev.jsonl" \
   --output "$RUN/wait-effect-dev.json" --markdown "$RUN/wait-effect-dev.md"
 ~~~
 
 `--effect-plan` 在进入逐帧回放前校验计划的分区、资源、身份判定阈值和工件摘要，并将摘要写入报告和见证。分析结果通过 `plan_bound_before_replay` 标明这项门禁。历史报告可供离线诊断，实验日志继续提供实际登记时间。
+
+复核时保留原检测缓存、原标注文件和已登记的开发外观索引。分析核验缓存中的原生帧签名、RGB 摘要和有序检测框，再用这三份工件复算检测框与标注的可信关联。外观索引固定一对一关联的输入顺序。档案中保存 `cache_proposal_supervision_reverified`，复核阶段无需加载视觉模型。核对 `annotation_support.observed_common` 和 `annotation_support.changed_equal_work`，分别读可见标注数、可信检测关联数和带前驱的原 ID 配对数。若某类别在共用窗口有标注但无可信检测关联，以该缺口和原分母报告。预算差异、终点超出序列、原生缺帧、标签未知和所选属性未知分别计数。正式检测覆盖和按时交付另见原标注事件流程。
 
 核对 `effective_input_changed`、各偏移步的共同身份机会、等 crop 数下原 ID 的净增减和逐序列支持量，再读具体的编码、写入和身份判定。首次出现、误检、无可信检测和跟踪确认时限从现有独立事件报告读取。候选排序依赖参考历史时，可以预注册 `--reference bounded-wait` 重复诊断。证据稀少、两组都退化或出现反例，均以原分母保留。预算表和固定单 crop 编码使该复现适于解释机制。在整体部署决策中另跑对应配置的真实有节拍质量与资源对照。
 

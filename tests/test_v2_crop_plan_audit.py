@@ -3,6 +3,7 @@
 from argparse import Namespace
 from contextlib import contextmanager
 from dataclasses import replace
+from hashlib import sha256
 import json
 import sys
 from types import SimpleNamespace
@@ -13,7 +14,7 @@ import pytest
 
 from drivesense.core import load_config
 from drivesense.datasets.bdd100k import export_reid
-from drivesense.datasets.common import digest_file, read_json, write_json
+from drivesense.datasets.common import digest_file, json_line, read_json, write_json
 from drivesense.learning.data import index_validation
 from drivesense.runtime import cache_detections
 from drivesense.tracking import Detection, TrackerConfig
@@ -181,7 +182,8 @@ def test_json_witness_and_checkpoints_are_bound_to_disjoint_development(tmp_path
         audit.audit_whole_plans(args)
 
 
-def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tmp_path, monkeypatch):
+@pytest.mark.parametrize("detector_kind", ("yolo", "rfdetr"))
+def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tmp_path, monkeypatch, detector_kind):
     dataset = tmp_path / "bdd"
     synthetic_detections = {}
     for split, sequence in (("train", "fit"), ("val", "dev"), ("val", "sealed")):
@@ -197,7 +199,8 @@ def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tm
                 x1, y1, x2, y2 = detection.bbox
                 labels.append({"id": identity, "category": "pedestrian",
                                "box2d": {"x1": x1, "y1": y1, "x2": x2 - 1, "y2": y2 - 1}})
-            annotations.append({"name": name, "frameIndex": row.frame_index, "labels": labels})
+            annotations.append({"name": name, "frameIndex": row.frame_index, "labels": labels,
+                                "attributes": {"timeofday": "night", "scene": "city intersection"}})
         write_json(dataset / "labels" / "box_track_20" / split / f"{sequence}.json", annotations)
 
     policy = tmp_path / "policy.json"
@@ -206,9 +209,13 @@ def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tm
     export_reid(dataset, fit_index, subset=True)
     index_validation(dataset, development_index, subset=True, policy_path=policy, role="development")
     cfg_path = tmp_path / "config.json"
-    (tmp_path / "detector.pt").write_bytes(b"fixture detector identity only")
+    detector_artifact = tmp_path / ("detector.pth" if detector_kind == "rfdetr" else "detector.pt")
+    detector_artifact.write_bytes(b"fixture detector identity only")
     (tmp_path / "appearance.pt").write_bytes(b"fixture encoder identity only")
-    write_json(cfg_path, {"detector": {"weights": "detector.pt", "class_space": "bdd"}, "fps": 5,
+    detector_cfg = {"kind": detector_kind, "weights": detector_artifact.name, "class_space": "bdd"}
+    if detector_kind == "rfdetr":
+        detector_cfg.update(rf_variant="small", resolution=512)
+    write_json(cfg_path, {"detector": detector_cfg, "fps": 5,
                           "encoder_checkpoint": "appearance.pt", "tracker": {"scheduler": "ambiguity", "max_features": 2}})
     cfg = load_config(cfg_path)
 
@@ -295,7 +302,7 @@ def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tm
     raw = read_json(cfg_path)
     raw["detector"]["weights"] = None
     write_json(replay_cfg, raw)
-    (tmp_path / "detector.pt").rename(tmp_path / "detector.fixture")
+    detector_artifact.rename(tmp_path / "detector.fixture")
     options.update({"detector-config": replay_cfg, "output": tmp_path / "wait-cache-only.json",
                     "frame-witness": tmp_path / "wait-cache-only.jsonl", "effect-plan": effect_plan,
                     "effect-plan-sha256": plan_digest})
@@ -306,6 +313,87 @@ def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tm
     effects = audit_road_wait_effect(effect_plan, plan_digest, options["output"], options["frame-witness"], split_policy=policy)
     assert effects["plan_bound_before_replay"] and effects["plan_sha256"] == plan_digest
     assert effects["primary"]["status"] == "insufficient_support"
+
+    from drivesense.v2.road_wait_context import AnnotationContext
+
+    labels = dataset / "labels" / "box_track_20" / "val"
+    manifest = {**report, "annotation_context": AnnotationContext({"dev": labels / "dev.json"}).manifest}
+    context_plan = tmp_path / "context-plan.json"
+    write_json(context_plan, plan_record | {"comparison": comparison_contract(manifest),
+                                           "primary": plan_record["primary"] | {"annotation_slice": "timeofday:night"}})
+    context_digest = digest_file(context_plan)["sha256"]
+    context_outputs = options | {"output": tmp_path / "wait-context.json", "frame-witness": tmp_path / "wait-context.jsonl",
+                                 "effect-plan": context_plan, "effect-plan-sha256": context_digest}
+    bad_annotations = read_json(context_plan)
+    bad_annotations["comparison"]["annotation_context_sha256"] = "0" * 64
+    bad_plan = tmp_path / "bad-annotation-plan.json"
+    write_json(bad_plan, bad_annotations)
+    wrong = context_outputs | {"effect-plan": bad_plan, "effect-plan-sha256": digest_file(bad_plan)["sha256"]}
+    argv = ["road_wait_intervention", "--annotation-context",
+            *(item for key, value in wrong.items() for item in (f"--{key}", str(value)))]
+    monkeypatch.setattr(sys, "argv", argv)
+
+    def unexpected_annotation_encoding(*_args, **_kwargs):
+        pytest.fail("An annotation digest mismatch must be rejected before loading the appearance encoder")
+
+    with monkeypatch.context() as check_annotation:
+        check_annotation.setattr(mining, "load_appearance_encoder", unexpected_annotation_encoding)
+        with pytest.raises(SystemExit) as failure:
+            road_wait_intervention.main()
+    assert failure.value.code == 2 and not context_outputs["frame-witness"].exists()
+
+    argv = ["road_wait_intervention", "--annotation-context",
+            *(item for key, value in context_outputs.items() for item in (f"--{key}", str(value)))]
+    monkeypatch.setattr(sys, "argv", argv)
+    road_wait_intervention.main()
+    annotated = read_json(context_outputs["output"])
+    assert annotated["annotation_context"] == manifest["annotation_context"]
+    assert annotated["summary"] == report["summary"]  # Report diagnostics do not enter the tracker.
+    result = audit_road_wait_effect(context_plan, context_digest, context_outputs["output"], context_outputs["frame-witness"],
+                                    split_policy=policy, ground_truth=labels, detection_cache=cache["val"][0],
+                                    appearance_index=development_index)
+    assert result["plan_bound_before_replay"] and result["primary"]["annotation_support"]["observed_common"]["visible_gt_object_frames"] > 0
+    assert result["primary"]["status"] == "insufficient_support" and result["cache_proposal_supervision_reverified"]
+    with pytest.raises(ValueError, match="original --appearance-index"):
+        audit_road_wait_effect(context_plan, context_digest, context_outputs["output"], context_outputs["frame-witness"],
+                               split_policy=policy, ground_truth=labels, detection_cache=cache["val"][0])
+
+    changed_labels = tmp_path / "changed-labels"
+    changed_labels.mkdir()
+    (changed_labels / "dev.json").write_bytes((labels / "dev.json").read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="annotation|ground.truth"):
+        audit_road_wait_effect(context_plan, context_digest, context_outputs["output"], context_outputs["frame-witness"],
+                               split_policy=policy, ground_truth=changed_labels, detection_cache=cache["val"][0],
+                               appearance_index=development_index)
+
+    # Both identities exist in the same source frame and are of the same class. Rehashing
+    # an exchanged detector-to-GT order must still fail the independent proposal check.
+    candidate_rows = [json.loads(line) for line in context_outputs["frame-witness"].read_text(encoding="utf-8").splitlines()]
+    first = candidate_rows[1]["steps"][0]
+    supervision = first["annotation_supervision"]
+    assert first["frame_index"] == 0 and len(supervision) == 2 and all(status == "matched" for _, status in supervision)
+    assert not first["identity_pairs"]
+    supervision.reverse()
+    first["identity_supervision_sha256"] = sha256(json_line(supervision).encode("utf-8")).hexdigest()
+    swapped_witness = tmp_path / "swapped-context.jsonl"
+    swapped_witness.write_text("".join(json_line(row) + "\n" for row in candidate_rows), encoding="utf-8")
+    swapped_report = tmp_path / "swapped-context.json"
+    write_json(swapped_report, annotated | {"frame_witness_sha256": digest_file(swapped_witness)["sha256"]})
+    rejected_json, rejected_markdown = tmp_path / "rejected-audit.json", tmp_path / "rejected-audit.md"
+    with pytest.raises(ValueError, match="independently matched cache proposals"):
+        audit_road_wait_effect(context_plan, context_digest, swapped_report, swapped_witness, rejected_json, split_policy=policy,
+                               ground_truth=labels, detection_cache=cache["val"][0], appearance_index=development_index,
+                               markdown=rejected_markdown)
+    assert not rejected_json.exists() and not rejected_markdown.exists()
+
+    changed_index = tmp_path / "changed-index.jsonl"
+    lines = development_index.read_bytes().splitlines()
+    changed_index.write_bytes(b" \n".join(lines) + b"\n")
+    with pytest.raises(ValueError, match="appearance index bytes differ"):
+        audit_road_wait_effect(context_plan, context_digest, context_outputs["output"], context_outputs["frame-witness"],
+                               split_policy=policy, ground_truth=labels, detection_cache=cache["val"][0],
+                               appearance_index=changed_index)
+
     alternative = tmp_path / "alternative-effect-plan.json"
     write_json(alternative, plan_record | {"primary": plan_record["primary"] | {"min_pairs": 3}})
     with pytest.raises(ValueError, match="bound to a different effect plan"):

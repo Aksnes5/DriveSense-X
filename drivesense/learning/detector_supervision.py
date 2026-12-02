@@ -1,13 +1,16 @@
 """Assign detector proposals to sequence-scoped MOT identities."""
 
 from collections import Counter
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 
+from ..core import array_sha256
 from ..datasets.bdd100k import ALIASES, TRACK_CLASSES, attributes, boxes_for, flag, frames, pixel_box, track_annotations
-from ..runtime import ready_frames
+from ..datasets.common import json_line
+from ..runtime import frame_signature, ready_frames
 from ..tracking.association import assign, pairwise_iou
 
 
@@ -82,7 +85,23 @@ def ignored_regions(row, width, height):
     return boxes
 
 
-def detector_frames(args, root: Path, samples, sequences, cache, cfg):
+def verify_frame_samples(raw, samples, width, height, *, location):
+    """Bind indexed identities and boxes to the original native annotation frame."""
+    raw_boxes = boxes_for(raw, classes=TRACK_CLASSES, size=(width, height), skipped=Counter(), tracking=True)
+    expected = {(box.identity, box.category, box.xyxy, box.occluded) for box in raw_boxes}
+    indexed = {(sample.identity, sample.category, sample.bbox, sample.occluded) for sample in samples}
+    if expected != indexed or len(indexed) != len(samples):
+        raise ValueError(f"Crop index disagrees with raw identities in {location}")
+
+
+def proposal_frame_sha256(signature, rgb_sha256, detections):
+    """Bind the verified native image and ordered MOT-filtered cached proposals."""
+    rows = [(item.bbox, float(item.confidence), item.class_id) for item in detections]
+    payload = ["drivesense-road-wait-native-cache-frame-v1", signature, rgb_sha256, rows]
+    return sha256(json_line(payload).encode("utf-8")).hexdigest()
+
+
+def detector_frames(args, root: Path, samples, sequences, cache, cfg, *, include_source_receipts=False):
     """Replay every cache row against raw frames, preserving empty detections and misses."""
     observations = SimpleNamespace(source=str(root / "images" / "track" / args.split), source_kind="mot")
     truth = {}
@@ -111,15 +130,18 @@ def detector_frames(args, root: Path, samples, sequences, cache, cfg):
             keep = [item for item in detections if item.class_id < len(TRACK_CLASSES)]
             gt = truth.pop((current, frame.name), [])
             width, height = frame.image.shape[1], frame.image.shape[0]
-            raw_boxes = boxes_for(raw, classes=TRACK_CLASSES, size=(width, height), skipped=Counter(), tracking=True)
-            expected = {(box.identity, box.category, box.xyxy, box.occluded) for box in raw_boxes}
-            indexed = {(sample.identity, sample.category, sample.bbox, sample.occluded) for sample in gt}
-            if expected != indexed or len(indexed) != len(gt):
-                raise ValueError(f"Crop index disagrees with raw identities in {current}/{frame.name}")
+            verify_frame_samples(raw, gt, width, height, location=f"{current}/{frame.name}")
             ignored = ignored_regions(raw, width, height)
             ids, states, counts = identify_proposals(keep, gt, ignored, args.minimum_iou, args.identity_margin)
             counts["outside_mot_classes"] += len(detections) - len(keep)
-            yield current, frame.index, frame.timestamp, frame.image, keep, ids, states, counts
+            replay = current, frame.index, frame.timestamp, frame.image, keep, ids, states, counts
+            if include_source_receipts:
+                source = {"name": frame.name, "cache_frame_sha256": proposal_frame_sha256(
+                    frame_signature(frame), array_sha256(frame.image), keep,
+                )}
+                yield (*replay, source)
+            else:
+                yield replay
         if labels or truth:
             raise ValueError("Detector cache did not cover the raw annotations or selected crop index")
         cache.finish()

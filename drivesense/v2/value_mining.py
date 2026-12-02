@@ -39,6 +39,8 @@ class ReplayObservation:
     camera_shift: tuple | None = None
     scene: object | None = None
     scene_identity: str | None = None
+    annotation_context: dict | None = None
+    cache_frame_sha256: str | None = None
 
     def detector_identity(self):
         inputs = {
@@ -300,15 +302,19 @@ def add_value_mining_arguments(parser):
                         help="Score a bounded same-policy continuation after each appearance intervention")
 
 
-def _native_windows(frames, horizon, *, motion_mode, road_provider):
+def _native_windows(frames, horizon, *, motion_mode, road_provider, annotation_context=None):
     """Bound storage to a single native sequence and at most horizon + 1 decoded frames."""
     from ..runtime import PhaseMotion
     from .road import frame_context
 
+    expected_fields = 9 if annotation_context is not None else 8
     for sequence, group in groupby(frames, key=lambda row: row[0]):
         camera = PhaseMotion(motion_mode)
         pending = deque()
-        for _, frame_index, timestamp, rgb, detections, identities, statuses, _ in group:
+        for row in group:
+            if len(row) != expected_fields:
+                raise ValueError("Native window input does not match the registered annotation mode")
+            _, frame_index, timestamp, rgb, detections, identities, statuses, _ = row[:8]
             context, scene = frame_context(road_provider, rgb, sequence, frame_index, timestamp)
             scene_identity = None if context is None else _digest({
                 "model_sha256": context.model_sha256, "source_rgb_sha256": context.source_rgb_sha256,
@@ -317,8 +323,15 @@ def _native_windows(frames, horizon, *, motion_mode, road_provider):
                 "alignment": None if context.alignment is None else asdict(context.alignment),
                 "probabilities": _array_digest(context.probabilities),
             })
+            annotation, cache_identity = None, None
+            if annotation_context is not None:
+                height, width = rgb.shape[:2]
+                source = row[8]
+                annotation = annotation_context.frame(sequence, frame_index, width, height, frame_name=source["name"])
+                cache_identity = source["cache_frame_sha256"]
             pending.append(ReplayObservation(sequence, frame_index, timestamp, rgb, tuple(detections),
-                                             tuple(identities), tuple(statuses), camera.step(rgb), scene, scene_identity))
+                                             tuple(identities), tuple(statuses), camera.step(rgb), scene, scene_identity,
+                                             annotation, cache_identity))
             if len(pending) > horizon:
                 current = pending.popleft()
                 yield current, tuple(pending)

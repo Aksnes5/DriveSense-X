@@ -222,13 +222,26 @@ class RoadWaitIntervention:
         identities, denominator = _identity_receipts(observation, anchors, gaps, static, aged,
                                                      preceding_input_gaps=preceding_input_gaps)
         equal = len(static.encoded) == len(aged.encoded)
-        return {"offset": offset, "frame_index": observation.frame_index, "timestamp": observation.timestamp,
-                "detector_input_sha256": self.frames[observation.frame_index][3],
-                "identity_supervision_sha256": _digest([observation.identities, observation.statuses]),
-                "crop_budget": asdict(self.budgets[observation.frame_index % len(self.budgets)]),
-                "equal_work_this_frame": equal, "equal_work_so_far": prior_equal and equal,
-                "arms": {policy: action.receipt() for policy, action in actions.items()},
-                "identity_coverage": denominator, "identity_pairs": identities}
+        row = {"offset": offset, "frame_index": observation.frame_index, "timestamp": observation.timestamp,
+               "detector_input_sha256": self.frames[observation.frame_index][3],
+               "identity_supervision_sha256": _digest([observation.identities, observation.statuses]),
+               "crop_budget": asdict(self.budgets[observation.frame_index % len(self.budgets)]),
+               "equal_work_this_frame": equal, "equal_work_so_far": prior_equal and equal,
+               "arms": {policy: action.receipt() for policy, action in actions.items()},
+               "identity_coverage": denominator, "identity_pairs": identities}
+        if observation.annotation_context is not None:
+            from .road_wait_context import identity_token
+
+            supervision = [[identity_token(identity) if status == "matched" else None, status]
+                           for identity, status in zip(observation.identities, observation.statuses, strict=True)]
+            frequencies = Counter(token for token, status in supervision if status == "matched")
+            for pair in identities:
+                pair["annotation_identity_sha256"] = supervision[pair["detection_index"]][0]
+            row.update(annotation_context=observation.annotation_context, annotation_supervision=supervision,
+                       cache_frame_sha256=observation.cache_frame_sha256,
+                       trusted_annotation_identities=sorted(token for token, count in frequencies.items() if count == 1),
+                       identity_supervision_sha256=_digest(supervision))
+        return row
 
 
 class InterventionTotals:
@@ -315,6 +328,9 @@ def audit_wait_intervention(args):
         raise ValueError("Choose distinct fresh road wait intervention outputs")
     effect_plan_path = getattr(args, "effect_plan", None)
     effect_plan_sha256 = getattr(args, "effect_plan_sha256", None)
+    annotation_enabled = getattr(args, "annotation_context", False)
+    if annotation_enabled and args.frame_witness is None:
+        raise ValueError("Road annotation context requires a frame witness output")
     if (effect_plan_path is None) != (effect_plan_sha256 is None) or (effect_plan_path is not None and args.frame_witness is None):
         raise ValueError("A bound road wait effect plan requires its recorded SHA-256 and a frame witness output")
     effect_plan = None
@@ -322,6 +338,8 @@ def audit_wait_intervention(args):
         from .road_wait_effect import read_effect_plan
 
         effect_plan, _ = read_effect_plan(effect_plan_path, effect_plan_sha256)
+        if ("annotation_context_sha256" in effect_plan["comparison"]) != annotation_enabled:
+            raise ValueError("Road wait annotation context differs from the registered effect plan")
         provided = {"reference_policy": args.reference, "rollout_frames": args.rollout_frames,
                     "budgets": [asdict(budget) for budget in args.budget], "max_features": args.max_crops,
                     "vru_reserve": args.vru_reserve, "vru_wait_cap": args.vru_wait_cap,
@@ -337,6 +355,20 @@ def audit_wait_intervention(args):
     scope = {"role": args.role, "sequences": sorted(set(args.sequence or policy[args.role])), "policy_sha256": policy_sha}
     if effect_plan is not None and scope != effect_plan["scope"]:
         raise ValueError("Road wait replay scope differs from the registered effect plan")
+    annotation_context = None
+    if annotation_enabled:
+        from ..datasets.bdd100k import find_root, track_annotations
+        from .road_wait_context import AnnotationContext
+
+        selected = set(scope["sequences"])
+        if not selected <= policy["development"]:
+            raise ValueError("Road annotation context is limited to registered development sequences")
+        paths = track_annotations(find_root(Path(args.root).resolve()), "val")
+        if not selected <= paths.keys():
+            raise ValueError("Raw BDD road annotations must cover the complete selected development scope")
+        annotation_context = AnnotationContext({name: paths[name] for name in selected})
+        if effect_plan is not None and _digest(annotation_context.manifest) != effect_plan["comparison"]["annotation_context_sha256"]:
+            raise ValueError("Raw BDD road annotations differ from the registered effect plan")
     fit = model.provenance or {}
     train = fit.get("training_sequences")
     if (fit.get("role") != "train" or fit.get("mining_protocol") != MINING_PROTOCOL or fit.get("split_policy_sha256") != policy_sha
@@ -349,7 +381,7 @@ def audit_wait_intervention(args):
 
     total = InterventionTotals()
     sequences = defaultdict(InterventionTotals)
-    with fixed_replay(args, allow_integrated=True, allow_road=True) as replay:
+    with fixed_replay(args, allow_integrated=True, allow_road=True, include_source_receipts=annotation_enabled) as replay:
         cfg, original, manifest = replay.cfg, replay.tracker, replay.manifest
         expected_value, expected_cost = value_signature(cfg, replay.contract), cost_signature(cfg)
         fit_tracker = fit.get("reference_tracker_policy")
@@ -392,13 +424,16 @@ def audit_wait_intervention(args):
                                   "model_sha256": replay.road.model_sha256,
                                   "artifacts": road_artifacts} if replay.road else None,
                  "replay": manifest}
+        if annotation_context is not None:
+            study["annotation_context"] = annotation_context.manifest
         if effect_plan is not None:
             from .road_wait_witness import comparison_contract
 
             if comparison_contract(study) != effect_plan["comparison"]:
                 raise ValueError("Road wait replay inputs or controls differ from the registered effect plan")
             study["effect_plan_sha256"] = effect_plan_sha256
-        windows = _native_windows(replay.frames, args.rollout_frames, motion_mode=cfg.camera_motion, road_provider=replay.road)
+        windows = _native_windows(replay.frames, args.rollout_frames, motion_mode=cfg.camera_motion,
+                                  road_provider=replay.road, annotation_context=annotation_context)
         with (atomic_file(args.frame_witness) if args.frame_witness else nullcontext()) as handle:
             if handle is not None:
                 handle.write(json_line({"kind": "manifest", **study}) + "\n")
@@ -410,6 +445,8 @@ def audit_wait_intervention(args):
                     handle.write(json_line(record) + "\n")
             if set(sequences) != set(scope["sequences"]):
                 raise ValueError("Road wait replay did not process the declared development sequences")
+            if annotation_context is not None:
+                annotation_context.require_complete()
             if handle is not None:
                 handle.write(json_line({"kind": "complete", **total.report()}) + "\n")
         study.update(summary=total.report(), by_sequence={name: result.report() for name, result in sorted(sequences.items())},
@@ -433,6 +470,7 @@ def main():
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--cost-profile", type=Path, required=True)
     parser.add_argument("--frame-witness", type=Path)
+    parser.add_argument("--annotation-context", action="store_true", help="Record independent raw BDD annotation strata")
     parser.add_argument("--effect-plan", type=Path, help="Bind a registered sequence effect plan before replay")
     parser.add_argument("--effect-plan-sha256", help="Previously recorded SHA-256 of --effect-plan")
     parser.add_argument("--budget", type=_budget_pair, action="append", required=True,

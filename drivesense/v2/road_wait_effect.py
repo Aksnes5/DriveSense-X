@@ -5,6 +5,8 @@ from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from fractions import Fraction
 from hashlib import sha256
+from html import escape
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +16,7 @@ from ..datasets.common import atomic_file, json_line, write_json
 from ..datasets.partitions import validate_policy
 from ..learning.contract import sha256_string
 from .evidence import CropReplayBudget
+from .road_wait_context import METADATA_FIELDS, valid_annotation_stratum
 from .road_wait_intervention import POLICIES
 from .road_wait_witness import (
     CONTROL_FIELDS, REPLAY_HASH_FIELDS, REPLAY_THRESHOLD_FIELDS, SYNTHETIC, finite_number, json_object,
@@ -29,6 +32,12 @@ COHORTS = ("all", "prior_tracker_gap", "redetected_after_shared_input_gap", "adj
 ARTIFACT_FIELDS = (*REPLAY_HASH_FIELDS, "appearance_sha256", "checkpoint_sha256", "cost_profile_sha256")
 ORIGIN_STATUSES = ("no_effective_intervention", "native_gap", "sequence_tail", "unequal_crop_history",
                    "no_trusted_pair_in_stratum", "contributing")
+ANNOTATION_FRAME_COUNTS = ("known_frames", "unknown_frames", "unknown_attribute_frames")
+ANNOTATION_COUNTS = (*ANNOTATION_FRAME_COUNTS, "visible_gt_object_frames", "trusted_detector_gt_object_frames")
+ANNOTATION_POPULATIONS = {
+    "observed_common": (*ANNOTATION_COUNTS, "native_gap_frames", "sequence_tail_frames"),
+    "changed_equal_work": (*ANNOTATION_COUNTS, "anchored_endpoint_pairs"),
+}
 CROP_TRANSITIONS = ("gained_crop", "lost_crop", "unchanged_crop", "no_trusted_origin_link")
 
 
@@ -40,10 +49,12 @@ class Endpoint:
     min_pairs: int
     min_sequences: int
     min_discordant: int
+    annotation_slice: str | None = None
 
     @classmethod
     def parse(cls, value, horizon):
-        if not isinstance(value, dict) or value.keys() != cls.__dataclass_fields__.keys():
+        required = cls.__dataclass_fields__.keys() - {"annotation_slice"}
+        if not isinstance(value, dict) or not required <= value.keys() <= cls.__dataclass_fields__.keys():
             raise ValueError("Each road wait endpoint requires an offset, category, cohort and support gates")
         endpoint = cls(**value)
         if (not whole_number(endpoint.offset) or endpoint.offset > horizon or endpoint.category not in ("all", *TRACK_CLASSES)
@@ -51,6 +62,8 @@ class Endpoint:
                 or not whole_number(endpoint.min_pairs, 1) or not whole_number(endpoint.min_sequences, 2)
                 or not whole_number(endpoint.min_discordant, 1)):
             raise ValueError("Invalid road wait endpoint or support gates for the declared continuation")
+        if endpoint.annotation_slice is not None and not valid_annotation_stratum(endpoint.annotation_slice):
+            raise ValueError("Invalid road wait annotation slice")
         return endpoint
 
     def matches(self, item):
@@ -61,6 +74,12 @@ class Endpoint:
         if self.cohort == "prior_tracker_gap":
             return item["prior_tracker_gap"]
         return item["previous_shared_input_without_trusted_detection"] == (self.cohort == COHORTS[2])
+
+    def report(self):
+        fields = asdict(self)
+        if self.annotation_slice is None:
+            del fields["annotation_slice"]
+        return fields
 
 
 def read_effect_plan(path, expected_sha256):
@@ -73,11 +92,13 @@ def read_effect_plan(path, expected_sha256):
         raise ValueError("Unsupported or incomplete road wait effect plan")
     validate_scope(plan["scope"])
     comparison = plan["comparison"]
+    required = {*CONTROL_FIELDS, *ARTIFACT_FIELDS, *REPLAY_THRESHOLD_FIELDS,
+                "reference_policy", "max_features", "road_context_sha256"}
     if (not isinstance(comparison, dict)
-            or comparison.keys() != {*CONTROL_FIELDS, *ARTIFACT_FIELDS, *REPLAY_THRESHOLD_FIELDS,
-                                     "reference_policy", "max_features", "road_context_sha256"}
+            or not required <= comparison.keys() <= required | {"annotation_context_sha256"}
             or comparison["reference_policy"] not in POLICIES or comparison["optimizer"] != "factorized"
             or (comparison["road_context_sha256"] is not None and not sha256_string(comparison["road_context_sha256"]))
+            or ("annotation_context_sha256" in comparison and not sha256_string(comparison["annotation_context_sha256"]))
             or not all(sha256_string(comparison[key]) for key in ARTIFACT_FIELDS)):
         raise ValueError("Register the exact road wait inputs, policies and scheduling controls")
     horizon, cap, reserve = (comparison[key] for key in ("rollout_frames", "max_features", "vru_reserve"))
@@ -105,7 +126,9 @@ def read_effect_plan(path, expected_sha256):
     if not isinstance(plan["diagnostics"], list) or len(plan["diagnostics"]) > 24:
         raise ValueError("Register zero to 24 diagnostic endpoints")
     endpoints = tuple(Endpoint.parse(value, horizon) for value in (plan["primary"], *plan["diagnostics"]))
-    if len({(row.offset, row.category, row.cohort) for row in endpoints}) != len(endpoints):
+    if "annotation_context_sha256" not in comparison and any(row.annotation_slice is not None for row in endpoints):
+        raise ValueError("Annotation slices require a registered road wait annotation context")
+    if len({(row.offset, row.category, row.cohort, row.annotation_slice or "all") for row in endpoints}) != len(endpoints):
         raise ValueError("The primary and each road wait diagnostic endpoint must be distinct")
     return plan, endpoints
 
@@ -162,6 +185,16 @@ class SequenceCounts:
     identity_transitions: Counter = field(default_factory=Counter)
     by_crop_transition: dict = field(default_factory=lambda: defaultdict(PairCounts))
     by_dispatch_budget: dict = field(default_factory=lambda: defaultdict(PairCounts))
+    annotation_support: dict | None = None
+
+    def record_native(self, record, native_steps, endpoint):
+        observed = self.annotation_support["observed_common"]
+        if endpoint.offset >= len(native_steps):
+            observed[f"{record['native_window_boundary']}_frames"] += 1
+            return
+        visible, _, support = _annotation_population(native_steps[endpoint.offset], endpoint)
+        observed.update(support)
+        return visible
 
     def record(self, record, endpoint):
         steps = record["steps"]
@@ -175,7 +208,18 @@ class SequenceCounts:
         if not row["equal_work_so_far"]:
             self.origins["unequal_crop_history"] += 1
             return
-        pairs = [pair for pair in row["identity_pairs"] if endpoint.matches(pair)]
+        if self.annotation_support is not None:
+            _, trusted_visible, support = _annotation_population(row, endpoint)
+            eligible = self.annotation_support["changed_equal_work"]
+            eligible.update(support)
+            if trusted_visible is None:
+                self.origins["unknown_annotation_context"] += 1
+                return
+            pairs = [pair for pair in row["identity_pairs"] if endpoint.matches(pair)
+                     and pair.get("annotation_identity_sha256") in trusted_visible]
+            eligible["anchored_endpoint_pairs"] += len(pairs)
+        else:
+            pairs = [pair for pair in row["identity_pairs"] if endpoint.matches(pair)]
         if not pairs:
             self.origins["no_trusted_pair_in_stratum"] += 1
             return
@@ -203,11 +247,18 @@ class SequenceCounts:
             self.pairs.add(*preserved)
             self.by_crop_transition[transition].add(*preserved)
             self.by_dispatch_budget[budget].add(*preserved)
+        if self.annotation_support is not None:
+            return {pair["annotation_identity_sha256"] for pair in pairs}
 
     def merge(self, other):
         self.origins.update(other.origins)
         self.pairs.merge(other.pairs)
         self.identity_transitions.update(other.identity_transitions)
+        if other.annotation_support is not None:
+            if self.annotation_support is None:
+                self.annotation_support = _annotation_ledgers()
+            for name, counts in other.annotation_support.items():
+                self.annotation_support[name].update(counts)
         for grouped, rows in ((self.by_crop_transition, other.by_crop_transition),
                               (self.by_dispatch_budget, other.by_dispatch_budget)):
             for key, value in rows.items():
@@ -216,9 +267,9 @@ class SequenceCounts:
     def report(self):
         total = sum(self.origins.values())
         changed = total - self.origins["no_effective_intervention"]
-        comparable = self.origins["contributing"] + self.origins["no_trusted_pair_in_stratum"]
+        comparable = self.origins["contributing"] + self.origins["no_trusted_pair_in_stratum"] + self.origins["unknown_annotation_context"]
         empty = PairCounts()
-        return {"origins": {"all": total, **{key: self.origins[key] for key in ORIGIN_STATUSES}},
+        result = {"origins": {"all": total, **{key: self.origins[key] for key in ORIGIN_STATUSES}},
                 "origin_support": {"effective_intervention_share": changed / total if total else None,
                                    "observed_equal_crop_share_of_changed": comparable / changed if changed else None,
                                    "contributing_share_of_observed_equal_crop": self.origins["contributing"] / comparable
@@ -228,6 +279,77 @@ class SequenceCounts:
                     key: self.by_crop_transition.get(key, empty).report() for key in CROP_TRANSITIONS},
                 "by_dispatch_budget": {key: self.by_dispatch_budget.get(key, empty).report()
                                        for key in ("declared_steady", "declared_contraction")}}
+        if self.annotation_support is not None:
+            observed, eligible = (self.annotation_support[name] for name in ANNOTATION_POPULATIONS)
+            observed_frames = sum(observed[key] for key in (*ANNOTATION_FRAME_COUNTS, "native_gap_frames", "sequence_tail_frames"))
+            unknown_contexts = eligible["unknown_frames"] + eligible["unknown_attribute_frames"]
+            if (observed_frames != total or eligible["known_frames"] + unknown_contexts != comparable
+                    or unknown_contexts != self.origins["unknown_annotation_context"]
+                    or any(eligible[key] > observed[key] for key in ANNOTATION_COUNTS)
+                    or not (eligible["anchored_endpoint_pairs"] == self.pairs.pairs <= eligible["trusted_detector_gt_object_frames"]
+                            <= eligible["visible_gt_object_frames"])
+                    or observed["trusted_detector_gt_object_frames"] > observed["visible_gt_object_frames"]):
+                raise ValueError("Road wait annotation denominators do not reconcile with the native windows and identity pairs")
+            result["origins"]["unknown_annotation_context"] = self.origins["unknown_annotation_context"]
+            result["annotation_support"] = {
+                name: {key: self.annotation_support[name][key] for key in fields}
+                for name, fields in ANNOTATION_POPULATIONS.items()
+            }
+        return result
+
+
+def _annotation_ledgers():
+    return {name: Counter() for name in ANNOTATION_POPULATIONS}
+
+
+def _annotation_population(row, endpoint):
+    context = row["annotation_context"]
+    if context["status"] == "unknown":
+        return None, None, Counter(unknown_frames=1)
+    field = (endpoint.annotation_slice or "").partition(":")[0]
+    if field in METADATA_FIELDS and field not in context["attributes"]:
+        return None, None, Counter(unknown_attribute_frames=1)
+    visible = {item["identity_sha256"] for item in context["objects"]
+               if (endpoint.category == "all" or item["category"] == endpoint.category)
+               and (endpoint.annotation_slice in (None, "all") or endpoint.annotation_slice in item["strata"])}
+    linked = visible.intersection(row["trusted_annotation_identities"])
+    return visible, linked, Counter(known_frames=1, visible_gt_object_frames=len(visible), trusted_detector_gt_object_frames=len(linked))
+
+
+def _membership_overlap(left_count, right_count, shared):
+    if not 0 <= shared <= min(left_count, right_count):
+        raise ValueError("Road annotation slice overlap does not reconcile with endpoint support")
+    union = left_count + right_count - shared
+    return {"left": left_count, "right": right_count, "shared": shared,
+            "intersection_share_of_union": shared / union if union else None,
+            "identical_nonempty_membership": bool(shared) and left_count == right_count == shared}
+
+
+class AnnotationSliceOverlap:
+    """Count repeated evidence in registered endpoints at the same native offset."""
+
+    def __init__(self, endpoints):
+        self.cells = [(left, right) for left, right in combinations(range(len(endpoints)), 2)
+                      if endpoints[left].offset == endpoints[right].offset]
+        self.visible = Counter()
+        self.anchored = Counter()
+
+    def add(self, counts, memberships):
+        for left, right in self.cells:
+            a, b = memberships[left], memberships[right]
+            if a and b:
+                counts[left, right] += len(a & b)
+
+    def report(self, summaries):
+        rows = []
+        for left, right in self.cells:
+            a, b = summaries[left], summaries[right]
+            visible_counts = [row["annotation_support"]["observed_common"]["visible_gt_object_frames"] for row in (a, b)]
+            rows.append({"left_endpoint_index": left, "right_endpoint_index": right, "offset": a["endpoint"]["offset"],
+                         "shared_native_visible_gt": _membership_overlap(*visible_counts, self.visible[left, right]),
+                         "anchored_endpoint_pairs": _membership_overlap(a["identity"]["pairs"], b["identity"]["pairs"],
+                                                                       self.anchored[left, right])})
+        return rows
 
 
 def _identity_state(pair, policy):
@@ -304,7 +426,7 @@ def _estimate(endpoint, by_sequence, bootstrap):
     else:
         status = "unresolved_direction"
     absolute_net = sum(abs(row.net) for row in active.values())
-    return {"endpoint": asdict(endpoint), **total.report(), "contributing_sequences": count,
+    return {"endpoint": endpoint.report(), **total.report(), "contributing_sequences": count,
             "discordant_sequences": sum(row.discordant > 0 for row in active.values()),
             "sequence_balanced_difference_pp": _pp(balanced), "paired_sequence_bootstrap_95_pp": intervals,
             "weighting_changes_direction": weighting_change, "omission_changes_direction": omission_change,
@@ -314,12 +436,22 @@ def _estimate(endpoint, by_sequence, bootstrap):
             "by_sequence": {seq: result.report() for seq, result in by_sequence.items()}, "leave_one_sequence_out": omissions}
 
 
-def audit_road_wait_effect(plan, plan_sha256, report, frame_witness, output=None, *, split_policy=None, markdown=None):
+def audit_road_wait_effect(plan, plan_sha256, report, frame_witness, output=None, *, split_policy=None, ground_truth=None,
+                           detection_cache=None, appearance_index=None, markdown=None):
     planned, endpoints = read_effect_plan(plan, plan_sha256)
     outputs = [Path(path).resolve() for path in (output, markdown) if path is not None]
     if len(set(outputs)) != len(outputs) or any(path.exists() for path in outputs):
         raise ValueError("Choose distinct fresh road wait effect outputs")
     scope = planned["scope"]
+    annotated = "annotation_context_sha256" in planned["comparison"]
+    if annotated and ground_truth is None:
+        raise ValueError("An annotation-enabled road wait effect requires the original --ground-truth directory")
+    if annotated and scope["role"] == "development" and detection_cache is None:
+        raise ValueError("Annotation-enabled development analysis requires the original --detection-cache")
+    if annotated and scope["role"] == "development" and appearance_index is None:
+        raise ValueError("Annotation-enabled development analysis requires the original --appearance-index")
+    if not annotated and (ground_truth is not None or detection_cache is not None or appearance_index is not None):
+        raise ValueError("Register the road wait annotation context before supplying original MOT inputs")
     policy = None
     if scope["role"] == "development":
         if split_policy is None:
@@ -346,13 +478,27 @@ def audit_road_wait_effect(plan, plan_sha256, report, frame_witness, output=None
                 or not all(sha256_string(fit[key]) for key in ("dataset_sha256", "detection_cache_sha256"))
                 or fit["detection_cache_sha256"] == planned["comparison"]["detection_cache_sha256"]):
             raise ValueError("Value fitting provenance overlaps or differs from the registered development plan")
-    ledgers = [{name: SequenceCounts() for name in scope["sequences"]} for _ in endpoints]
+    ledgers = [{name: SequenceCounts(annotation_support=_annotation_ledgers() if annotated else None)
+                for name in scope["sequences"]} for _ in endpoints]
+    overlap = AnnotationSliceOverlap(endpoints) if annotated else None
 
     def consume(record):
-        for endpoint, ledger in zip(endpoints, ledgers, strict=True):
-            ledger[record["sequence"]].record(record, endpoint)
+        memberships = [ledger[record["sequence"]].record(record, endpoint)
+                       for endpoint, ledger in zip(endpoints, ledgers, strict=True)]
+        if overlap is not None:
+            overlap.add(overlap.anchored, memberships)
 
-    verify_witness(frame_witness, published, planned["comparison"], consume)
+    def consume_native(record, native_steps):
+        memberships = [ledger[record["sequence"]].record_native(record, native_steps, endpoint)
+                       for endpoint, ledger in zip(endpoints, ledgers, strict=True)]
+        overlap.add(overlap.visible, memberships)
+
+    if annotated:
+        verify_witness(frame_witness, published, planned["comparison"], consume,
+                       ground_truth=ground_truth, detection_cache=detection_cache, consume_native=consume_native,
+                       appearance_index=appearance_index, development_sequences=policy["development"] if policy else None)
+    else:
+        verify_witness(frame_witness, published, planned["comparison"], consume)
     primary, *diagnostics = [_estimate(endpoint, ledger, planned["bootstrap"]) for endpoint, ledger in zip(endpoints, ledgers, strict=True)]
     result = {"protocol": EFFECT_PROTOCOL, "plan_sha256": plan_sha256, "scope": scope,
               "comparison": planned["comparison"], "intervention_report_sha256": sha256(source).hexdigest(),
@@ -362,6 +508,10 @@ def audit_road_wait_effect(plan, plan_sha256, report, frame_witness, output=None
               "plan_bound_before_replay": bound_plan is not None,
               "measurement_scope": "same_origin_changed_input_equal_crop_counts_through_fixed_offset",
               "primary": primary, "diagnostics": diagnostics, "server_validation": "SERVER_VALIDATION_PENDING"}
+    if annotated:
+        result["annotation_context"] = published["annotation_context"]
+        result["cache_proposal_supervision_reverified"] = appearance_index is not None
+        result["annotation_slice_overlap"] = overlap.report((primary, *diagnostics))
     if output is not None:
         write_json(Path(output), result)
     if markdown is not None:
@@ -374,6 +524,8 @@ def render_effect(result):
     primary = result["primary"]
     categories = dict(zip(("all", *TRACK_CLASSES), ("全部类别", "行人", "骑行者", "轿车", "卡车", "公交车", "列车", "摩托车", "自行车"), strict=True))
     cohorts = dict(zip(COHORTS, ("全部可信配对", "干预前参考轨迹漏配", "共用输入缺口后重获可信检测", "相邻两帧均有可信检测"), strict=True))
+    annotation_names = {"all": "全部可见原标注", "dense": "密集道路场景", "small": "小目标", "same_class_overlap": "同类目标重叠",
+                        "reappeared_after_annotated_occlusion": "原标注明确遮挡后重现", "first_visible_annotated": "原标注首次可见"}
     statuses = {"insufficient_support": "证据不足", "weighting_sensitive": "方向随加权方式改变",
                 "sequence_sensitive": "对序列取舍敏感", "unresolved_direction": "方向未决",
                 "positive_direction": "开发诊断呈正向", "negative_direction": "开发诊断呈负向"}
@@ -381,17 +533,46 @@ def render_effect(result):
     def pp(value):
         return "—" if value is None else f"{value:+.2f}"
 
+    markdown_chars = str.maketrans({character: "\\" + character for character in "\\|[]`*_~"})
+
     binding = "回放开始时已核对并记录本计划摘要。" if result["plan_bound_before_replay"] else "本报告对已有回放记录做离线分析，计划摘要用于核对本次分析。"
     lines = ["# 路口外观名额的序列级身份结果", "", result["evidence_status"] + " · SERVER_VALIDATION_PENDING", "", binding, "",
              "各组从同一追踪状态出发。只纳入当帧输入确实改变、截至指定偏移每帧实际提取次数相同的窗口。"
              "序列均权先在每段视频内计算原 ID 的净得失，再平均各视频结果。", "",
              "| 分组 | 原生帧偏移 | 可信配对 | 多找回 | 少找回 | 汇总差值（百分点） | 序列均权差值（百分点） | 结论状态 |",
              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |"]
+    endpoint_rows = []
     for index, row in enumerate((primary, *result["diagnostics"])):
         endpoint, count = row["endpoint"], row["identity"]
         name = ("主终点" if index == 0 else "诊断") + f" · {categories[endpoint['category']]} / {cohorts[endpoint['cohort']]}"
+        if "annotation_support" in row:
+            tag = endpoint.get("annotation_slice", "all")
+            name += " / " + annotation_names.get(tag, escape(tag, quote=False).translate(markdown_chars))
+        endpoint_rows.append((name, row))
         lines.append(f"| {name} | {endpoint['offset']} | {count['pairs']} | {count['gained']} | {count['lost']} | "
                      f"{pp(count['difference_pp'])} | {pp(row['sequence_balanced_difference_pp'])} | {statuses[row['status']]} |")
+    if "annotation_support" in primary:
+        lines.extend(["", "原标注分母按目标帧统计。共用原生窗口包含无动作变化和计算量不等的窗口。"
+                      "可信检测关联采用两臂共用的检测结果。原身份比较需要等量干预窗口和可信前驱。", "",
+                      "| 分组 | 共用窗口可见 GT | 共用窗口可信检测 | 等量干预可见 GT | 等量干预可信检测 | 等量干预可信配对 | 标签未知帧 | 所选属性未知帧 |",
+                      "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"])
+        for name, row in endpoint_rows:
+            support = row["annotation_support"]
+            observed, equal = support["observed_common"], support["changed_equal_work"]
+            lines.append(f"| {name} | {observed['visible_gt_object_frames']} | {observed['trusted_detector_gt_object_frames']} | "
+                         f"{equal['visible_gt_object_frames']} | {equal['trusted_detector_gt_object_frames']} | "
+                         f"{equal['anchored_endpoint_pairs']} | {observed['unknown_frames']} | {observed['unknown_attribute_frames']} |")
+        if result.get("cache_proposal_supervision_reverified"):
+            lines.extend(["", "可信身份关联已用原始检测缓存、原标注和登记的外观索引逐框复算。"])
+        repeated = [row for row in result.get("annotation_slice_overlap", ())
+                    if row["anchored_endpoint_pairs"]["identical_nonempty_membership"]]
+        if repeated:
+            lines.extend(["", "以下切片在同一偏移使用完全相同的可信配对。单独判断某个道路因素需要它自己的样本支持。", ""])
+            for row in repeated[:8]:
+                left, right = (endpoint_rows[row[key]][0] for key in ("left_endpoint_index", "right_endpoint_index"))
+                lines.append(f"- {left} 与 {right} 共用 {row['anchored_endpoint_pairs']['shared']} 个配对。")
+            if len(repeated) > 8:
+                lines.append(f"- 其余 {len(repeated) - 8} 组重合见 JSON 报告。")
     omitted = {row["omitted_sequence"]: row["sequence_balanced_difference_pp"] for row in primary["leave_one_sequence_out"]}
     lines.extend(["", "| 主终点序列 | 可信配对 | 多找回 | 少找回 | 本序列差值（百分点） | 去掉本序列后的均权差值（百分点） |",
                   "| --- | ---: | ---: | ---: | ---: | ---: |"])
@@ -401,10 +582,17 @@ def render_effect(result):
         lines.append(f"| {safe_name} | {count['pairs']} | {count['gained']} | {count['lost']} | "
                      f"{pp(count['difference_pp'])} | {pp(omitted.get(sequence))} |")
     counts = primary["origins"]
+    excluded_annotation = (f"、标签或所选属性未知 {counts['unknown_annotation_context']}" if "annotation_support" in primary else "")
     lines.extend(["", f"主终点核对 {counts['all']} 个起点，其中 {counts['contributing']} 个提供可信身份配对。"
                   f"其余起点分为动作无实际改变 {counts['no_effective_intervention']}、随访遇到原生帧缺口 {counts['native_gap']}、"
                   f"到达序列尾部 {counts['sequence_tail']}、逐帧提取量不同 {counts['unequal_crop_history']}、"
-                  f"当前切片无可信配对 {counts['no_trusted_pair_in_stratum']}。"])
+                  f"当前切片无可信配对 {counts['no_trusted_pair_in_stratum']}{excluded_annotation}。"])
+    if "annotation_support" in primary:
+        observed = primary["annotation_support"]["observed_common"]
+        lines.extend(["", f"主终点有 {observed['known_frames']} 帧具备所需标注，{observed['unknown_frames']} 帧目标标签未知，"
+                      f"{observed['unknown_attribute_frames']} 帧缺少所选道路或昼夜属性，"
+                      f"另有 {observed['native_gap_frames']} 个起点遇到原生帧缺口，{observed['sequence_tail_frames']} 个起点到达序列尾部。"
+                      f"等量干预窗口中因标签或属性未知而排除的起点为 {counts['unknown_annotation_context']}。"])
     if intervals := primary["paired_sequence_bootstrap_95_pp"]:
         low, high = intervals["sequence_balanced"]
         lines.extend(["", f"按视频成组重采样，主终点的序列均权 95% 区间为 {pp(low)} 到 {pp(high)} 个百分点。"])
@@ -426,11 +614,16 @@ def main():
         parser.add_argument(f"--{option}", type=Path, required=True)
     parser.add_argument("--plan-sha256", required=True)
     parser.add_argument("--split-policy", type=Path, help="Required for development evidence")
+    parser.add_argument("--ground-truth", type=Path, help="Original BDD100K MOT annotation directory for annotation-enabled evidence")
+    parser.add_argument("--detection-cache", type=Path, help="Original fixed detection cache for annotation-enabled development evidence")
+    parser.add_argument("--appearance-index", type=Path, help="Original development appearance index for independent proposal verification")
     parser.add_argument("--markdown", type=Path)
     args = parser.parse_args()
     try:
         summary = audit_road_wait_effect(args.plan, args.plan_sha256, args.report, args.frame_witness, args.output,
-                                        split_policy=args.split_policy, markdown=args.markdown)
+                                        split_policy=args.split_policy, ground_truth=args.ground_truth,
+                                        detection_cache=args.detection_cache, appearance_index=args.appearance_index,
+                                        markdown=args.markdown)
     except (AttributeError, KeyError, OSError, TypeError, ValueError) as error:
         parser.error(str(error))
     print(json_line({"protocol": EFFECT_PROTOCOL, "output": str(args.output), "primary_status": summary["primary"]["status"]}))

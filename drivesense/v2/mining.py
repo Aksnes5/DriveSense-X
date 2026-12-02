@@ -40,7 +40,7 @@ class FixedReplay:
 
 
 @contextmanager
-def fixed_replay(args, *, allow_integrated=False, allow_road=False):
+def fixed_replay(args, *, allow_integrated=False, allow_road=False, include_source_receipts=False):
     """Only the explicitly approved training/development sequence subset can produce rows."""
     from .binding import appearance_identity, make_tracker, operational_inputs, verify_scope
     from .road import configured_road
@@ -127,7 +127,8 @@ def fixed_replay(args, *, allow_integrated=False, allow_road=False):
                 "max_features": tracker.config.max_features,
             },
         }
-        with closing(detector_frames(options_for_stream, root, samples, subset, cache, cfg)) as stream:
+        with closing(detector_frames(options_for_stream, root, samples, subset, cache, cfg,
+                                     include_source_receipts=include_source_receipts)) as stream:
             yield FixedReplay(cfg, tracker, encoder, stream, contract, manifest, samples, annotations, road)
 
 
