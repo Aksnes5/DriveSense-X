@@ -297,9 +297,9 @@ def _estimate(endpoint, by_sequence, bootstrap):
         status = "weighting_sensitive"
     elif omission_change or omission_shortfall:
         status = "sequence_sensitive"
-    elif all(interval[0] > 0 for interval in intervals.values()):
+    elif direction == "positive" and all(interval[0] > 0 for interval in intervals.values()):
         status = "positive_direction"
-    elif all(interval[1] < 0 for interval in intervals.values()):
+    elif direction == "negative" and all(interval[1] < 0 for interval in intervals.values()):
         status = "negative_direction"
     else:
         status = "unresolved_direction"

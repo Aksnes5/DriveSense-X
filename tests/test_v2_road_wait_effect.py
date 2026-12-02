@@ -80,6 +80,14 @@ def test_long_video_cannot_hide_a_reversal_under_sequence_equal_weight():
     assert result["max_sequence_share_of_absolute_net"] == pytest.approx(6 / 9)
 
 
+def test_disagreement_between_point_and_resampled_direction_keeps_direction_unresolved(monkeypatch):
+    monkeypatch.setattr("drivesense.v2.road_wait_effect._bootstrap",
+                        lambda *_args, **_kwargs: {"pooled": [-2., -1.], "sequence_balanced": [-3., -2.]})
+    result = _estimate_pairs([PairCounts(3, 1, 0, 0)] * 4)
+    assert result["sequence_balanced_difference_pp"] == 25.
+    assert result["status"] == "unresolved_direction"
+
+
 @pytest.mark.parametrize("mutation,message", [
     ("disabled_effect", "exposure disagrees"),
     ("wrong_work", "equal-work flag disagrees"),
