@@ -1,10 +1,11 @@
 {
-  "protocol": "drivesense-v2_1-phase0b-plan-v3",
+  "protocol": "drivesense-v2_1-phase0b-plan-v4",
   "dag_protocol": "drivesense-v2_1-phase0b-dag-v3",
+  "gate_spec": "configs/phase0b/scientific_gates.v2_1.json",
+  "pinned_historical_digests": "configs/phase0b/historical_asset_digests.json",
   "branch": "research/v2.1-phase0-recovery",
   "base_commit": "454f8a4bbf1275e0fa6af3874a6c264409747136",
   "target_hardware": "Ubuntu RTX A6000",
-  "pinned_historical_digests": "configs/phase0b/historical_asset_digests.json",
   "per_arm_granularity": true,
   "single_entrypoint": "python3 scripts/phase0b/run_phase0b.py --asset-root <ASSET_ROOT> --output-dir <PHASE0B_OUT> --device cuda:0 --gpu-index 0 --min-free-mib 4096 --health-check-seconds 300 --full-inspection-seconds 1800 --external-recheck-seconds 1800",
   "persistent_linux_launcher": "bash scripts/phase0b/launch_phase0b_linux.sh <ASSET_ROOT> <PHASE0B_OUT> --device cuda:0 --gpu-index 0 --min-free-mib 4096 --health-check-seconds 300 --full-inspection-seconds 1800 --external-recheck-seconds 1800",
@@ -16,6 +17,28 @@
     "crop_optimizer_factorized",
     "crop_value_rollout",
     "road_semantics_runtime_feedback"
+  ],
+  "explicitly_deferred_optional_stages": [
+    {
+      "id": "PACED_DEADLINE_SERVICE",
+      "status": "DEFERRED_POST_PHASE0B",
+      "reason": "Phase 0B core DAG executes cache_replay offline frame/event diagnostics only; true 5 Hz / 150 ms paced A6000 deadline evaluation runs only after causal frontier candidates clear Phase 0B."
+    },
+    {
+      "id": "G5B_CONDITIONAL_MOTION_AUDIT",
+      "status": "OPTIONAL_OVERRIDE_OR_DEFERRED",
+      "reason": "Held-out conditional motion calibration (drivesense.v2.motion_audit) is preserved in repo and accepted via --overrides motion_audit_json; if absent, G5B honestly reports INCONCLUSIVE."
+    },
+    {
+      "id": "EQUAL_COUNT_RANDOM_CLOSED_LOOP_EVAL",
+      "status": "OPTIONAL_OVERRIDE_OR_DEFERRED",
+      "reason": "Level-A sampling plan and Level-B common-state counterfactual tools exist in drivesense.v2.equal_count_random; full closed-loop equal-count random evaluation is accepted via --overrides equal_count_random_json; without it, G4 reports appearance value & selective efficiency honestly while marking random superiority unproven."
+    },
+    {
+      "id": "KITTI_EXTERNAL_VALIDITY",
+      "status": "DEFERRED_PHASE2",
+      "reason": "External benchmark generalization deferred strictly after Option C passes BDD100K Phase 1."
+    }
   ],
   "watchdog": {
     "gpu_default_min_free_mib": 4096,
@@ -29,23 +52,26 @@
     "stall_diagnosis_seconds": 300,
     "stall_confirm_checks": 2,
     "uniform_hard_timeout_seconds": null,
+    "all_terminal_needs_supported": true,
     "content_addressed_resume_receipts": true,
     "single_instance_lock_and_orphan_guard": true,
     "max_retries": 2,
     "backoff_seconds": 10
   },
-  "stages": [
-    {"id": "E00", "task_count": 1, "name": "Full Server Pytest + JUnit XML Semantic Gate (torch + trackeval must not skip on GPU server)", "resource": "gpu", "needs": [], "cli_template": "python3 -m pytest -q --junitxml=<OUT>/audits/e00_pytest.xml"},
-    {"id": "E00B", "task_count": 2, "optional": true, "name": "Dev-Only Historical Tracks Split Gate + Official TrackEval Re-Evaluation", "resource": "cpu", "needs": ["E00"], "cli_template": "python3 scripts/phase0b/prepare_det_dev_subset.py --verify-tracks-jsonl <HIST_TRACKS> --split-policy <POLICY> --output <OUT>/audits/e00b_historical_tracks_split_gate.json && python3 -m drivesense evaluate-mot --ground-truth <BDD_MOT_VAL_GT> --predictions <HIST_TRACKS> --output <OUT>/audits/e00b_historical_v2_reeval.mot.json"},
-    {"id": "E01A", "task_count": 1, "name": "Read-Only Road Mask Schema Audit (Manifest + Palette + Abstain)", "resource": "cpu", "needs": [], "cli_template": "python3 scripts/phase0b/verify_road_masks_readonly.py --bdd-root <BDD_ROOT> --output <OUT>/audits/e01a_road_mask_audit.json --sample-limit 100"},
-    {"id": "E01B", "task_count": 1, "name": "MOT Detection Cache Audit (Bound Tracker Config Thresholds + Pin)", "resource": "cpu", "needs": [], "cli_template": "python3 scripts/phase0b/run_cache_audit.py --cache <CACHE> --cache-pin <PIN> --config <BOUND_BASE_CFG> --ground-truth <BDD_MOT_VAL_GT> --split-policy <POLICY> --role development --output <OUT>/audits/e01b_cache_audit_dev.json"},
-    {"id": "E01C", "task_count": 3, "name": "SHA-Bound Prior Calibration Sidecars (D1 BCE, D1 Rank, V2 Temporal Window)", "resource": "cpu", "needs": [], "cli_template": "python3 scripts/phase0b/prepare_calibration_sidecars.py --model-kind <d1-bce|d1-rank|v2-temporal-window> --checkpoint <CKPT> --train-npz <NPZ> --output <SIDECAR>"},
-    {"id": "E02", "task_count": 11, "name": "Per-Arm Matched-Resource Baselines (0%, cap2/4/6/12-uncertainty, 100%, ambiguity, historical-value, fixed-count4-random)", "resource": "gpu_per_arm_except_0pct_cpu", "needs": ["E00"], "cli_template": "python3 -m drivesense run-experiments --matrix <BOUND_MATRIX> --config <BOUND_BASE_CFG> --case <ONE_E02_ARM> --source <BDD_MOT_VAL_IMAGES> --source-kind mot --ground-truth <BDD_MOT_VAL_GT> --cache <CACHE> --cache-pin <PIN> --split-policy <POLICY> --evaluation-role development --output <OUT>/arms/<ONE_E02_ARM>"},
-    {"id": "E03", "task_count": 8, "name": "Per-Arm D1 Calibration Strict 8-Arm A/B (BCE & Rank x Full & Selective x Raw & Corrected)", "resource": "gpu_per_arm", "needs": ["E00", "E01C"], "cli_template": "python3 -m drivesense run-experiments --matrix <BOUND_MATRIX> --config <BOUND_BASE_CFG> --case <ONE_E03_ARM> --source <BDD_MOT_VAL_IMAGES> --source-kind mot --ground-truth <BDD_MOT_VAL_GT> --cache <CACHE> --cache-pin <PIN> --split-policy <POLICY> --evaluation-role development --output <OUT>/arms/<ONE_E03_ARM>"},
-    {"id": "E04", "task_count": 4, "name": "Per-Arm V2 Temporal Window Strict 4-Arm 2x2 (Full & Selective x Raw & Corrected)", "resource": "gpu_per_arm", "needs": ["E00", "E01C"], "cli_template": "python3 -m drivesense run-experiments --matrix <BOUND_MATRIX> --config <BOUND_BASE_CFG> --case <ONE_E04_ARM> --source <BDD_MOT_VAL_IMAGES> --source-kind mot --ground-truth <BDD_MOT_VAL_GT> --cache <CACHE> --cache-pin <PIN> --split-policy <POLICY> --evaluation-role development --output <OUT>/arms/<ONE_E04_ARM>"},
-    {"id": "E05", "task_count": 5, "name": "Per-Arm Motion Recovery Joint 5-Arm Matrix (Ambiguity/Uncertainty x Kalman/Recovery + Full Ref)", "resource": "gpu_per_arm", "needs": ["E00"], "cli_template": "python3 -m drivesense run-experiments --matrix <BOUND_MATRIX> --config <BOUND_BASE_CFG> --case <ONE_E05_ARM> --source <BDD_MOT_VAL_IMAGES> --source-kind mot --ground-truth <BDD_MOT_VAL_GT> --cache <CACHE> --cache-pin <PIN> --split-policy <POLICY> --evaluation-role development --output <OUT>/arms/<ONE_E05_ARM>"},
-    {"id": "E06", "task_count": 5, "name": "Oracle Diagnostics Generate (A/B/C1/C2) + 4 Official TrackEval evaluate-mot Tasks", "resource": "cpu", "needs": [], "cli_template": "python3 -m drivesense.v2.oracle_diagnostic ... && python3 -m drivesense evaluate-mot --ground-truth <BDD_MOT_VAL_GT> --predictions <OUT>/e06_oracle/<ARM>.tracks.jsonl --output <OUT>/e06_oracle/<ARM>.mot.json"},
-    {"id": "E07", "task_count": 3, "name": "Pre-Inference Dev-Only DET Subset -> Low-Conf 0.001 Cache -> Official pycocotools BDD DET AP", "resource": "cpu_gpu_cpu", "needs": ["E00"], "cli_template": "python3 scripts/phase0b/prepare_det_dev_subset.py ... && python3 -m drivesense cache-detections --config <BOUND_DET_CFG> ... && python3 -m drivesense.v2.det_eval --ground-truth <DEV_DET_GT> --predictions <DET_CACHE> --cache-pin <DET_PIN> --split-policy <POLICY> --output <OUT>/audits/e07_bdd_det_ap.json"},
-    {"id": "E08", "task_count": 1, "name": "Complete Scientific Synthesis (Pareto + Empirical Ratios + Paired Bootstrap CIs + Frozen G1-G6 + Go/No-Go + Summary ZH + Atomic Handoff)", "resource": "cpu", "needs": ["unblocked_E02_E05_arms"], "cli_template": "python3 scripts/phase0b/run_e08_synthesis.py --arms-root <OUT>/arms --audits-dir <OUT>/audits --matrix <BOUND_MATRIX> --output-dir <OUT>/audits"}
+  "core_mandatory_stages": [
+    {"id": "E00", "task_count": 1, "name": "Full Server Pytest + JUnit XML Semantic Gate (torch + trackeval must not skip on GPU server)", "resource": "gpu", "needs": []},
+    {"id": "E01A", "task_count": 1, "name": "Read-Only Road Mask Schema Audit (Manifest + Palette + Abstain; non-blocking)", "resource": "cpu", "needs": []},
+    {"id": "E01B", "task_count": 1, "name": "MOT Detection Cache Recall Audit (Bound Tracker Config Thresholds + Pin)", "resource": "cpu", "needs": []},
+    {"id": "E01C", "task_count": 3, "name": "SHA-Bound Prior Calibration Sidecars (D1 BCE, D1 Rank, V2 Temporal Window)", "resource": "cpu", "needs": []},
+    {"id": "E02", "task_count": 11, "name": "Per-Arm Matched-Resource Baselines (0%, Protocol-A cap2/4/6/12-uncertainty, 100%, ambiguity, historical-value, fixed-count4-random)", "resource": "gpu_per_arm_except_0pct_cpu", "needs": ["E00"]},
+    {"id": "E03", "task_count": 8, "name": "Per-Arm D1 Calibration Strict 8-Arm A/B (BCE & Rank x Full & Selective x Raw & Corrected)", "resource": "gpu_per_arm", "needs": ["E00", "E01C"]},
+    {"id": "E04", "task_count": 4, "name": "Per-Arm V2 Temporal Window Strict 4-Arm 2x2 (Full & Selective x Raw & Corrected)", "resource": "gpu_per_arm", "needs": ["E00", "E01C"]},
+    {"id": "E05", "task_count": 5, "name": "Per-Arm Motion Recovery Joint 5-Arm Matrix (Ambiguity/Uncertainty x Kalman/Recovery + Full Ref)", "resource": "gpu_per_arm", "needs": ["E00"]},
+    {"id": "E06", "task_count": 5, "name": "Oracle Diagnostics Generate (A/B/C1/C2) + 4 Official TrackEval evaluate-mot Tasks", "resource": "cpu", "needs": []},
+    {"id": "E07", "task_count": 3, "name": "Strict Pre-Inference Dev-Only DET Subset (no --allow-unmapped-non-final) -> Low-Conf 0.001 Cache -> Official pycocotools BDD DET AP", "resource": "cpu_gpu_cpu", "needs": ["E00"]},
+    {"id": "E08", "task_count": 1, "name": "All-Terminal Receipt-Verified Scientific Synthesis (driven by configs/phase0b/scientific_gates.v2_1.json; 38 all_terminal_needs)", "resource": "cpu", "all_terminal_needs_count": 38}
+  ],
+  "optional_dag_stages": [
+    {"id": "E00B", "task_count": 2, "trigger": "--overrides historical_v2_tracks", "name": "Dev-Only Historical Tracks Split Gate + Official TrackEval Re-Evaluation", "resource": "cpu", "needs": ["E00"]}
   ]
 }

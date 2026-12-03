@@ -317,13 +317,25 @@ def compute_task_input_digests(task: dict[str, Any]) -> dict[str, str | None]:
     return digests
 
 
-def compute_task_fingerprint(task: dict[str, Any], *, code_sha256: str, upstream_fps: dict[str, str]) -> str:
+def compute_task_fingerprint(
+    task: dict[str, Any],
+    *,
+    code_sha256: str,
+    upstream_fps: dict[str, str],
+    receipts_dir: Path | None = None,
+) -> str:
+    all_term_receipts: dict[str, str | None] = {}
+    for dep in sorted(task.get("all_terminal_needs") or []):
+        rpath = (receipts_dir / f"{dep}.receipt.json") if receipts_dir is not None else None
+        all_term_receipts[dep] = digest_file(rpath)["sha256"] if (rpath is not None and rpath.is_file()) else None
     payload = {
         "id": task["id"],
         "argv": task["argv"],
         "code_sha256": code_sha256,
         "input_digests": compute_task_input_digests(task),
         "upstream": {dep: upstream_fps.get(dep) for dep in sorted(task.get("needs") or [])},
+        "all_terminal_upstream_fps": {dep: upstream_fps.get(dep) for dep in sorted(task.get("all_terminal_needs") or [])},
+        "all_terminal_upstream_receipts": all_term_receipts,
         "acceptance_spec": task.get("acceptance_spec") or {},
     }
     return sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -468,9 +480,13 @@ class WatchdogDAGRunner:
         }
         self.tasks = {t["id"]: t for t in self.dag.get("tasks") or []}
         self.fingerprints: dict[str, str] = {}
+        self._refresh_fingerprints()
+
+    def _refresh_fingerprints(self) -> None:
+        self.fingerprints = {}
         for task in self.dag.get("tasks") or []:
             self.fingerprints[task["id"]] = compute_task_fingerprint(
-                task, code_sha256=self.code_sha256, upstream_fps=self.fingerprints,
+                task, code_sha256=self.code_sha256, upstream_fps=self.fingerprints, receipts_dir=self.receipts_dir,
             )
 
     def _receipt_path(self, tid: str) -> Path:
@@ -554,8 +570,11 @@ class WatchdogDAGRunner:
                 rec["status"] = "PENDING"
                 rec["resume_note"] = "Prior RUNNING process no longer alive; queued for new attempt without overwriting logs"
 
-            # Section 4: Content-addressed invalidation cascade
-            upstream_invalid = any(dep in invalidated_set for dep in (task.get("needs") or []))
+            # Section 4: Content-addressed invalidation cascade (including all_terminal_needs!)
+            upstream_invalid = any(
+                dep in invalidated_set
+                for dep in (*(task.get("needs") or []), *(task.get("all_terminal_needs") or []))
+            )
             if rec["status"] in TERMINAL_ENGINEERING_OK:
                 ok_receipt, reason = self._verify_cached_receipt(tid)
                 if upstream_invalid or not ok_receipt:
@@ -824,6 +843,14 @@ class WatchdogDAGRunner:
                 for task in selected:
                     tid = task["id"]
                     rec = self.state["tasks"][tid]
+                    if task.get("all_terminal_needs") and rec["status"] in TERMINAL_ENGINEERING_OK:
+                        self._refresh_fingerprints()
+                        ok_r, reason_r = self._verify_cached_receipt(tid)
+                        if not ok_r:
+                            rec["status"] = "PENDING"
+                            rec["invalidation_reason"] = reason_r
+                            rec["attempts"] = 0
+                            self._save_state()
                     if rec["status"] in (*TERMINAL_ENGINEERING_OK, "FAILED", "PERMANENT_BLOCKED", "BLOCKED_BY_DEPENDENCY"):
                         continue
 
@@ -842,6 +869,19 @@ class WatchdogDAGRunner:
                     unmet = [d for d in needs if self.state["tasks"].get(d, {}).get("status") not in TERMINAL_ENGINEERING_OK]
                     if unmet:
                         continue
+
+                    # Section 3: all_terminal_needs (e.g. E08 synthesis) MUST wait until ALL evidence producers reach a terminal state,
+                    # without blocking synthesis if a producer permanently failed or was blocked!
+                    all_term = task.get("all_terminal_needs") or []
+                    all_term_states = (*TERMINAL_ENGINEERING_OK, "FAILED", "PERMANENT_BLOCKED", "BLOCKED_BY_DEPENDENCY")
+                    unsettled = [
+                        d for d in all_term
+                        if d in self.state["tasks"] and self.state["tasks"][d].get("status") not in all_term_states
+                    ]
+                    if unsettled:
+                        continue
+                    if all_term:
+                        self._refresh_fingerprints()
 
                     if task.get("resource") == "gpu":
                         guard = self._check_gpu_for_task(task, own_pids={os.getpid()})

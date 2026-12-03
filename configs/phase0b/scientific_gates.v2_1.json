@@ -1,0 +1,140 @@
+{
+  "protocol": "drivesense-v2_1-frozen-scientific-gates-v1",
+  "frozen_before_server_execution": true,
+  "advisory_only_not_phase1_training_authorization": true,
+  "global_invariants": {
+    "min_mechanism_total_pairs": 200,
+    "min_slice_support": 30,
+    "min_gt_dets_human": 100,
+    "min_gt_dets_vehicle": 500,
+    "min_paired_sequences": 5,
+    "min_expected_dev_sequence_coverage": 0.80,
+    "bootstrap_resamples": 2000,
+    "bootstrap_seed": 19,
+    "guardrails": {
+      "max_deta_drop": 0.005,
+      "max_fp_rel_increase": 0.05,
+      "max_tp_rel_drop_for_idsw": 0.02,
+      "max_fn_rel_increase_for_idsw": 0.02,
+      "max_vehicle_hota_drop": 0.005,
+      "require_det_weighted_hota_non_regression": true,
+      "require_matched_sequence_scope": true,
+      "forbid_missing_guardrail_as_pass": true
+    }
+  },
+  "gates": {
+    "G1": {
+      "name": "Observation Ceiling",
+      "path_a": {
+        "human_standard_detector_recall_min": 0.55,
+        "pedestrian_standard_ap50_min": 0.40,
+        "require_both_present": true
+      },
+      "path_b": {
+        "oracle_arm": "C1_real_det_oracle_id_keep_fp",
+        "baseline_arm": "A_real_det_real_tracker",
+        "forbidden_arms": ["C2_real_det_oracle_id_drop_fp"],
+        "min_hota_human_gap": 0.040
+      }
+    },
+    "G2": {
+      "name": "Calibration Recovery",
+      "min_hota_human_delta": 0.015,
+      "alt_min_assa_human_delta": 0.020,
+      "require_bootstrap_ci95_low_gt_zero": true,
+      "max_deta_drop": 0.005,
+      "max_fp_rel_increase": 0.05,
+      "max_tp_rel_drop": 0.02,
+      "max_fn_rel_increase": 0.02,
+      "max_vehicle_hota_drop": 0.005,
+      "require_det_weighted_hota_non_regression": true,
+      "separate_claims": [
+        "calibration_improves_attention_over_raw",
+        "calibrated_attention_beats_heuristic"
+      ]
+    },
+    "G3": {
+      "name": "Real Selective Temporal Activation",
+      "target_arm": "e04-v2-window-selective-corrected",
+      "full_reference_arm": "e02-full-heuristic",
+      "no_app_reference_arm": "e02-no-appearance-heuristic",
+      "require_valid_full_reference": true,
+      "min_missing_query_pairs": 200,
+      "min_missing_with_history_pairs": 100,
+      "required_slices": [
+        "missing_with_history",
+        "missing_without_history",
+        "present_with_history",
+        "present_without_history"
+      ],
+      "max_crop_ratio_vs_full": 0.65,
+      "require_on_causal_online_frontier": true,
+      "require_bootstrap_ci95_low_gt_zero_vs_no_app": true,
+      "require_all_quality_guardrails": true
+    },
+    "G4": {
+      "name": "Matched-Resource Budget Curve",
+      "no_app_reference_arm": "e02-no-appearance-heuristic",
+      "full_reference_arm": "e02-full-heuristic",
+      "require_zero_appearance_verified": true,
+      "min_full_gain_hota_human": 0.010,
+      "max_selective_crop_ratio_vs_full": 0.60,
+      "min_fraction_of_full_gain_hota_human": 0.90,
+      "min_fraction_of_full_gain_det_weighted": 0.90,
+      "max_vehicle_hota_drop": 0.005,
+      "require_evaluated_equal_count_random_superiority": true,
+      "forbid_plan_only_or_fixed_count4_as_equal_count_proof": true,
+      "separate_claims": [
+        "appearance_has_value",
+        "causal_selective_has_resource_efficiency",
+        "selective_beats_evaluated_equal_count_random"
+      ]
+    },
+    "G5": {
+      "name": "Probabilistic Motion Recovery & Area-Bounded Conditional Calibration",
+      "subgate_G5A_motion_recovery": {
+        "min_aux_candidates_generated": 50,
+        "min_aux_matched_committed": 20,
+        "metrics_any_positive_ci95": ["AssA_HUMAN", "IDF1_HUMAN"],
+        "max_fp_rel_increase": 0.03,
+        "max_vehicle_hota_drop": 0.003,
+        "max_tp_rel_drop": 0.02,
+        "max_fn_rel_increase": 0.02,
+        "max_deta_drop": 0.005,
+        "require_false_revival_guard": true
+      },
+      "subgate_G5B_conditional_calibration": {
+        "nominal_level": "0.9",
+        "require_coverage_improvement": true,
+        "max_mean_ellipse_area_ratio_vs_reference": 1.25,
+        "missing_evidence_verdict": "INCONCLUSIVE"
+      }
+    },
+    "G6": {
+      "name": "Road Semantics Schema Confirmation",
+      "required_evidence_grade": "A_CONFIRMED",
+      "forbidden_decisions": ["ABSTAIN", null],
+      "blocking_for_option_c_core": false,
+      "online_tracking_remains_disabled": true
+    }
+  },
+  "phase1_decisions": {
+    "core_gates_required_for_option_c_full_go": ["G1", "G2", "G3", "G4", "G5"],
+    "non_blocking_gates": ["G6"],
+    "independent_flags": [
+      "DETECTOR_REMEDIATION_REQUIRED",
+      "CALIBRATED_ASSOCIATION_SUPPORTED",
+      "SELECTIVE_TEMPORAL_SUPPORTED",
+      "RESOURCE_SCHEDULING_SUPPORTED",
+      "MOTION_RECOVERY_SUPPORTED",
+      "CONDITIONAL_MOTION_SUPPORTED"
+    ],
+    "overall_verdicts": [
+      "OPTION_C_FULL_GO",
+      "OPTION_C_PARTIAL_SUPPORT",
+      "DETECTOR_REMEDIATION_REQUIRED",
+      "OPTION_C_NO_GO",
+      "INCONCLUSIVE"
+    ]
+  }
+}

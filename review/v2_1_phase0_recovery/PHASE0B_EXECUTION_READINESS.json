@@ -1,35 +1,59 @@
 {
-  "protocol": "drivesense-v2_1-execution-readiness-v2",
-  "generated_at": "2026-12-03T17:55:00+00:00",
+  "protocol": "drivesense-v2_1-execution-readiness-v3",
+  "generated_at": "2026-12-03T18:40:00+00:00",
   "status": "LOCAL_ENGINEERING_COMPLETE_SERVER_EXECUTION_READY",
   "branch": "research/v2.1-phase0-recovery",
   "base_commit": "454f8a4bbf1275e0fa6af3874a6c264409747136",
-  "supersedes_rejected_commit": "33b138bf7067ac65634e5d7cb821cfc76e5a0635",
+  "supersedes_commits": [
+    "33b138bf7067ac65634e5d7cb821cfc76e5a0635",
+    "f497e8e1b062b4bb3c1830db802d34f08e812016"
+  ],
   "server_requires_ad_hoc_code_development": false,
+  "machine_readable_gate_spec": "configs/phase0b/scientific_gates.v2_1.json",
   "server_entrypoint": "python3 scripts/phase0b/run_phase0b.py --asset-root <ASSET_ROOT> --output-dir <PHASE0B_OUT> --device cuda:0 --gpu-index 0 --min-free-mib 4096 --health-check-seconds 300 --full-inspection-seconds 1800 --external-recheck-seconds 1800",
   "server_linux_launcher": "bash scripts/phase0b/launch_phase0b_linux.sh <ASSET_ROOT> <PHASE0B_OUT> --device cuda:0 --gpu-index 0 --min-free-mib 4096 --health-check-seconds 300 --full-inspection-seconds 1800 --external-recheck-seconds 1800",
-  "blocking_defects_closed": {
-    "section_01_gpu_process_and_vram_guard_7_scenarios": true,
-    "section_02_single_lifecycle_unattended_gpu_recovery": true,
-    "section_03_multi_signal_stall_teardown_and_live_quiet_cpu_protection": true,
-    "section_04_content_addressed_receipts_and_downstream_invalidation": true,
-    "section_05_single_instance_lock_orphan_guard_and_deterministic_launcher": true,
-    "section_06_pinned_historical_digests_strict_value_json_and_per_task_gating": true,
-    "section_07_honest_protocol_a_cap_naming_and_empirical_crop_ratio": true,
-    "section_08_true_reference_matched_equal_count_random_diagnostic": true,
-    "section_09_pycocotools_official_det_eval_and_class_index_audit": true,
-    "section_10_pre_inference_det_dev_subset_and_e00b_dev_only_gate": true,
-    "section_11_e06_oracle_official_trackeval_4_arms_closure": true,
-    "section_12_semantic_task_acceptance_and_scientific_vs_engineering_separation": true,
-    "section_13_e08_complete_scientific_synthesis_bootstrap_ci_and_g1_g6": true,
-    "section_14_atomic_handoff_packager_summary_first_and_secret_scan": true,
-    "section_15_per_arm_dag_granularity_and_45_cli_argparse_audit": true,
-    "section_16_all_18_adversarial_counterexamples_passed": true
+  "core_mandatory_stages": [
+    "E00_env_pytest",
+    "E01A_road_schema",
+    "E01B_cache_audit",
+    "E01C_sidecars_3_models",
+    "E02_matched_resource_11_arms",
+    "E03_d1_calibration_8_arms",
+    "E04_v2_window_4_arms",
+    "E05_motion_recovery_5_arms",
+    "E06_oracle_4_arms_plus_official_trackeval",
+    "E07_strict_dev_only_det_ap",
+    "E08_all_terminal_receipt_verified_scientific_synthesis"
+  ],
+  "explicitly_deferred_optional_stages": [
+    "paced_5hz_150ms_live_deadline_service_replay (deferred to post-Phase0B conditional stage; cache_replay strictly labeled OFFLINE_FRAME_DIAGNOSTIC_NOT_PACED_DEADLINE_SERVICE)",
+    "held_out_conditional_motion_calibration_audit_G5B (optional via --overrides motion_audit_json; if absent, G5B honestly resolves INCONCLUSIVE)",
+    "full_sequence_closed_loop_equal_count_random_evaluation (optional via --overrides equal_count_random_json; plan-only & fixed-count4 NEVER pass strict G4)",
+    "E00B_historical_v2_tracks_reeval (optional via --overrides historical_v2_tracks; strictly dev-only split gated)",
+    "KITTI_MOT_external_validity (deferred to Phase 2)"
+  ],
+  "scientific_and_execution_closure_checks": {
+    "machine_readable_frozen_gate_spec": true,
+    "g1_path_a_both_required_and_c2_excluded": true,
+    "g2_full_guardrails_no_missing_as_pass_and_attention_vs_heuristic_split": true,
+    "g3_valid_full_ref_required_4_slices_and_ci_required": true,
+    "g4_three_level_subclaims_and_evaluated_equal_count_random_gate": true,
+    "g5_split_g5a_3pct_fp_003_veh_and_g5b_1_25_area_cap": true,
+    "g6_non_blocking_road_semantics_disabled": true,
+    "phase1_granular_decisions_require_all_g1_g5_for_full_go": true,
+    "e08_all_terminal_needs_38_producers_receipt_verified_and_auto_invalidation": true,
+    "det_formal_dag_removed_allow_unmapped_non_final": true,
+    "equal_count_random_4_evidence_levels_and_level_b_counterfactual": true,
+    "paired_bootstrap_min_5_sequences_and_aggregate_vs_seq_mean_distinction": true,
+    "real_producer_schema_fixes_feature_extraction_calls_and_slice_counts": true,
+    "road_events_first_visible_occlusion_same_id_and_failure_attribution": true,
+    "section_9_all_18_scientific_counterexamples_plus_positive_and_real_producers_passed": true
   },
   "server_validation_pending": [
     "PyTorch .pt checkpoint loading and CUDA inference on Ubuntu RTX A6000 (3 skipped torch tests in E00 + E01C/E02-E05/E07A)",
     "Official TrackEval and pycocotools execution on Ubuntu server (1 skipped trackeval test in E00 + E00B/E02-E05/E06/E07B)",
     "Live nvidia-smi compute-apps protection and Linux systemd-run/setsid+flock SSH persistence verification",
-    "Verification of server historical assets against the 13 pinned SHA-256 digests and real BDD100K dev quantitative adjudication against frozen Gates G1-G6"
+    "Verification of server historical assets against the 13 pinned SHA-256 digests and real BDD100K dev quantitative adjudication against frozen Gates G1-G6",
+    "Real BDD100K DET val keyframe video-ID alignment against split_policy development set (if DET keyframes lack video map, E07 fails closed cleanly as INSUFFICIENT_VERIFIED_DET_DEV_COVERAGE while other stages continue)"
   ]
 }

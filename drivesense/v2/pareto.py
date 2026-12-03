@@ -127,7 +127,10 @@ def load_arm_record(
     road_service = read_json(road_service_path) if road_service_path is not None and Path(road_service_path).is_file() else {}
     mot_summary = extract_mot_summary(mot)
     modules = runtime.get("effective_modules") or {}
-    per_frame = runtime.get("per_frame_latency") or {}
+    per_frame = runtime.get("per_frame_excluding_acquisition_latency") or runtime.get("per_frame_latency") or {}
+    raw_calls = runtime.get("feature_extraction_calls")
+    if raw_calls is None:
+        raw_calls = runtime.get("encoder_calls")
     road_400 = None
     if isinstance(road_service, dict):
         for container in (road_service, road_service.get("summary") if isinstance(road_service.get("summary"), dict) else {}):
@@ -156,13 +159,22 @@ def load_arm_record(
         "HOTA_CLASS_MACRO": mot_summary.get("HOTA_CLASS_MACRO"),
         "AssA_HUMAN": mot_summary.get("AssA_HUMAN"),
         "DetA_HUMAN": mot_summary.get("DetA_HUMAN"),
+        "DetA_DETECTION_WEIGHTED": mot_summary.get("DetA_DETECTION_WEIGHTED"),
+        "MOTA_DETECTION_WEIGHTED": mot_summary.get("MOTA_DETECTION_WEIGHTED"),
         "IDF1_HUMAN": mot_summary.get("IDF1_HUMAN"),
         "IDSW_HUMAN": mot_summary.get("IDSW_HUMAN"),
+        "TP_HUMAN": mot_summary.get("TP_HUMAN"),
+        "FP_HUMAN": mot_summary.get("FP_HUMAN"),
+        "FN_HUMAN": mot_summary.get("FN_HUMAN"),
+        "GT_Dets_HUMAN": mot_summary.get("GT_Dets_HUMAN"),
+        "GT_Dets_VEHICLE": mot_summary.get("GT_Dets_VEHICLE"),
+        "TP_ALL_CLASSES": mot_summary.get("TP_ALL_CLASSES"),
         "FP_ALL_CLASSES": mot_summary.get("FP_ALL_CLASSES"),
         "FN_ALL_CLASSES": mot_summary.get("FN_ALL_CLASSES"),
         "IDSW_ALL_CLASSES": mot_summary.get("IDSW_ALL_CLASSES"),
         "encoded_crops": _integer(runtime.get("encoded_crops")),
-        "encoder_calls": _integer(runtime.get("encoder_calls")),
+        "encoder_calls": _integer(raw_calls),
+        "feature_extraction_calls": _integer(raw_calls),
         "p95_ms": _finite(per_frame.get("p95")),
         "p99_ms": _finite(per_frame.get("p99")),
         "road_service_400ms": road_400,

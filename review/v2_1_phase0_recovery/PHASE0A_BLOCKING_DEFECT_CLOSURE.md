@@ -4,8 +4,8 @@
 - **Baseline Effective Source**: `454f8a4bbf1275e0fa6af3874a6c264409747136`
 - **Previous Rejected Commit**: `33b138bf7067ac65634e5d7cb821cfc76e5a0635`
 - **Local Verification Environment**: Windows 11, Intel Core Ultra 5 325, Python 3.11.9, pytest 9.1.1 (CPU-only; no local `torch`, `trackeval`, `pycocotools`, or NVIDIA GPU)
-- **Full Local Test Receipt**: `583 passed, 4 skipped, 18 subtests passed in 39.95s` (0 failed; skipped = 3 `torch` + 1 `trackeval` marked `SERVER_VALIDATION_PENDING`)
-- **Adversarial Counterexample Suite**: `tests/test_v2_1_blocking_closure.py` + `tests/test_v2_1_phase0b_rehearsal.py` -> `11 passed in 7.58s` (all 18 Section 16 counterexamples passing)
+- **Full Local Test Receipt**: `588 passed, 4 skipped, 18 subtests passed in 38.85s` (0 failed; skipped = 3 `torch` + 1 `trackeval` marked `SERVER_VALIDATION_PENDING`)
+- **Adversarial & Positive Suites**: `tests/test_v2_1_scientific_gates.py` + `tests/test_v2_1_blocking_closure.py` + `tests/test_v2_1_phase0b_rehearsal.py` -> `16 passed in 8.49s` (all 18 infrastructure counterexamples + all 18 scientific gate counterexamples + valid positive all-pass + real-producer schema compatibility)
 
 ---
 
@@ -39,3 +39,19 @@ All local CPU-verifiable engineering, orchestration, security, statistical, and 
 2. **Official TrackEval & `pycocotools`**: Executing official HOTA/DetA/AssA/IDSW (`trackeval`, 1 skipped test in `E00`, plus `E00B`, `E02–E05`, `E06_eval_*`) and official COCO AP (`pycocotools.cocoeval.COCOeval` in `E07B`).
 3. **Live NVIDIA GPU Process Protection & Linux Persistence**: Live `nvidia-smi` compute-process inspection on the RTX A6000 and `systemd-run --user` / `setsid` + `flock` survival across SSH disconnect via `scripts/phase0b/launch_phase0b_linux.sh`.
 4. **Real Historical Asset Binding & Quantitative Adjudication**: Verifying server asset files against the 13 pinned historical SHA-256 digests in `configs/phase0b/historical_asset_digests.json` and evaluating real BDD100K development-split quantitative outcomes against frozen Gates `G1–G6`.
+
+
+---
+
+## 3. Round-2 Scientific Adjudication & Execution-Chain Closure (Supersedes `f497e8e`)
+
+| # | Priority | Original Defect | Fix Location | Adversarial / Positive Verification | Result |
+|---|---|---|---|---|---|
+| **R2-1** | P0 | `_adjudicate_gates()` only implemented partial clauses of frozen protocol (G1 allowed missing AP50; G2 allowed missing `HOTA_VEHICLE` & omitted AssA/DetA/FP/TP-FN/DetW guardrails; G3 allowed missing `e02-full-heuristic`; G4 omitted DetW & equal-count random separation; G5 omitted IDF1, <=3% FP, <=0.003 VEH, false-revival, and G5B 1.25 area-bounded calibration) | `configs/phase0b/scientific_gates.v2_1.json`, `scripts/phase0b/run_e08_synthesis.py`, `review/v2_1_phase0_recovery/SCIENTIFIC_GATE_IMPLEMENTATION_AUDIT.md` | `tests/test_v2_1_scientific_gates.py` (Counterexamples #1–#11 + valid positive all-pass) | **PASSED** |
+| **R2-2** | P0 | Phase 1 overall decision checked only G1/G2/G4 instead of G1–G5 and conflated pillar outcomes | `scripts/phase0b/run_e08_synthesis.py::compute_phase1_decisions` | Counterexample #13 (G5 fail -> `OPTION_C_PARTIAL_SUPPORT`, never `OPTION_C_FULL_GO`) + positive `OPTION_C_FULL_GO` | **PASSED** |
+| **R2-3** | P0 | E08 depended only on unblocked tracking arms, missing E01A/E01B/E06/E07 and risking premature execution or failure to synthesize/invalidate | `scripts/phase0b/watchdog.py` (`all_terminal_needs` + receipt fingerprint refresh), `scripts/phase0b/resolve_server_assets.py` (38 evidence producers), `scripts/phase0b/run_e08_synthesis.py::build_verified_receipt_index` | Counterexamples #15 (waits for E06/E07), #16 (single failure still synthesizes partial results), #17 (new upstream receipt invalidates & re-runs E08) | **PASSED** |
+| **R2-4** | P0 | Formal DAG still passed `--allow-unmapped-non-final` to `E07_0_prepare_det_dev_subset` | `scripts/phase0b/resolve_server_assets.py` (removed flag, optional `--video-map`), `scripts/phase0b/prepare_det_dev_subset.py` | Counterexample #14 (unknown DET image rejected `INSUFFICIENT_VERIFIED_DET_DEV_COVERAGE`; flag absent from DAG) | **PASSED** |
+| **R2-5** | P0 | `equal_count_random.py` only produced a sampling plan without separating Level A/B/C/D evidence or offering real common-state counterfactual replay | `drivesense/v2/equal_count_random.py` (`EVIDENCE_LEVEL_*`, `run_common_state_random_counterfactual`, `summarize_closed_loop_random_comparison`) | Counterexample #9 (plan-only rejected for G4) + real Level-B counterfactual test | **PASSED** |
+| **R2-6** | P0 | `paired_sequence_bootstrap()` accepted even 1 sequence and did not separate sequence-equal-weight mean from TrackEval aggregate delta | `scripts/phase0b/run_e08_synthesis.py::paired_sequence_bootstrap` (`min_sequences=5`, finite/scope/denominator checks) | Counterexample #12 (1 sequence -> `statistically_valid_for_gate == False`) | **PASSED** |
+| **R2-7** | P0 | Real producer schema mismatches (`feature_extraction_calls` vs `encoder_calls`, `slice_counts.missing_with_history`, `per_frame_excluding_acquisition_latency`, `events.py` nested episode schema) | `drivesense/v2/pareto.py`, `scripts/phase0b/acceptance.py`, `scripts/phase0b/run_e08_synthesis.py` | Counterexample #18 (missing field rejected) + `test_real_producers_schema_compatibility_and_common_state_counterfactual` | **PASSED** |
+| **R2-8** | P0 | Road-event summary did not parse full `events.py` first-visible / occlusion / same-ID / failure-attribution fields and paced deadline service scope needed explicit deferral | `scripts/phase0b/run_e08_synthesis.py::summarize_road_events`, `review/v2_1_phase0_recovery/phase0b_execution_plan.json` (`plan-v4`) | Real `drivesense.events.sequence_metrics` -> `summarize_road_events` end-to-end test | **PASSED** |

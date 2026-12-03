@@ -51,3 +51,32 @@ Verified in `tests/test_v2_1_blocking_closure.py::test_section_3_hung_stall_tear
 | 16 | Scientific Gate fails (e.g. G4 full appearance gain < +0.010) | `engineering_status == ENGINEERING_VALIDATED`, `scientific_status == SCIENTIFIC_FAIL`, no infinite retry | `test_v2_1_blocking_closure.py::test_sections_6_8_10_11_12_13_14_15_all_remaining_counterexamples` | **PASSED** |
 | 17 | Handoff bundle missing required summary or containing secret token (`ghp_`) | Fail-closed: `HANDOFF_MISSING_REQUIRED_FILES` and `HANDOFF_SENSITIVE_CONTENT_BLOCKED` | `test_v2_1_blocking_closure.py::test_sections_6_8_10_11_12_13_14_15_all_remaining_counterexamples` | **PASSED** |
 | 18 | Single arm missing in E08 paired A/B synthesis | Flagged `INSUFFICIENT_EVIDENCE_MISSING_ARM` without blocking/crashing E08 | `test_v2_1_blocking_closure.py::test_sections_6_8_10_11_12_13_14_15_all_remaining_counterexamples` | **PASSED** |
+
+
+---
+
+## 4. Round-2 Scientific Gate Adversarial Counterexamples (18 / 18 Passed) + Valid Positive & Real-Producer Receipts
+
+Verified in `tests/test_v2_1_scientific_gates.py` (within `16 passed in 8.49s` and full suite `588 passed, 4 skipped, 18 subtests passed in 38.85s`):
+
+| # | Adversarial Counterexample / Positive Check | Verified Actual Behavior | Result |
+|---|---|---|---|
+| 1 | AP50 missing while HUMAN recall >= 0.55 | `G1 == INCONCLUSIVE` (never false `PASS`) | **PASSED** |
+| 2 | Only C2 drop-FP Oracle improved | `G1 != PASS`, `c2_drop_fp_excluded_from_gate == True` | **PASSED** |
+| 3 | HUMAN improved while `HOTA_VEHICLE` missing | `G2 == INCONCLUSIVE` (`MISSING_GUARDRAIL_EVIDENCE`) | **PASSED** |
+| 4 | HUMAN improved while FP exceeds +5% | `G2 == FAIL` | **PASSED** |
+| 5 | IDSW reduced (10 -> 1) while TP dropped > 2% | `G2 == FAIL` | **PASSED** |
+| 6 | `e02-full-heuristic` missing | `G3 == INCONCLUSIVE` | **PASSED** |
+| 7–8 | Missing-query active & on causal Pareto frontier, but CI straddles 0 | `on_causal_online_frontier == True` AND `G3 == INCONCLUSIVE` | **PASSED** |
+| 9 | Equal-count random only completed sampling plan (Level A) | `G4 == INCONCLUSIVE` (sub-claims 1 & 2 True, random superiority False) | **PASSED** |
+| 10 | Motion AssA improved while FP exceeds +3% | `G5A == FAIL`, `G5 == FAIL` | **PASSED** |
+| 11 | Motion coverage improved while mean ellipse area ratio 1.50 > 1.25 | `G5B == FAIL`, `G5 == FAIL` | **PASSED** |
+| 12 | Only 1 valid common sequence | `statistically_valid_for_gate == False` (`INSUFFICIENT_SEQUENCES_INCONCLUSIVE`) | **PASSED** |
+| 13 | G5 fails while G1–G4 pass | `phase1_decision == OPTION_C_PARTIAL_SUPPORT` (NEVER `OPTION_C_FULL_GO`) | **PASSED** |
+| 14 | DET image with unknown video identity | Rejected pre-inference (`INSUFFICIENT_VERIFIED_DET_DEV_COVERAGE`); `--allow-unmapped-non-final` absent from formal DAG | **PASSED** |
+| 15 | E06/E07 not yet terminal | `E08` waits until ALL 38 `all_terminal_needs` settle | **PASSED** |
+| 16 | One upstream task (`T_E07`) permanently fails | `E08` still executes and outputs honest partial synthesis | **PASSED** |
+| 17 | Previously failed `T_E07` later succeeds on resume | Old `E08` auto-invalidated via receipt fingerprint and re-synthesizes fresh evidence | **PASSED** |
+| 18 | Missing raw output field (`feature_extraction_calls`) | Rejected (`engineering_ok == False`), never defaulted to `0` | **PASSED** |
+| **POS** | Valid positive complete fixture (`G1–G6`) | All `G1–G6 == PASS` and `phase1_decision == OPTION_C_FULL_GO` | **PASSED** |
+| **REAL** | Real producer functions (`build_mot_summary`, `audit_frame_pairs`, `evaluate_coco_protocol_numpy`, `run_real_detections_with_oracle_identity`, `events.sequence_metrics`, `run_common_state_random_counterfactual`, `motion_audit._summarize`) | 100% schema compatible with `acceptance.py` and `run_e08_synthesis.py` | **PASSED** |

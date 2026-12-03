@@ -42,6 +42,9 @@ ASSET_SPECS: dict[str, dict[str, Any]] = {
     "bdd_mot_val_gt": {"kind": "dir", "candidates": ("data/raw/bdd100k/labels/box_track_20/val", "bdd100k/labels/box_track_20/val")},
     "bdd_det_val_images": {"kind": "dir", "candidates": ("data/raw/bdd100k/images/100k/val", "bdd100k/images/100k/val")},
     "bdd_det_val_gt": {"kind": "file", "candidates": ("data/raw/bdd100k/labels/det_20/det_val.json", "bdd100k/labels/det_20/det_val.json")},
+    "det_video_map": {"kind": "file", "candidates": ("artifacts/det_val_video_map.json", "configs/det_val_video_map.json")},
+    "motion_audit_json": {"kind": "file", "candidates": ("runs/v2/motion-audit-dev.json",)},
+    "equal_count_random_json": {"kind": "file", "candidates": ("runs/v2/equal-count-random-eval.json",)},
     "historical_v2_tracks": {"kind": "file", "candidates": ("runs/v2/eval/temporal-window.tracks.jsonl",)},
 }
 
@@ -356,23 +359,30 @@ def _build_dag(records: dict[str, dict[str, Any]], checks: dict[str, Any], bound
             "acceptance_spec": {"validator": "e06_oracle", "oracle_stage": "trackeval"},
         })
 
-    # E07: Pre-inference dev-only DET subset -> YOLO11n raw cache -> Standard BDD DET AP (Section 10)
+    # E07: Pre-inference strictly verified dev-only DET subset -> YOLO11n raw cache -> Standard BDD DET AP (Section 4)
+    # NEVER pass --allow-unmapped-non-final in formal DAG: unverified images are refused rather than silently included!
     e07_req = ["detector_weights", "bdd_det_val_images", "bdd_det_val_gt", "split_policy"]
     e07_block = _task_block_reason(e07_req, records, checks)
     det_dir = out / "e07_det"
     det_subset_dir = det_dir / "dev_subset"
     det_cache = str((det_dir / "det_val_dev_lowconf.cache.jsonl").resolve())
     det_pin = str((det_dir / "det_val_dev_lowconf.cache.jsonl.pin.json").resolve())
+    e07_0_argv = [
+        str((REPO_ROOT / "scripts/phase0b/prepare_det_dev_subset.py").resolve()),
+        "--images-dir", _p("bdd_det_val_images"), "--annotations", _p("bdd_det_val_gt"),
+        "--split-policy", _p("split_policy"), "--output-dir", str(det_subset_dir.resolve()),
+    ]
+    e07_0_inputs = _input_files(["bdd_det_val_gt", "split_policy"])
+    if bound.get("det_video_map"):
+        e07_0_argv.extend(["--video-map", bound["det_video_map"]])
+        e07_0_inputs.append(bound["det_video_map"])
     tasks.extend([
         {
             "id": "E07_0_prepare_det_dev_subset", "stage": "E07", "resource": "cpu", "needs": [],
             "required_assets": ["bdd_det_val_images", "bdd_det_val_gt", "split_policy"],
             "permanent_block_reason": _task_block_reason(["bdd_det_val_images", "bdd_det_val_gt", "split_policy"], records, checks),
-            "input_files": _input_files(["bdd_det_val_gt", "split_policy"]),
-            "argv": [str((REPO_ROOT / "scripts/phase0b/prepare_det_dev_subset.py").resolve()),
-                     "--images-dir", _p("bdd_det_val_images"), "--annotations", _p("bdd_det_val_gt"),
-                     "--split-policy", _p("split_policy"), "--output-dir", str(det_subset_dir.resolve()),
-                     "--allow-unmapped-non-final"],
+            "input_files": e07_0_inputs,
+            "argv": e07_0_argv,
             "expected_outputs": [str((det_subset_dir / "det_dev_subset_manifest.json").resolve())],
             "acceptance_spec": {"validator": "e07_det", "det_stage": "subset"},
         },
@@ -403,19 +413,43 @@ def _build_dag(records: dict[str, dict[str, Any]], checks: dict[str, Any], bound
         },
     ])
 
-    # E08: Complete Scientific Synthesis + Frozen G1-G6 Adjudication + Chinese Summary (Section 13)
-    # Only depends on arms that are NOT permanently asset-blocked so partial missing optional assets never block E08!
-    unblocked_arms = [t["id"] for t in tasks if t["id"] in arm_task_ids and not t.get("permanent_block_reason")]
+    # E08: Complete Scientific Synthesis with ALL-TERMINAL evidence dependencies (Section 3)
+    # Waits until EVERY evidence producer (E01A, E01B, E02-E05 arms, E06, E07) reaches a terminal state,
+    # synthesizes ONLY verified receipted outputs, never crashes when a single arm fails/blocks,
+    # and automatically invalidates & re-synthesizes if new upstream receipts appear later!
+    gate_spec_path = str((REPO_ROOT / "configs/phase0b/scientific_gates.v2_1.json").resolve())
+    evidence_producers = [
+        "E01A_road_schema", "E01B_cache_audit",
+        *arm_task_ids,
+        "E06_oracle_generate", *e06_eval_ids,
+        "E07_0_prepare_det_dev_subset", "E07A_det_raw_cache", "E07B_det_standard_ap",
+    ]
+    e08_argv = [
+        str((REPO_ROOT / "scripts/phase0b/run_e08_synthesis.py").resolve()),
+        "--arms-root", str(arms_root.resolve()),
+        "--audits-dir", str(audits_dir.resolve()),
+        "--matrix", matrix_cfg,
+        "--gate-spec", gate_spec_path,
+        "--receipts-dir", str((out / "watchdog/receipts").resolve()),
+        "--output-dir", str(audits_dir.resolve()),
+    ]
+    e08_inputs = [matrix_cfg, gate_spec_path]
+    if bound.get("split_policy"):
+        e08_argv.extend(["--split-policy", bound["split_policy"]])
+        e08_inputs.append(bound["split_policy"])
+    if bound.get("motion_audit_json"):
+        e08_argv.extend(["--motion-audit", bound["motion_audit_json"]])
+        e08_inputs.append(bound["motion_audit_json"])
+    if bound.get("equal_count_random_json"):
+        e08_argv.extend(["--equal-count-random", bound["equal_count_random_json"]])
+        e08_inputs.append(bound["equal_count_random_json"])
     tasks.append({
         "id": "E08_scientific_synthesis", "stage": "E08", "resource": "cpu",
-        "needs": unblocked_arms,
+        "needs": [],
+        "all_terminal_needs": evidence_producers,
         "required_assets": [],
-        "input_files": [matrix_cfg],
-        "argv": [str((REPO_ROOT / "scripts/phase0b/run_e08_synthesis.py").resolve()),
-                 "--arms-root", str(arms_root.resolve()),
-                 "--audits-dir", str(audits_dir.resolve()),
-                 "--matrix", matrix_cfg,
-                 "--output-dir", str(audits_dir.resolve())],
+        "input_files": e08_inputs,
+        "argv": e08_argv,
         "expected_outputs": [
             str((audits_dir / "e08_scientific_adjudication.json").resolve()),
             str((audits_dir / "e08_pareto_frontier.json").resolve()),

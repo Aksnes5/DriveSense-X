@@ -319,12 +319,20 @@ def test_sections_6_8_10_11_12_13_14_15_all_remaining_counterexamples(tmp_path):
         verify_tracks_dev_only(leaked_tracks, paths["policy"])
 
     # Counterexample #16 (Scientific FAIL is ENGINEERING_VALIDATED, no infinite retry) & #18 (single missing arm -> incomplete pair flagged)
+    from drivesense.evaluation import build_mot_summary
     arms_root = tmp_path / "e08_arms"
     for aid, hota_h, crops in [("e02-no-appearance-heuristic", 0.25, 0), ("e02-full-heuristic", 0.252, 5000)]:
         d = arms_root / aid
         d.mkdir(parents=True)
-        write_json(d / "results.json", [{"case": aid, "status": "passed", "result": {"encoded_crops": crops, "encoder_calls": 0 if crops == 0 else 10, "measurement_mode": "cache_replay"}}])
-        write_json(d / f"{aid}.mot.json", {"summary": {"HOTA_HUMAN": hota_h, "HOTA_VEHICLE": 0.35}, "per_sequence": {"s1": {"HUMAN": {"HOTA": hota_h, "AssA": 0.2}}}})
+        write_json(d / "results.json", [{"case": aid, "status": "passed", "result": {"encoded_crops": crops, "feature_extraction_calls": 0 if crops == 0 else 10, "measurement_mode": "cache_replay"}}])
+        m = {
+            "pedestrian": {"HOTA": hota_h, "DetA": 0.30, "AssA": 0.20, "MOTA": 0.10, "IDSW": 5, "IDF1": 0.25, "TP": 120, "FP": 30, "FN": 40, "GT_Dets": 160},
+            "car": {"HOTA": 0.35, "DetA": 0.40, "AssA": 0.30, "MOTA": 0.25, "IDSW": 5, "IDF1": 0.35, "TP": 600, "FP": 80, "FN": 80, "GT_Dets": 680},
+            "HUMAN": {"HOTA": hota_h, "DetA": 0.30, "AssA": 0.20, "MOTA": 0.10, "IDSW": 5, "IDF1": 0.25, "TP": 120, "FP": 30, "FN": 40, "GT_Dets": 160},
+            "VEHICLE": {"HOTA": 0.35, "DetA": 0.40, "AssA": 0.30, "MOTA": 0.25, "IDSW": 5, "IDF1": 0.35, "TP": 600, "FP": 80, "FN": 80, "GT_Dets": 680},
+        }
+        ps = {f"s{i}": {"HUMAN": {"HOTA": hota_h, "AssA": 0.2, "IDF1": 0.25, "GT_Dets": 32}, "VEHICLE": {"HOTA": 0.35, "GT_Dets": 136}} for i in range(5)}
+        write_json(d / f"{aid}.mot.json", {"summary": build_mot_summary(m), "per_sequence": ps})
     audits_dir = tmp_path / "e08_audits"
     audits_dir.mkdir()
     adj = synthesize_e08(arms_root=arms_root, audits_dir=audits_dir,

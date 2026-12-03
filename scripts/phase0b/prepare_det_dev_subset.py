@@ -85,8 +85,8 @@ def prepare_det_dev_subset(
 
     if not included_frames:
         raise ValueError(
-            "Zero verified development DET images remain after excluding final/train/unverified samples. "
-            "Check --video-map or split policy coverage."
+            "INSUFFICIENT_VERIFIED_DET_DEV_COVERAGE: Zero verified development DET images remain after excluding "
+            "final/train/unverified samples. Supply a verified --video-map or mark E07 INCONCLUSIVE/ASSET_BLOCKED."
         )
 
     dev_ann_path = out_dir / "det_val_dev_only.json"

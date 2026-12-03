@@ -171,9 +171,16 @@ def validate_tracking_arm(task: dict[str, Any]) -> dict[str, Any]:
         if mot_summary.get("HOTA_HUMAN") is None and mot_summary.get("HOTA_VEHICLE") is None:
             reasons.append("TrackEval summary missing HOTA_HUMAN and HOTA_VEHICLE")
 
+    enc_crops = res.get("encoded_crops")
+    feat_calls = res.get("feature_extraction_calls")
+    if feat_calls is None:
+        feat_calls = res.get("encoder_calls")
+
     if spec.get("require_zero_appearance"):
-        if int(res.get("encoded_crops", -1)) != 0 or int(res.get("encoder_calls", -1)) != 0:
-            reasons.append(f"Zero-appearance violation: encoded_crops={res.get('encoded_crops')}, encoder_calls={res.get('encoder_calls')}")
+        if enc_crops is None or feat_calls is None:
+            reasons.append(f"Missing required zero-appearance counters: encoded_crops={enc_crops}, feature_extraction_calls={feat_calls}")
+        elif int(enc_crops) != 0 or int(feat_calls) != 0:
+            reasons.append(f"Zero-appearance violation: encoded_crops={enc_crops}, feature_extraction_calls={feat_calls}")
 
     if spec.get("expected_calibration_mode"):
         obs_mode = (res.get("association_calibration") or {}).get("mode") or (res.get("effective_modules") or {}).get("v2_temporal_calibration")
@@ -182,16 +189,27 @@ def validate_tracking_arm(task: dict[str, Any]) -> dict[str, Any]:
 
     sci_status = SCIENTIFIC_PASS
     if spec.get("require_missing_queries"):
-        td = res.get("temporal_diagnostics") or {}
-        mq = int(td.get("missing_query_pairs", 0))
-        if mq <= 0:
-            reasons.append("MECHANISM_NOT_ACTIVATED: missing_query_pairs == 0")
-        elif mq < int(spec.get("min_missing_queries_for_scientific_pass", 200)):
-            sci_status = INCONCLUSIVE
+        td = res.get("temporal_diagnostics")
+        if not isinstance(td, dict) or td.get("missing_query_pairs") is None:
+            reasons.append("Missing required temporal_diagnostics.missing_query_pairs")
+        else:
+            mq = int(td["missing_query_pairs"])
+            sc = td.get("slice_counts") if isinstance(td.get("slice_counts"), dict) else {}
+            mwh = sc.get("missing_with_history")
+            if mwh is None:
+                mwh = td.get("missing_with_history_pairs")
+            if mq <= 0:
+                reasons.append("MECHANISM_NOT_ACTIVATED: missing_query_pairs == 0")
+            elif mq < int(spec.get("min_missing_queries_for_scientific_pass", 200)) or mwh is None or int(mwh) < 100:
+                sci_status = INCONCLUSIVE
 
     if spec.get("check_motion_recovery"):
-        mr = (res.get("v2") or {}).get("v2_motion_recovery") or res.get("v2_motion_recovery") or {}
-        if int(mr.get("aux_candidates_generated", 0)) == 0:
+        mr = res.get("v2_motion_recovery")
+        if not isinstance(mr, dict) and isinstance(res.get("v2"), dict):
+            mr = res["v2"].get("v2_motion_recovery")
+        if not isinstance(mr, dict) or mr.get("aux_candidates_generated") is None:
+            reasons.append("Missing required v2_motion_recovery.aux_candidates_generated")
+        elif int(mr["aux_candidates_generated"]) < 50 or int(mr.get("aux_matched_committed") or 0) < 20:
             sci_status = INCONCLUSIVE
 
     ok = not reasons
@@ -202,8 +220,8 @@ def validate_tracking_arm(task: dict[str, Any]) -> dict[str, Any]:
         reasons=reasons or [f"Arm {entry['case']} passed engineering and metric verification"],
         metrics={
             "arm_id": entry["case"],
-            "encoded_crops": res.get("encoded_crops"),
-            "encoder_calls": res.get("encoder_calls"),
+            "encoded_crops": enc_crops,
+            "feature_extraction_calls": feat_calls,
             "HOTA_HUMAN": mot_summary.get("HOTA_HUMAN"),
             "HOTA_VEHICLE": mot_summary.get("HOTA_VEHICLE"),
         },
@@ -285,22 +303,28 @@ def validate_e08_synthesis(task: dict[str, Any]) -> dict[str, Any]:
             reasons.append(f"Gate {gid} missing valid tri-state verdict")
     if not data.get("pareto_frontier"):
         reasons.append("Missing pareto_frontier in E08 synthesis")
+    valid_decisions = {"OPTION_C_FULL_GO", "OPTION_C_PARTIAL_SUPPORT", "DETECTOR_REMEDIATION_REQUIRED", "OPTION_C_NO_GO", "INCONCLUSIVE"}
+    if data.get("phase1_decision") not in valid_decisions:
+        reasons.append(f"Invalid phase1_decision: {data.get('phase1_decision')}")
+    if not isinstance(data.get("independent_decisions"), dict):
+        reasons.append("Missing independent_decisions map in E08 synthesis")
     ok = not reasons
     if not ok:
         return _verdict(False, engineering_status="ENGINEERING_FAILED", scientific_status=INCONCLUSIVE, reasons=reasons)
     verdicts = {gid: gates[gid]["verdict"] for gid in ("G1", "G2", "G3", "G4", "G5", "G6")}
-    if any(v == "FAIL" for v in verdicts.values()):
-        sci = SCIENTIFIC_FAIL
-    elif any(v == "INCONCLUSIVE" for v in verdicts.values()):
-        sci = INCONCLUSIVE
-    else:
+    core_verdicts = [verdicts[gid] for gid in ("G1", "G2", "G3", "G4", "G5")]
+    if all(v == "PASS" for v in core_verdicts):
         sci = SCIENTIFIC_PASS
+    elif any(v == "FAIL" for v in core_verdicts):
+        sci = SCIENTIFIC_FAIL
+    else:
+        sci = INCONCLUSIVE
     return _verdict(
         True,
         engineering_status=ENGINEERING_VALIDATED,
         scientific_status=sci,
-        reasons=[f"E08 synthesis engineering-validated; scientific outcome={sci} (valid completed result)"],
-        metrics={"gate_verdicts": verdicts},
+        reasons=[f"E08 synthesis engineering-validated; phase1_decision={data['phase1_decision']}, scientific_outcome={sci}"],
+        metrics={"gate_verdicts": verdicts, "phase1_decision": data["phase1_decision"]},
     )
 
 
