@@ -66,9 +66,20 @@ def parser():
     return cli
 
 
+def printable(value):
+    """Convert Path values (and containers of them) for JSON stdout."""
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, dict):
+        return {str(key): printable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [printable(item) for item in value]
+    return value
+
+
 def main():
     args = parser().parse_args()
-    print(json_line(args.handler(args)))
+    print(json_line(printable(args.handler(args))))
 
 
 if __name__ == "__main__":
