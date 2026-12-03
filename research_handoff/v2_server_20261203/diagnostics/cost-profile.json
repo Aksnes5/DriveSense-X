@@ -1,0 +1,43 @@
+{
+  "capture_sha256": "f80a3dbfebadfd9e8a9b079f644456beac46d50a9e7af67e8e1494c2f74839c5",
+  "kind": "measured",
+  "p95_ms": [
+    [
+      1,
+      9.067648090422153
+    ],
+    [
+      2,
+      12.850063969381154
+    ],
+    [
+      4,
+      20.099594024941325
+    ],
+    [
+      8,
+      35.3382519679144
+    ]
+  ],
+  "protocol": "drivesense-v2-crop-cost-v1",
+  "sample_counts": [
+    [
+      1,
+      20
+    ],
+    [
+      2,
+      20
+    ],
+    [
+      4,
+      20
+    ],
+    [
+      8,
+      20
+    ]
+  ],
+  "scope": "encoder_pipeline_only",
+  "signature": "0b398676d288f378e33617562aa13725c5e3ff63bbaa0067a3af2e5c341b974c"
+}

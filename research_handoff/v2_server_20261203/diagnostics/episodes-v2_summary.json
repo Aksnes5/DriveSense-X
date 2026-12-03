@@ -1,0 +1,322 @@
+{
+  "scalars": {
+    "annotation_population_sha256": "59215413d2000f4adaa1108b58fa9d8aa841238c706aaf43601a78608c2e430e",
+    "base_attribution_protocol": "bdd-mot-visible-events-v2",
+    "cohort_population_sha256": "75a6df031751318e1cada324452678e32cfa102e977f68ebcd4b7c32c7bd2df0",
+    "deadline_ms": 200,
+    "gt_unlabeled_frames": 0,
+    "measurement_mode": "paced_replay",
+    "protocol": "drivesense-road-service-episodes-v1",
+    "road_audit_protocol": "drivesense-road-audit-v2",
+    "tracks_sha256": "fa24cab8d85d379cd781c642af7743effcd0b80b707c475b0bdc5e65b65401fb"
+  },
+  "cohorts": {
+    "first_visible_annotated": {
+      "all": {
+        "episodes": 3881,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 3874,
+        "wrong_confirmations": 0
+      },
+      "class:bicycle": {
+        "episodes": 26,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 26,
+        "wrong_confirmations": 0
+      },
+      "class:bus": {
+        "episodes": 27,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 27,
+        "wrong_confirmations": 0
+      },
+      "class:car": {
+        "episodes": 3018,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 3018,
+        "wrong_confirmations": 0
+      },
+      "class:motorcycle": {
+        "episodes": 3,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 3,
+        "wrong_confirmations": 0
+      },
+      "class:pedestrian": {
+        "episodes": 662,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 662,
+        "wrong_confirmations": 0
+      },
+      "class:rider": {
+        "episodes": 7,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 0,
+        "wrong_confirmations": 0
+      },
+      "class:truck": {
+        "episodes": 138,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 138,
+        "wrong_confirmations": 0
+      },
+      "dense": {
+        "episodes": 467,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 465,
+        "wrong_confirmations": 0
+      },
+      "first_visible_annotated": {
+        "episodes": 3881,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 3874,
+        "wrong_confirmations": 0
+      },
+      "large_vehicle_overlap_proxy": {
+        "episodes": 5,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 5,
+        "wrong_confirmations": 0
+      },
+      "mixed_traffic": {
+        "episodes": 1361,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 1354,
+        "wrong_confirmations": 0
+      },
+      "same_class_overlap": {
+        "episodes": 80,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 80,
+        "wrong_confirmations": 0
+      },
+      "scene:unknown": {
+        "episodes": 3881,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 3874,
+        "wrong_confirmations": 0
+      },
+      "small": {
+        "episodes": 1492,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 1488,
+        "wrong_confirmations": 0
+      },
+      "timeofday:unknown": {
+        "episodes": 3881,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 3874,
+        "wrong_confirmations": 0
+      },
+      "vulnerable": {
+        "episodes": 698,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 691,
+        "wrong_confirmations": 0
+      },
+      "weather:unknown": {
+        "episodes": 3881,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 3874,
+        "wrong_confirmations": 0
+      }
+    },
+    "reappeared_after_annotated_occlusion": {
+      "all": {
+        "episodes": 1137,
+        "prior_unique_id_episodes": 660,
+        "supported_episodes": 1137,
+        "wrong_confirmations": 2438
+      },
+      "class:bicycle": {
+        "episodes": 6,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 6,
+        "wrong_confirmations": 0
+      },
+      "class:bus": {
+        "episodes": 13,
+        "prior_unique_id_episodes": 8,
+        "supported_episodes": 13,
+        "wrong_confirmations": 99
+      },
+      "class:car": {
+        "episodes": 807,
+        "prior_unique_id_episodes": 521,
+        "supported_episodes": 807,
+        "wrong_confirmations": 1993
+      },
+      "class:pedestrian": {
+        "episodes": 239,
+        "prior_unique_id_episodes": 99,
+        "supported_episodes": 239,
+        "wrong_confirmations": 275
+      },
+      "class:truck": {
+        "episodes": 72,
+        "prior_unique_id_episodes": 32,
+        "supported_episodes": 72,
+        "wrong_confirmations": 71
+      },
+      "dense": {
+        "episodes": 159,
+        "prior_unique_id_episodes": 88,
+        "supported_episodes": 159,
+        "wrong_confirmations": 362
+      },
+      "large_vehicle_overlap_proxy": {
+        "episodes": 2,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 2,
+        "wrong_confirmations": 0
+      },
+      "mixed_traffic": {
+        "episodes": 463,
+        "prior_unique_id_episodes": 249,
+        "supported_episodes": 463,
+        "wrong_confirmations": 995
+      },
+      "reappeared_after_annotated_occlusion": {
+        "episodes": 1137,
+        "prior_unique_id_episodes": 660,
+        "supported_episodes": 1137,
+        "wrong_confirmations": 2438
+      },
+      "same_class_overlap": {
+        "episodes": 29,
+        "prior_unique_id_episodes": 15,
+        "supported_episodes": 29,
+        "wrong_confirmations": 19
+      },
+      "scene:unknown": {
+        "episodes": 1137,
+        "prior_unique_id_episodes": 660,
+        "supported_episodes": 1137,
+        "wrong_confirmations": 2438
+      },
+      "small": {
+        "episodes": 394,
+        "prior_unique_id_episodes": 106,
+        "supported_episodes": 394,
+        "wrong_confirmations": 517
+      },
+      "timeofday:unknown": {
+        "episodes": 1137,
+        "prior_unique_id_episodes": 660,
+        "supported_episodes": 1137,
+        "wrong_confirmations": 2438
+      },
+      "vulnerable": {
+        "episodes": 245,
+        "prior_unique_id_episodes": 99,
+        "supported_episodes": 245,
+        "wrong_confirmations": 275
+      },
+      "weather:unknown": {
+        "episodes": 1137,
+        "prior_unique_id_episodes": 660,
+        "supported_episodes": 1137,
+        "wrong_confirmations": 2438
+      }
+    },
+    "reappeared_after_unmarked_visibility_gap": {
+      "all": {
+        "episodes": 361,
+        "prior_unique_id_episodes": 166,
+        "supported_episodes": 360,
+        "wrong_confirmations": 1232
+      },
+      "class:bicycle": {
+        "episodes": 3,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 3,
+        "wrong_confirmations": 0
+      },
+      "class:car": {
+        "episodes": 209,
+        "prior_unique_id_episodes": 111,
+        "supported_episodes": 209,
+        "wrong_confirmations": 1052
+      },
+      "class:pedestrian": {
+        "episodes": 140,
+        "prior_unique_id_episodes": 52,
+        "supported_episodes": 140,
+        "wrong_confirmations": 179
+      },
+      "class:rider": {
+        "episodes": 1,
+        "prior_unique_id_episodes": 0,
+        "supported_episodes": 0,
+        "wrong_confirmations": 0
+      },
+      "class:truck": {
+        "episodes": 8,
+        "prior_unique_id_episodes": 3,
+        "supported_episodes": 8,
+        "wrong_confirmations": 1
+      },
+      "dense": {
+        "episodes": 85,
+        "prior_unique_id_episodes": 48,
+        "supported_episodes": 84,
+        "wrong_confirmations": 291
+      },
+      "large_vehicle_overlap_proxy": {
+        "episodes": 1,
+        "prior_unique_id_episodes": 1,
+        "supported_episodes": 1,
+        "wrong_confirmations": 0
+      },
+      "mixed_traffic": {
+        "episodes": 189,
+        "prior_unique_id_episodes": 81,
+        "supported_episodes": 188,
+        "wrong_confirmations": 592
+      },
+      "reappeared_after_unmarked_visibility_gap": {
+        "episodes": 361,
+        "prior_unique_id_episodes": 166,
+        "supported_episodes": 360,
+        "wrong_confirmations": 1232
+      },
+      "same_class_overlap": {
+        "episodes": 64,
+        "prior_unique_id_episodes": 41,
+        "supported_episodes": 64,
+        "wrong_confirmations": 414
+      },
+      "scene:unknown": {
+        "episodes": 361,
+        "prior_unique_id_episodes": 166,
+        "supported_episodes": 360,
+        "wrong_confirmations": 1232
+      },
+      "small": {
+        "episodes": 286,
+        "prior_unique_id_episodes": 118,
+        "supported_episodes": 285,
+        "wrong_confirmations": 676
+      },
+      "timeofday:unknown": {
+        "episodes": 361,
+        "prior_unique_id_episodes": 166,
+        "supported_episodes": 360,
+        "wrong_confirmations": 1232
+      },
+      "vulnerable": {
+        "episodes": 144,
+        "prior_unique_id_episodes": 52,
+        "supported_episodes": 143,
+        "wrong_confirmations": 179
+      },
+      "weather:unknown": {
+        "episodes": 361,
+        "prior_unique_id_episodes": 166,
+        "supported_episodes": 360,
+        "wrong_confirmations": 1232
+      }
+    }
+  },
+  "source": "artifacts/road/episodes-v2.json"
+}

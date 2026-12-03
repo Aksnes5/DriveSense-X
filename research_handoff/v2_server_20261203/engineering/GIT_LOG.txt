@@ -1,0 +1,4 @@
+454f8a4bbf1275e0fa6af3874a6c264409747136 2026-12-03 08:40:42 +0800 fix(v2): serialize Path values in CLI stdout
+9cfdaf722d9cf11f52241c5627a4f8ffd4881b44 2026-12-03 05:16:29 +0800 fix(datasets): accept str paths in digest_file
+2aba0df75d2bc15535af84fb92337dca9423fd35 2026-12-02 22:55:40 +0800 feat(v2): trace road appearance decisions in verified casebooks
+454f8a4bbf1275e0fa6af3874a6c264409747136

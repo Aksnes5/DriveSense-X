@@ -1,0 +1,1776 @@
+{
+  "schema_version": 1,
+  "project": "DriveSense-X",
+  "frozen_sha": "2aba0df75d2bc15535af84fb92337dca9423fd35",
+  "updated_at": "2026-12-03T20:44:37+0800",
+  "notes": "S0 complete/in-flight. S1 MOT acquisition uses the HF mirror with official MD5 verification. DET and drivable assets are registered separately once a fast legal source is confirmed.",
+  "tasks": [
+    {
+      "id": "S0-AUDIT",
+      "priority": "P0",
+      "goal": "Server resource, GPU, disk, existing-asset audit",
+      "executor": "cpu",
+      "deps": [],
+      "autostart": false,
+      "cmd": "true"
+    },
+    {
+      "id": "S0-ENV",
+      "priority": "P0",
+      "goal": "Isolated Python 3.12 venv, torch 2.8.0+cu128, requirements",
+      "executor": "cpu",
+      "deps": [
+        "S0-AUDIT"
+      ],
+      "autostart": false,
+      "cmd": "true",
+      "artifacts": [
+        "repo/.venv/bin/python"
+      ]
+    },
+    {
+      "id": "S0-UPSTREAM",
+      "priority": "P0",
+      "goal": "Fetch pinned upstream sources with SHA-256 verification",
+      "executor": "cpu",
+      "deps": [
+        "S0-ENV"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.baselines sources",
+      "artifacts": [
+        "repo/third_party/sources"
+      ],
+      "stale_after_s": 1800,
+      "max_attempts": 2
+    },
+    {
+      "id": "S0-DOCTOR",
+      "priority": "P0",
+      "goal": "drivesense doctor --require-cuda",
+      "executor": "gpu",
+      "deps": [
+        "S0-ENV"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense doctor --require-cuda",
+      "min_free_mib": 2000,
+      "stale_after_s": 600
+    },
+    {
+      "id": "S0-TESTS",
+      "priority": "P0",
+      "goal": "Full pytest suite on server with torch + pinned TrackEval",
+      "executor": "gpu",
+      "deps": [
+        "S0-ENV",
+        "S0-UPSTREAM"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m pytest -q -p no:cacheprovider --junitxml=../artifacts/server_execution/receipts/pytest-s0.xml",
+      "artifacts": [
+        "artifacts/server_execution/receipts/pytest-s0.xml",
+        "artifacts/server_execution/receipts/pytest-s0-trackeval.xml"
+      ],
+      "stale_after_s": 1800,
+      "min_free_mib": 2000,
+      "max_attempts": 2,
+      "note": "Final run with pinned TrackEval: 552 passed, 0 skipped"
+    },
+    {
+      "id": "S0-SYNTH-ROAD-DEMO",
+      "priority": "P0",
+      "goal": "Synthetic road demo end-to-end",
+      "executor": "cpu",
+      "deps": [
+        "S0-ENV"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -B -m drivesense.v2.road_demo --format markdown > ../artifacts/server_execution/receipts/road_demo.md",
+      "artifacts": [
+        "artifacts/server_execution/receipts/road_demo.md"
+      ],
+      "stale_after_s": 600
+    },
+    {
+      "id": "S0-SYNTH-ROAD-LAB",
+      "priority": "P0",
+      "goal": "Synthetic road lab (64 trials)",
+      "executor": "cpu",
+      "deps": [
+        "S0-ENV"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -B -m drivesense.v2.road_lab --study-trials 64 > ../artifacts/server_execution/receipts/road_lab.md",
+      "artifacts": [
+        "artifacts/server_execution/receipts/road_lab.md"
+      ],
+      "stale_after_s": 900
+    },
+    {
+      "id": "S0-SYNTH-WAIT-LAB",
+      "priority": "P0",
+      "goal": "Synthetic road wait lab with reports and casebook",
+      "executor": "cpu",
+      "deps": [
+        "S0-ENV"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -B -m drivesense.v2.road_wait_lab --evidence-dir ../artifacts/server_execution/wait-lab --with-reports",
+      "artifacts": [
+        "artifacts/server_execution/wait-lab"
+      ],
+      "stale_after_s": 900
+    },
+    {
+      "id": "S1-BDD-MOT-FETCH",
+      "priority": "P0",
+      "goal": "Fetch BDD100K MOT2020 images+labels from verified mirror (resumable, parallel)",
+      "executor": "cpu",
+      "deps": [
+        "S0-ENV"
+      ],
+      "autostart": true,
+      "cwd": ".",
+      "cmd": "bash ops/data/fetch_bdd_mot.sh",
+      "artifacts": [
+        "data/archives/bdd-mot-fetch-receipt.json"
+      ],
+      "stale_after_s": 5400,
+      "max_attempts": 5
+    },
+    {
+      "id": "S1-BDD-MOT-UNPACK",
+      "priority": "P0",
+      "goal": "Unpack MOT archives into canonical BDD layout with CRC checks",
+      "executor": "cpu",
+      "deps": [
+        "S1-BDD-MOT-FETCH"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.datasets unpack --profile mot --sources ../data/bdd100k.sources.local.json --archives ../data/archives --root ../data/raw/bdd100k",
+      "artifacts": [
+        "data/raw/bdd100k/images/track/val",
+        "data/raw/bdd100k/labels/box_track_20/train"
+      ],
+      "stale_after_s": 5400,
+      "max_attempts": 2
+    },
+    {
+      "id": "S1-BDD-MOT-VERIFY",
+      "priority": "P0",
+      "goal": "Verify MOT integrity, sequence isolation, manifest",
+      "executor": "cpu",
+      "deps": [
+        "S1-BDD-MOT-UNPACK"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.datasets verify --root ../data/raw/bdd100k --task mot --output ../data/prepared/bdd100k-2020-mot.manifest.json",
+      "artifacts": [
+        "data/prepared/bdd100k-2020-mot.manifest.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S1-BDD-SPLIT-POLICY",
+      "priority": "P0",
+      "goal": "Frozen train/development/final sequence policy",
+      "executor": "cpu",
+      "deps": [
+        "S1-BDD-MOT-VERIFY"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense make-sequence-policy --root ../data/raw/bdd100k --output ../data/prepared/sequence-policy.json",
+      "artifacts": [
+        "data/prepared/sequence-policy.json"
+      ],
+      "stale_after_s": 1800,
+      "max_attempts": 2
+    },
+    {
+      "id": "S1-BDD-REID-TRAIN",
+      "priority": "P0",
+      "goal": "ReID crop index from MOT train annotations",
+      "executor": "cpu",
+      "deps": [
+        "S1-BDD-MOT-VERIFY"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.datasets export-reid --root ../data/raw/bdd100k --output ../data/prepared/reid-train.jsonl",
+      "artifacts": [
+        "data/prepared/reid-train.jsonl"
+      ],
+      "stale_after_s": 5400,
+      "max_attempts": 2
+    },
+    {
+      "id": "S1-BDD-REID-DEV",
+      "priority": "P0",
+      "goal": "Development ReID index from the frozen split policy",
+      "executor": "cpu",
+      "deps": [
+        "S1-BDD-SPLIT-POLICY"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.learning index-val --root ../data/raw/bdd100k --output ../data/prepared/reid-dev.jsonl --split-policy ../data/prepared/sequence-policy.json --evaluation-role development",
+      "artifacts": [
+        "data/prepared/reid-dev.jsonl"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S1-WEIGHTS",
+      "priority": "P0",
+      "goal": "Acquire and verify detector and appearance weights (YOLO11n, DINOv2 ViT-B/14, frozen checkpoint)",
+      "executor": "cpu",
+      "deps": [
+        "S0-ENV"
+      ],
+      "autostart": false,
+      "cmd": "true",
+      "artifacts": [
+        "artifacts/server_execution/manifests/weights-manifest.json",
+        "weights/yolo11n.pt",
+        "weights/dinov2-base/model.safetensors",
+        "weights/appearance-dinov2-frozen.pt",
+        "artifacts/server_execution/receipts/weights-yolo-smoke.json",
+        "artifacts/gates/dinov2-partial.json"
+      ]
+    },
+    {
+      "id": "S1-BDD-DET-ASSETS-FETCH",
+      "priority": "P1",
+      "goal": "Fetch official DET2020 labels and drivable-area maps (slow official mirror, resumable)",
+      "executor": "cpu",
+      "deps": [
+        "S0-ENV"
+      ],
+      "autostart": true,
+      "cwd": ".",
+      "cmd": "bash ops/data/fetch_bdd_det_drivable.sh",
+      "artifacts": [
+        "data/archives/bdd-det-drivable-receipt.json"
+      ],
+      "stale_after_s": 7200,
+      "max_attempts": 5
+    },
+    {
+      "id": "S1-DEV-SUBSET",
+      "priority": "P0",
+      "goal": "Symlink smoke subset over 3 development sequences",
+      "executor": "cpu",
+      "deps": [
+        "S1-BDD-SPLIT-POLICY"
+      ],
+      "autostart": true,
+      "cwd": ".",
+      "cmd": "bash ops/data/make_dev_subset.sh",
+      "artifacts": [
+        "data/smoke/dev-subset.subset.json"
+      ],
+      "stale_after_s": 600
+    },
+    {
+      "id": "S1-SPEED-BENCH",
+      "priority": "P0",
+      "goal": "Real A6000 micro-benchmark: decode, YOLO, DINOv2",
+      "executor": "gpu",
+      "deps": [
+        "S1-DEV-SUBSET",
+        "S1-BDD-REID-TRAIN",
+        "S1-BDD-REID-DEV"
+      ],
+      "autostart": true,
+      "cwd": ".",
+      "cmd": "repo/.venv/bin/python ops/bench/bench_models.py --root data/raw/bdd100k --policy data/prepared/sequence-policy.json --weights weights/yolo11n.pt --dinov2 weights/dinov2-base --output artifacts/server_execution/manifests/speed-bench.json",
+      "artifacts": [
+        "artifacts/server_execution/manifests/speed-bench.json"
+      ],
+      "stale_after_s": 1800,
+      "min_free_mib": 6000,
+      "max_attempts": 3,
+      "note": "bench script fixed: ultralytics needs list[HWC], not stacked ndarray"
+    },
+    {
+      "id": "S1-SMOKE-CACHE",
+      "priority": "P0",
+      "goal": "Real fixed-detector cache over smoke subset",
+      "executor": "gpu",
+      "deps": [
+        "S1-DEV-SUBSET",
+        "S1-SPEED-BENCH"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense cache-detections --config configs/mot.local.json --source ../data/smoke/dev-subset --source-kind mot --output ../artifacts/smoke/dev.cache.jsonl",
+      "artifacts": [
+        "artifacts/smoke/dev.cache.jsonl"
+      ],
+      "stale_after_s": 1800,
+      "min_free_mib": 4000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S1-SMOKE-TRACK",
+      "priority": "P0",
+      "goal": "Real end-to-end tracking on smoke cache with DINOv2 appearance",
+      "executor": "gpu",
+      "deps": [
+        "S1-SMOKE-CACHE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense infer --config configs/mot.local.json --source ../data/smoke/dev-subset --source-kind mot --cache ../artifacts/smoke/dev.cache.jsonl --cache-pin ../artifacts/smoke/dev.cache.jsonl.pin.json --output ../artifacts/smoke/dev.tracks.jsonl",
+      "artifacts": [
+        "artifacts/smoke/dev.tracks.jsonl"
+      ],
+      "stale_after_s": 1800,
+      "min_free_mib": 4000,
+      "max_attempts": 3,
+      "note": "--video rejected by infer guard; video goes through demo workflow later"
+    },
+    {
+      "id": "S2-CACHE-VAL",
+      "priority": "P0",
+      "goal": "Fixed-detector Cache V2 over full MOT val (39,973 frames)",
+      "executor": "gpu",
+      "deps": [
+        "S1-BDD-MOT-VERIFY"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense cache-detections --config configs/mot.local.json --source ../data/raw/bdd100k/images/track/val --source-kind mot --output ../artifacts/cache/mot-val.cache.jsonl",
+      "artifacts": [
+        "artifacts/cache/mot-val.cache.jsonl",
+        "artifacts/cache/mot-val.cache.jsonl.pin.json"
+      ],
+      "stale_after_s": 14400,
+      "min_free_mib": 4000,
+      "max_attempts": 2,
+      "note": "CLI writes no per-frame log; stale threshold widened to avoid false incidents"
+    },
+    {
+      "id": "S2-CACHE-TRAIN",
+      "priority": "P0",
+      "goal": "Fixed-detector Cache V2 over full MOT train (278,079 frames)",
+      "executor": "gpu",
+      "deps": [
+        "S1-BDD-MOT-VERIFY"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense cache-detections --config configs/mot.local.json --source ../data/raw/bdd100k/images/track/train --source-kind mot --output ../artifacts/cache/mot-train.cache.jsonl",
+      "artifacts": [
+        "artifacts/cache/mot-train.cache.jsonl",
+        "artifacts/cache/mot-train.cache.jsonl.pin.json"
+      ],
+      "stale_after_s": 14400,
+      "min_free_mib": 4000,
+      "max_attempts": 2,
+      "note": "CLI writes no per-frame log; stale threshold widened to avoid false incidents"
+    },
+    {
+      "id": "S2-APPEARANCE-TRAIN",
+      "priority": "P0",
+      "goal": "Train DINOv2 projection head on BDD MOT train crops (10 epochs, frozen backbone)",
+      "executor": "gpu",
+      "deps": [
+        "S1-BDD-REID-TRAIN"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.learning train-appearance --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --output ../runs/appearance-dinov2-proj --backbone dinov2 --backbone-path ../weights/dinov2-base --mode projection --device cuda:0 --epochs 10 --identities-per-batch 16 --accumulate 2 --workers 8 --seed 19",
+      "resume_cmd": "../repo/.venv/bin/python -m drivesense.learning train-appearance --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --output ../runs/appearance-dinov2-proj --backbone dinov2 --backbone-path ../weights/dinov2-base --mode projection --device cuda:0 --epochs 10 --identities-per-batch 16 --accumulate 2 --workers 8 --seed 19 --resume \"$(ls -t ../runs/appearance-dinov2-proj/*.pt | head -1)\"",
+      "checkpoint_glob": [
+        "runs/appearance-dinov2-proj/*.pt"
+      ],
+      "artifacts": [
+        "runs/appearance-dinov2-proj"
+      ],
+      "stale_after_s": 14400,
+      "min_free_mib": 8000,
+      "max_attempts": 2,
+      "note": "Paused (SIGSTOP) while Cache V2 jobs use the GPU; resumed automatically. No algorithm change."
+    },
+    {
+      "id": "S2-ASSOC-BUILD",
+      "priority": "P0",
+      "goal": "Grouped NPZ from real train proposals + trained DINOv2 crops",
+      "executor": "gpu",
+      "deps": [
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-TRAIN",
+        "S3-PROFILE-COST"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.learning build-association --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --checkpoint ../runs/appearance-dinov2-proj/last.pt --split train --output ../artifacts/refinement/association-train.npz --detection-cache ../artifacts/cache/mot-train.cache.jsonl --detector-config configs/mot.trained.local.json --cache-pin ../artifacts/cache/mot-train.cache.jsonl.pin.json --split-policy ../data/prepared/sequence-policy.json --temporal-slots 6 --temporal-limit 40000 --component-edge-limit 128 --seed 19 --device cuda:0 --precision fp32",
+      "artifacts": [
+        "artifacts/refinement/association-train.npz"
+      ],
+      "stale_after_s": 21600,
+      "min_free_mib": 8000,
+      "max_attempts": 3,
+      "note": "CLI emits no per-frame progress; 6h stale threshold"
+    },
+    {
+      "id": "S2-ASSOC-TRAIN-BCE",
+      "priority": "P0",
+      "goal": "D1 control: grouped BCE cross-attention (ranking weight 0)",
+      "executor": "gpu",
+      "deps": [
+        "S2-ASSOC-BUILD"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.learning train-temporal --input ../artifacts/refinement/association-train.npz --device cuda:0 --seed 19 --batch-size 128 --accumulate 1 --epochs 20 --ranking-weight 0 --output ../runs/assoc-bce",
+      "artifacts": [
+        "runs/assoc-bce/last.pt"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "checkpoint_glob": [
+        "runs/assoc-bce/*.pt"
+      ],
+      "note": "learning.train-temporal is the required entry for temporal-slot NPZ"
+    },
+    {
+      "id": "S2-ASSOC-TRAIN-RANK",
+      "priority": "P0",
+      "goal": "D1: grouped BCE + bidirectional competition ranking (lambda .25)",
+      "executor": "gpu",
+      "deps": [
+        "S2-ASSOC-BUILD"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.learning train-temporal --input ../artifacts/refinement/association-train.npz --device cuda:0 --seed 19 --batch-size 128 --accumulate 1 --epochs 20 --ranking-weight 0.25 --output ../runs/assoc-rank",
+      "artifacts": [
+        "runs/assoc-rank/last.pt"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "checkpoint_glob": [
+        "runs/assoc-rank/*.pt"
+      ],
+      "note": "learning.train-temporal is the required entry for temporal-slot NPZ"
+    },
+    {
+      "id": "S2-TEMPORAL-MINE",
+      "priority": "P0",
+      "goal": "V2 missing-appearance replay mining from real selective distribution",
+      "executor": "gpu",
+      "deps": [
+        "S2-APPEARANCE-TRAIN",
+        "S2-ASSOC-BUILD",
+        "S2-CACHE-TRAIN",
+        "S3-PROFILE-COST"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 mine-temporal --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-train.cache.jsonl --cache-pin ../artifacts/cache/mot-train.cache.jsonl.pin.json --role train --observation-policy selective --output ../artifacts/v2/temporal-train.npz --slots 6 --window-horizon 2 --edge-capacity 40000 --component-edge-limit 128 --seed 19",
+      "artifacts": [
+        "artifacts/v2/temporal-train.npz",
+        "artifacts/v2/temporal-train.manifest.json"
+      ],
+      "stale_after_s": 21600,
+      "min_free_mib": 8000,
+      "max_attempts": 2,
+      "note": "CLI emits no per-frame progress; 6h stale threshold"
+    },
+    {
+      "id": "S2-TEMPORAL-TRAIN-SELECTIVE",
+      "priority": "P0",
+      "goal": "V2 temporal variant temporal-selective-distribution",
+      "executor": "gpu",
+      "deps": [
+        "S2-TEMPORAL-MINE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 train-temporal --input ../artifacts/v2/temporal-train.npz --policy ../data/prepared/sequence-policy.json --output ../runs/v2/temporal-selective-distribution --device cuda:0 --epochs 10 --amp --mask-mode legacy",
+      "artifacts": [
+        "runs/v2/temporal-selective-distribution/last.pt"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 6000,
+      "max_attempts": 3,
+      "checkpoint_glob": [
+        "runs/v2/temporal-selective-distribution/*.pt"
+      ]
+    },
+    {
+      "id": "S2-TEMPORAL-TRAIN-MASK",
+      "priority": "P0",
+      "goal": "V2 temporal variant temporal-mask",
+      "executor": "gpu",
+      "deps": [
+        "S2-TEMPORAL-MINE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 train-temporal --input ../artifacts/v2/temporal-train.npz --policy ../data/prepared/sequence-policy.json --output ../runs/v2/temporal-mask --device cuda:0 --epochs 10 --amp --mask-mode independent",
+      "artifacts": [
+        "runs/v2/temporal-mask/last.pt"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 6000,
+      "max_attempts": 3,
+      "checkpoint_glob": [
+        "runs/v2/temporal-mask/*.pt"
+      ]
+    },
+    {
+      "id": "S2-TEMPORAL-TRAIN-RELATIONS",
+      "priority": "P0",
+      "goal": "V2 temporal variant temporal-relations",
+      "executor": "gpu",
+      "deps": [
+        "S2-TEMPORAL-MINE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 train-temporal --input ../artifacts/v2/temporal-train.npz --policy ../data/prepared/sequence-policy.json --output ../runs/v2/temporal-relations --device cuda:0 --epochs 10 --amp --mask-mode independent --local-relations",
+      "artifacts": [
+        "runs/v2/temporal-relations/last.pt"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 6000,
+      "max_attempts": 3,
+      "checkpoint_glob": [
+        "runs/v2/temporal-relations/*.pt"
+      ]
+    },
+    {
+      "id": "S2-TEMPORAL-TRAIN-WINDOW",
+      "priority": "P0",
+      "goal": "V2 temporal variant temporal-window",
+      "executor": "gpu",
+      "deps": [
+        "S2-TEMPORAL-MINE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 train-temporal --input ../artifacts/v2/temporal-train.npz --policy ../data/prepared/sequence-policy.json --output ../runs/v2/temporal-window --device cuda:0 --epochs 10 --amp --mask-mode independent --local-relations --window-weight 0.15",
+      "artifacts": [
+        "runs/v2/temporal-window/last.pt"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 6000,
+      "max_attempts": 3,
+      "checkpoint_glob": [
+        "runs/v2/temporal-window/*.pt"
+      ]
+    },
+    {
+      "id": "S2-MOTION-MINE-FIT",
+      "priority": "P0",
+      "goal": "Motion fit mining on 250 pre-registered train sequences",
+      "executor": "gpu",
+      "deps": [
+        "S2-TEMPORAL-MINE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 mine-motion --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-train.cache.jsonl --cache-pin ../artifacts/cache/mot-train.cache.jsonl.pin.json --role train --observation-policy selective --sequence 03af7994-899a5283 --sequence 02f767b2-c435cd50 --sequence 0282c435-23183908 --sequence 02dff71f-e68c99ab --sequence 0111122b-276d22b9 --sequence 03ce2158-f4a18cf7 --sequence 01460ec4-0233fef9 --sequence 012a9c41-692c9f06 --sequence 02669bf6-e34063e6 --sequence 00d7268f-fd4487be --sequence 0279c7c7-022be97f --sequence 007aeb45-eef41701 --sequence 026ebbcd-0c0ee998 --sequence 02b6d2a0-54fc4ce8 --sequence 0245bba2-e3e6e1c0 --sequence 01c71072-718028b8 --sequence 00982f76-83a093ef --sequence 00091078-59817bb0 --sequence 01460ec4-41af799a --sequence 02a79112-1c04010d --sequence 024512c0-bf32188b --sequence 014f813e-f026867d --sequence 03d75135-7b1b9a45 --sequence 0204aad7-9e1e915e --sequence 02f19914-c71b31e6 --sequence 01eb2be1-ca02b2ac --sequence 0062f18d-f8cd3a65 --sequence 02ef72c1-4af36cad --sequence 02f98d04-38964dcb --sequence 00268999-0b20ef00 --sequence 009bd04d-0f1f9967 --sequence 00e02d60-54df99d1 --sequence 03793f54-b62cba93 --sequence 00beeb02-50440dcd --sequence 012fdff1-9d1d0d1d --sequence 015b88d3-888cc0b1 --sequence 03935c73-98cac3ec --sequence 014474aa-accf35e1 --sequence 03112119-0aafd3ad --sequence 039f729b-8878b974 --sequence 03b3c151-f37ef8b1 --sequence 01c5fd90-949d2d90 --sequence 012f3428-f991fd5e --sequence 01a4deab-9d5e5a17 --sequence 0094ffe5-596e38bd --sequence 0071d9c5-be7394cc --sequence 008d2a0a-ac995caf --sequence 006bb043-fe4bbaf6 --sequence 037795d6-d456ac0c --sequence 010fc651-6bcbfd89 --sequence 01ccbe43-9852f803 --sequence 03bf498b-044cb72c --sequence 019539db-cc36496e --sequence 019cd27a-d1b82c8d --sequence 03a5976c-6d4c6239 --sequence 007c01ea-63aa326c --sequence 009b0eb2-bbef939f --sequence 013645c8-bb313ab4 --sequence 014070bf-4de0af14 --sequence 017bec14-8512b7fd --sequence 009215e2-d6d2d61b --sequence 02a0f142-1b621396 --sequence 020c83ef-ae7ac282 --sequence 016c5aac-f5e49c84 --sequence 02ef72c1-3f5a958d --sequence 00423ac5-1fa7ff43 --sequence 0308ce2b-1bfd979e --sequence 001c5339-08faca55 --sequence 03ad8825-8da3b6c3 --sequence 036db23c-3aec9eee --sequence 0081e3ea-2c0ec19d --sequence 0396011e-8f9b797e --sequence 0292ca07-bac7cf32 --sequence 014b8fc3-532a0660 --sequence 006fdb67-a1455b77 --sequence 038fbb3b-7ba9ebcc --sequence 034daca2-a038e325 --sequence 028258e3-9d6e3ffa --sequence 0224ccfa-4551648a --sequence 0204aad7-05dbee41 --sequence 01dd2e02-88356eaa --sequence 0210494e-d9c8ceee --sequence 0204aad7-ce83492d --sequence 032164cf-ac289fb1 --sequence 00c41a61-4ba25ad4 --sequence 004071a4-049b7b85 --sequence 017e2d3b-acac71ff --sequence 02f08b1d-16200b45 --sequence 0334d6ba-b42d12c0 --sequence 0081e3ea-4551210e --sequence 00ffeef4-75f6b5ec --sequence 0141ab5f-fc9afdd2 --sequence 02188a44-65ad27f3 --sequence 02645e20-f0955341 --sequence 00831388-d801f28b --sequence 03b1b4bd-011e9eeb --sequence 004071a4-ef4bf541 --sequence 012a9c41-cef5b320 --sequence 007aeb45-f9f5ac8c --sequence 023b022b-be4d30c6 --sequence 02b3fce2-28a8c45f --sequence 0292ca07-128d078f --sequence 0153f03b-3b26c404 --sequence 000d4f89-3bcbe37a --sequence 01688cf2-237fbd49 --sequence 02522f64-cf006cd5 --sequence 013ae324-9d336f91 --sequence 0128cdde-289cd9e9 --sequence 01d933a6-c1f361fb --sequence 002cd38e-ebe888e1 --sequence 010a3063-55852e55 --sequence 0096bcca-369281bd --sequence 03d17a3b-11512102 --sequence 00e5e793-f94de032 --sequence 02172d82-354cb4fd --sequence 01a4075d-544ddc3c --sequence 035d6940-18869b73 --sequence 0111523e-a2170455 --sequence 01079b7f-2af154e7 --sequence 03d75135-d72b88f4 --sequence 02a70c1f-6f18e57f --sequence 03308a40-a8782316 --sequence 01d3a4d7-7940d3f0 --sequence 02d338b7-431f2064 --sequence 01a4deab-fd589c6f --sequence 0355243b-d696291a --sequence 03afe274-4135849f --sequence 0088cf04-319858ad --sequence 039f729b-17136fb4 --sequence 0386df8d-c884dc14 --sequence 019efe88-bbc2a4ac --sequence 022752db-86f73c57 --sequence 03626025-6e619fb2 --sequence 01460ec4-ae03e419 --sequence 03afa5eb-b47a1969 --sequence 03a1130c-86adf6ea --sequence 03d93dd6-990f83bb --sequence 01ec6367-7092c37b --sequence 02d5e1be-7ec9c0bd --sequence 0128cdde-ea132b68 --sequence 0048f391-2c5344eb --sequence 03308363-7e721510 --sequence 03534ec1-78720606 --sequence 03d2cdb0-54dbfe5c --sequence 02d3b618-93ba27d9 --sequence 00091078-7cff8ea6 --sequence 029ae5bb-c8d1a298 --sequence 02a88cd9-89d23c1c --sequence 03b997fa-922d0c49 --sequence 02124b78-5bae69c1 --sequence 00eb41b2-6bbff2ca --sequence 034fbacd-2017ee15 --sequence 017b02cb-8a659756 --sequence 038c1daf-abd51f45 --sequence 0135988f-d72fb455 --sequence 012979cd-e13274a9 --sequence 029968d6-9eea29a2 --sequence 02504d95-8ede0c80 --sequence 0070bc56-8d8cfd82 --sequence 003baca5-70c87fc6 --sequence 01ce75e2-df9688eb --sequence 03453b56-edfdacdd --sequence 00322f82-286ab9b3 --sequence 0096bcca-095d2c02 --sequence 036c5e73-c37fa9ed --sequence 019cd27a-b3c5617d --sequence 03c8da12-b57178f9 --sequence 02858212-eea55b78 --sequence 0362e378-c7660e29 --sequence 011f8481-b14725fa --sequence 000e0252-8523a4a9 --sequence 01c5cd64-6e208afd --sequence 02da8a10-630b1157 --sequence 0294d2b2-7f831a57 --sequence 00cb28b9-08a22af7 --sequence 03626025-2af8b800 --sequence 028b5d16-45f7e11a --sequence 009deddd-c8963379 --sequence 021c4a16-f3a34ff5 --sequence 027f59e6-ef850020 --sequence 02a39657-a59abfc7 --sequence 007c01ea-a02f29ef --sequence 007eddfc-bcaeb35b --sequence 03b540ad-9e70a0ad --sequence 019d0e2f-26b8c896 --sequence 013b7dd3-0b902c12 --sequence 01ad8d8a-49bb0c93 --sequence 026e1e49-771df1d9 --sequence 00488b40-0a8cf1a0 --sequence 00cf8e3d-a7b4978c --sequence 02d478d1-cfb83eb8 --sequence 0375374a-c7cb24f2 --sequence 010526ea-98dc9803 --sequence 02a26ce5-597cae3f --sequence 00a2e3ca-5c856cde --sequence 01638325-c0f998fd --sequence 01fa77d0-e86c6400 --sequence 0081e27b-17bf4a9e --sequence 0242c15e-794a65c9 --sequence 033f35bd-393e555c --sequence 01c5cd64-76bf9abb --sequence 02cdc06d-5502f174 --sequence 02b7b9ee-a2aba88b --sequence 014e76d7-a0c222bc --sequence 00c17a92-d4803287 --sequence 00495359-27ce9c7e --sequence 0052b279-87c692aa --sequence 02065c11-dbd5d35b --sequence 024dd592-94359ff1 --sequence 03a041fd-2061eec6 --sequence 034ba984-81e22d48 --sequence 0090c713-683fc99a --sequence 01cde341-bde786dc --sequence 00067cfb-caba8a02 --sequence 01983d1d-10abe0ba --sequence 0070bc56-49cf077c --sequence 01a8723d-89a1953a --sequence 00be7020-457a6db4 --sequence 03a2213e-c93f1fdf --sequence 017b02cb-477b66fa --sequence 00e42886-bd5ed543 --sequence 0226f407-491ed238 --sequence 02778d17-efa6d1ee --sequence 0184a4be-c7a32fbc --sequence 00adbb3f-7757d4ea --sequence 02dd2f2f-8ef6744a --sequence 02ddd956-1bee234c --sequence 01d07f62-d1b665f0 --sequence 032164cf-79aca73b --sequence 01c88f41-3ddab5b5 --sequence 01638325-eb95ed3a --sequence 022ba62d-853f4ad1 --sequence 034114c8-3b152a80 --sequence 003e23ee-07d32feb --sequence 0135988f-6e5c56c0 --sequence 00d15d58-9197cde5 --sequence 0062298d-cbbec2cd --sequence 029ce269-29702a45 --sequence 01ab0f6d-a46b9d78 --sequence 02ef72c1-0baf95e4 --sequence 034d18b7-99c481df --sequence 0128cdde-1f72dcf1 --sequence 00fbb190-8834f55b --sequence 0081c36b-30bff234 --sequence 00211b17-ad3e206b --sequence 02e67bab-27594c1d --sequence 02c26e9d-e59d7856 --sequence 00a9cd6b-b39be004 --sequence 00091078-c1d32eea --sequence 028f6a10-087ef8f4 --output ../artifacts/v2/motion-fit.npz --row-capacity 100000 --seed 19",
+      "artifacts": [
+        "artifacts/v2/motion-fit.npz"
+      ],
+      "stale_after_s": 5400,
+      "min_free_mib": 6000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S2-MOTION-MINE-CAL",
+      "priority": "P0",
+      "goal": "Motion calibration mining on 100 disjoint train sequences",
+      "executor": "gpu",
+      "deps": [
+        "S2-TEMPORAL-MINE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 mine-motion --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-train.cache.jsonl --cache-pin ../artifacts/cache/mot-train.cache.jsonl.pin.json --role train --observation-policy selective --sequence 039f729b-913a68c6 --sequence 019b6143-8c8d343e --sequence 00091078-84635cf2 --sequence 03b58b4e-db439f75 --sequence 020cc8f8-8b679d0b --sequence 01981fe5-b484769f --sequence 01ef5ee9-5fb62089 --sequence 0128cdde-ba330f54 --sequence 02cc2722-4d53046c --sequence 02f101f6-56ba9106 --sequence 01a78dfd-ba2fca5e --sequence 035268c2-5cf95581 --sequence 03026971-7ff209ef --sequence 018bf09d-cd788942 --sequence 03370efc-c690f4d8 --sequence 012d563d-30edbc0f --sequence 0133af9c-0fe68717 --sequence 02ac138c-6bc72d56 --sequence 012a9c41-edad898c --sequence 009aecce-ab411438 --sequence 01551335-542af6dd --sequence 03567106-32193027 --sequence 00cf8e3d-3d27efb0 --sequence 021c4a16-f4d18785 --sequence 0386df8d-bf0099c3 --sequence 03793f54-c5de387b --sequence 0314ed72-c5a4a711 --sequence 021329f5-28a4b3ef --sequence 002e6895-442e6bc1 --sequence 0070bc56-4c0bb2d5 --sequence 034ebec5-b2b76478 --sequence 00b04b30-2e874876 --sequence 02f94134-4bd5b308 --sequence 02d5e1be-66fb59af --sequence 002b562f-e0ac84fe --sequence 00a1176f-0652080e --sequence 0171a405-03235e12 --sequence 026ebbcd-610bf3b0 --sequence 00c50078-6298b9c1 --sequence 03c239e4-54df0d61 --sequence 01bfe142-2d54e71b --sequence 036f7358-e26ae65d --sequence 028b5d16-af6a6275 --sequence 022bf1ed-b3675f44 --sequence 0081da60-5fa22cc6 --sequence 02c0b2f1-6a191bd8 --sequence 006a7635-c42f9f97 --sequence 022752db-62708ac2 --sequence 02740cb3-7fd9b733 --sequence 02d5e1be-98109303 --sequence 01ed3f01-c4dd8d1d --sequence 019c8305-0bb153d0 --sequence 00618cec-3bc5573e --sequence 03565f44-3a70c0ee --sequence 031637c4-10cdaf09 --sequence 00edfec7-4d92adef --sequence 019cd27a-9ad90d04 --sequence 03c28a8d-9fd776c9 --sequence 0309a59f-1c34bcb8 --sequence 014f61f0-c93a2f84 --sequence 02d5e1be-8b51b241 --sequence 0315cc1f-d0c40c17 --sequence 01a842a8-2cf8634e --sequence 03626025-d90d48fc --sequence 011c1a10-d1b6a6a2 --sequence 01d373c7-45710346 --sequence 0245bba2-838a71a5 --sequence 02097021-05dcbf23 --sequence 02d478d1-23e4ee82 --sequence 00dc5030-237e7f71 --sequence 01213e45-5edb70f0 --sequence 036605bd-a83a10e2 --sequence 01041028-15488454 --sequence 0030f434-3eb4a3a9 --sequence 03d75135-70681f68 --sequence 03954613-c7f9144f --sequence 00268999-cb063914 --sequence 00d8d95a-74aa476a --sequence 0133af9c-7a0eae36 --sequence 024839c5-669231df --sequence 0375374a-594dd8ca --sequence 0245bba2-d34755ef --sequence 015f23ad-5049df48 --sequence 014d895c-70b158b8 --sequence 0062298d-2d787502 --sequence 0391b282-fbb1dba1 --sequence 010526ea-7a0c620d --sequence 01041028-187a2d1f --sequence 0309a59f-635b25c2 --sequence 0293224c-713dea0d --sequence 02494b7b-589045ab --sequence 00a0f008-a315437f --sequence 01746216-721df8d4 --sequence 028357c9-e07642f7 --sequence 00a820ef-d655700e --sequence 019cd27a-04f32671 --sequence 0391b282-4d7145fe --sequence 00721168-56efa5c2 --sequence 0049e5b8-afda7206 --sequence 0263b4e2-dcbc1fb8 --output ../artifacts/v2/motion-cal.npz --row-capacity 100000 --seed 19",
+      "artifacts": [
+        "artifacts/v2/motion-cal.npz"
+      ],
+      "stale_after_s": 5400,
+      "min_free_mib": 6000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S2-MOTION-TRAIN",
+      "priority": "P0",
+      "goal": "Fit bounded residual motion + train-internal calibration",
+      "executor": "gpu",
+      "deps": [
+        "S2-MOTION-MINE-FIT",
+        "S2-MOTION-MINE-CAL"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 train-motion --input ../artifacts/v2/motion-fit.npz --calibration ../artifacts/v2/motion-cal.npz --calibration-role train --policy ../data/prepared/sequence-policy.json --output ../runs/v2/motion.json --max-iterations 1000",
+      "artifacts": [
+        "runs/v2/motion.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 3,
+      "note": "Optimizer budget raised to 1000 iterations after 150-iteration non-convergence; data/target/endpoints unchanged"
+    },
+    {
+      "id": "S2-VALUE-MINE",
+      "priority": "P0",
+      "goal": "Single-frame counterfactual value mining on 24 registered sequences",
+      "executor": "gpu",
+      "deps": [
+        "S2-MOTION-TRAIN"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 mine-value --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-train.cache.jsonl --cache-pin ../artifacts/cache/mot-train.cache.jsonl.pin.json --role train --observation-policy selective --sequence 00982f76-83a093ef --sequence 03d75135-7b1b9a45 --sequence 02645e20-f0955341 --sequence 0128cdde-289cd9e9 --sequence 0355243b-d696291a --sequence 00495359-27ce9c7e --sequence 02e67bab-27594c1d --sequence 012d563d-30edbc0f --sequence 02d5e1be-66fb59af --sequence 0391b282-fbb1dba1 --sequence 013b7dd3-80000bcd --sequence 0320e1b6-18e26ab2 --sequence 0390cdb2-1f193811 --sequence 035b1b38-07da7a0c --sequence 036bac72-8dd5fedc --sequence 031637c4-9b8207b3 --sequence 0168e22b-fe7ec19d --sequence 03b8bba0-42ab17fb --sequence 031637c4-ce5604cc --sequence 021a0cdd-baff0e6d --sequence 0379e014-116dc5cd --sequence 02b7b9ee-74fb981c --sequence 00c87627-b7f6f46c --sequence 03d8474d-948d50c6 --interventions-per-frame 4 --seed 19 --output ../artifacts/v2/value-train.jsonl",
+      "artifacts": [
+        "artifacts/v2/value-train.jsonl"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Pre-registered density-stratified 24-sequence subset (6/quartile) for affordable counterfactual mining"
+    },
+    {
+      "id": "S2-VALUE-MINE-ROLLOUT",
+      "priority": "P0",
+      "goal": "Two-frame rollout value mining on the same registered sequences",
+      "executor": "gpu",
+      "deps": [
+        "S2-VALUE-MINE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 mine-value --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-train.cache.jsonl --cache-pin ../artifacts/cache/mot-train.cache.jsonl.pin.json --role train --observation-policy selective --sequence 00982f76-83a093ef --sequence 03d75135-7b1b9a45 --sequence 02645e20-f0955341 --sequence 0128cdde-289cd9e9 --sequence 0355243b-d696291a --sequence 00495359-27ce9c7e --sequence 02e67bab-27594c1d --sequence 012d563d-30edbc0f --sequence 02d5e1be-66fb59af --sequence 0391b282-fbb1dba1 --sequence 013b7dd3-80000bcd --sequence 0320e1b6-18e26ab2 --sequence 0390cdb2-1f193811 --sequence 035b1b38-07da7a0c --sequence 036bac72-8dd5fedc --sequence 031637c4-9b8207b3 --sequence 0168e22b-fe7ec19d --sequence 03b8bba0-42ab17fb --sequence 031637c4-ce5604cc --sequence 021a0cdd-baff0e6d --sequence 0379e014-116dc5cd --sequence 02b7b9ee-74fb981c --sequence 00c87627-b7f6f46c --sequence 03d8474d-948d50c6 --interventions-per-frame 4 --seed 19 --rollout-frames 2 --output ../artifacts/v2/value-rollout-train.jsonl",
+      "artifacts": [
+        "artifacts/v2/value-rollout-train.jsonl"
+      ],
+      "stale_after_s": 10800,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Pre-registered density-stratified 24-sequence subset (6/quartile) for affordable counterfactual mining"
+    },
+    {
+      "id": "S2-VALUE-TRAIN-SINGLE",
+      "priority": "P0",
+      "goal": "Single-frame crop value model",
+      "executor": "gpu",
+      "deps": [
+        "S2-VALUE-MINE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 train-value --input ../artifacts/v2/value-train.jsonl --policy ../data/prepared/sequence-policy.json --output ../runs/v2/value.json",
+      "artifacts": [
+        "runs/v2/value.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S2-VALUE-TRAIN-IMMEDIATE",
+      "priority": "P1",
+      "goal": "Matched immediate value model (complete rollouts only)",
+      "executor": "gpu",
+      "deps": [
+        "S2-VALUE-MINE-ROLLOUT"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 train-value --input ../artifacts/v2/value-rollout-train.jsonl --policy ../data/prepared/sequence-policy.json --complete-rollouts-only --output ../runs/v2/value-rollout-immediate.json",
+      "artifacts": [
+        "runs/v2/value-rollout-immediate.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S2-VALUE-TRAIN-ROLLOUT",
+      "priority": "P1",
+      "goal": "Cross-frame rollout value model (future weight 1)",
+      "executor": "gpu",
+      "deps": [
+        "S2-VALUE-MINE-ROLLOUT"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 train-value --input ../artifacts/v2/value-rollout-train.jsonl --policy ../data/prepared/sequence-policy.json --future-weight 1 --complete-rollouts-only --output ../runs/v2/value-rollout.json",
+      "artifacts": [
+        "runs/v2/value-rollout.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S2-ASSOC-DEV",
+      "priority": "P0",
+      "goal": "Development grouped NPZ for D1 evaluation (same schema, held-out sequences)",
+      "executor": "gpu",
+      "deps": [
+        "S2-ASSOC-TRAIN-BCE",
+        "S2-ASSOC-TRAIN-RANK",
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-VAL"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.learning build-association --root ../data/raw/bdd100k --index ../data/prepared/reid-dev.jsonl --checkpoint ../runs/appearance-dinov2-proj/last.pt --split val --output ../artifacts/refinement/association-dev.npz --detection-cache ../artifacts/cache/mot-val.cache.jsonl --detector-config configs/mot.trained.local.json --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --split-policy ../data/prepared/sequence-policy.json --temporal-slots 6 --temporal-limit 40000 --component-edge-limit 128 --seed 19 --device cuda:0 --precision fp32",
+      "artifacts": [
+        "artifacts/refinement/association-dev.npz"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 8000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S2-ASSOC-EVAL-BCE",
+      "priority": "P0",
+      "goal": "D1 development metrics for assoc-bce",
+      "executor": "gpu",
+      "deps": [
+        "S2-ASSOC-DEV",
+        "S2-ASSOC-TRAIN-BCE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.learning eval-association --input ../artifacts/refinement/association-dev.npz --checkpoint ../runs/assoc-bce/last.pt --device cuda:0 --output ../artifacts/refinement/metrics-assoc-bce.json",
+      "artifacts": [
+        "artifacts/refinement/metrics-assoc-bce.json"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 4000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S2-ASSOC-EVAL-RANK",
+      "priority": "P0",
+      "goal": "D1 development metrics for assoc-rank",
+      "executor": "gpu",
+      "deps": [
+        "S2-ASSOC-DEV",
+        "S2-ASSOC-TRAIN-RANK"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.learning eval-association --input ../artifacts/refinement/association-dev.npz --checkpoint ../runs/assoc-rank/last.pt --device cuda:0 --output ../artifacts/refinement/metrics-assoc-rank.json",
+      "artifacts": [
+        "artifacts/refinement/metrics-assoc-rank.json"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 4000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S2-TEMPORAL-MINE-DEV",
+      "priority": "P0",
+      "goal": "V2 development replay mining (independent of train mining)",
+      "executor": "gpu",
+      "deps": [
+        "S2-TEMPORAL-TRAIN-WINDOW",
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-VAL"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 mine-temporal --root ../data/raw/bdd100k --index ../data/prepared/reid-dev.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --role development --observation-policy selective --output ../artifacts/v2/temporal-development.npz --slots 6 --window-horizon 2 --edge-capacity 40000 --component-edge-limit 128 --seed 19",
+      "artifacts": [
+        "artifacts/v2/temporal-development.npz",
+        "artifacts/v2/temporal-development.manifest.json"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 8000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S2-TEMPORAL-AUDIT",
+      "priority": "P0",
+      "goal": "Held-out audit of all V2 temporal variants on the same graph",
+      "executor": "gpu",
+      "deps": [
+        "S2-TEMPORAL-MINE-DEV",
+        "S2-TEMPORAL-TRAIN-WINDOW"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.temporal_audit --input ../artifacts/v2/temporal-development.npz --policy ../data/prepared/sequence-policy.json --checkpoint temporal-selective-distribution=../runs/v2/temporal-selective-distribution/last.pt --checkpoint temporal-mask=../runs/v2/temporal-mask/last.pt --checkpoint temporal-relations=../runs/v2/temporal-relations/last.pt --checkpoint temporal-window=../runs/v2/temporal-window/last.pt --device cuda:0 --output ../artifacts/v2/temporal-audit.json",
+      "artifacts": [
+        "artifacts/v2/temporal-audit.json"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 4000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S3-CAPTURE-COST",
+      "priority": "P0",
+      "goal": "Measured encoder-pipeline crop cost on A6000 (bins 1,2,4,8 x 20 real dev frames)",
+      "executor": "gpu",
+      "deps": [
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-VAL"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 capture-cost --config configs/mot.trained.local.json --source ../data/raw/bdd100k/images/track/val --source-kind mot --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --split-policy ../data/prepared/sequence-policy.json --role development --bins 1 2 4 8 --samples-per-bin 20 --output ../artifacts/v2/raw-cost.json",
+      "artifacts": [
+        "artifacts/v2/raw-cost.json"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Runs on an otherwise idle GPU; subsequent heavy mining waits for it."
+    },
+    {
+      "id": "S3-PROFILE-COST",
+      "priority": "P0",
+      "goal": "Conservative batch cost profile bound to device/encoder/precision",
+      "executor": "cpu",
+      "deps": [
+        "S3-CAPTURE-COST"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 profile-cost --config configs/mot.trained.local.json --kind measured --measurements ../artifacts/v2/raw-cost.json --output ../artifacts/v2/cost-profile.json",
+      "artifacts": [
+        "artifacts/v2/cost-profile.json"
+      ],
+      "stale_after_s": 1800,
+      "max_attempts": 2
+    },
+    {
+      "id": "S3-DEV-CORE-QUALITY-RANK",
+      "priority": "P0",
+      "goal": "Development run: CORE-QUALITY-RANK",
+      "executor": "gpu",
+      "deps": [
+        "S2-ASSOC-TRAIN-RANK",
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-VAL",
+        "S3-PROFILE-COST"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/core.work.assoc-rank.json --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --config configs/mot.trained.local.json --case quality-full-heuristic --case quality-selective-heuristic --case quality-full-attention --case quality-selective-attention --output ../artifacts/dev/core-quality-rank-r{attempt}",
+      "artifacts": [
+        "artifacts/dev/core-quality-rank-r*"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Attempt-unique output directory; deterministic cached quality unless stated."
+    },
+    {
+      "id": "S3-DEV-CORE-QUALITY-BCE",
+      "priority": "P0",
+      "goal": "Development run: CORE-QUALITY-BCE",
+      "executor": "gpu",
+      "deps": [
+        "S2-ASSOC-TRAIN-BCE",
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-VAL",
+        "S3-PROFILE-COST"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/core.work.assoc-bce.json --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --config configs/mot.trained.local.json --case quality-full-attention --case quality-selective-attention --output ../artifacts/dev/core-quality-bce-r{attempt}",
+      "artifacts": [
+        "artifacts/dev/core-quality-bce-r*"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Attempt-unique output directory; deterministic cached quality unless stated."
+    },
+    {
+      "id": "S3-DEV-V2-TEMPORAL",
+      "priority": "P0",
+      "goal": "Development run: V2-TEMPORAL",
+      "executor": "gpu",
+      "deps": [
+        "S2-TEMPORAL-TRAIN-SELECTIVE",
+        "S2-TEMPORAL-TRAIN-MASK",
+        "S2-TEMPORAL-TRAIN-RELATIONS",
+        "S2-TEMPORAL-TRAIN-WINDOW",
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-VAL"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/v2.work.assoc-rank.json --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --config configs/mot.trained.local.json --case temporal-selective-distribution --case temporal-mask --case temporal-relations --case temporal-window --output ../artifacts/dev/v2-temporal-r{attempt}",
+      "artifacts": [
+        "artifacts/dev/v2-temporal-r*"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Attempt-unique output directory; deterministic cached quality unless stated."
+    },
+    {
+      "id": "S3-DEV-V2-MOTION",
+      "priority": "P0",
+      "goal": "Development run: V2-MOTION",
+      "executor": "gpu",
+      "deps": [
+        "S2-MOTION-TRAIN",
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-VAL"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/v2.work.assoc-rank.json --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --config configs/mot.trained.local.json --case motion-kf-shadow --case motion-learned-shadow --case motion-soft --case motion-recovery --output ../artifacts/dev/v2-motion-r{attempt}",
+      "artifacts": [
+        "artifacts/dev/v2-motion-r*"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Attempt-unique output directory; deterministic cached quality unless stated."
+    },
+    {
+      "id": "S3-DEV-V2-CROPS",
+      "priority": "P0",
+      "goal": "Development run: V2-CROPS",
+      "executor": "gpu",
+      "deps": [
+        "S2-VALUE-TRAIN-SINGLE",
+        "S3-PROFILE-COST",
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-VAL"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/v2.work.assoc-rank.json --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --config configs/mot.trained.crops.local.json --case crops-full --case crops-random --case crops-value --case crops-value-beam --case crops-value-factorized --output ../artifacts/dev/v2-crops-r{attempt}",
+      "artifacts": [
+        "artifacts/dev/v2-crops-r*"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Crop policies need selective fallback; crops config uses ambiguity scheduler, max_features 32 (cases override 4 where registered)"
+    },
+    {
+      "id": "S3-DEV-PACED-REF",
+      "priority": "P0",
+      "goal": "Real paced 5 Hz / 200 ms dev run (full vs selective, live detection)",
+      "executor": "gpu",
+      "deps": [
+        "S2-VALUE-AUDIT",
+        "S3-DEV-CORE-QUALITY-BCE",
+        "S3-DEV-CORE-QUALITY-RANK",
+        "S3-DEV-V2-CROPS",
+        "S3-DEV-V2-MOTION",
+        "S3-DEV-V2-TEMPORAL",
+        "S6-WAIT-STRESS-CACHED"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/core.work.assoc-rank.json --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --config configs/mot.trained.local.json --case paced-reference-full --case paced-reference-selective --output ../artifacts/dev/paced-ref-r{attempt}",
+      "artifacts": [
+        "artifacts/dev/paced-ref-r*"
+      ],
+      "stale_after_s": 10800,
+      "min_free_mib": 6000,
+      "max_attempts": 1,
+      "note": "Runs last on an otherwise idle GPU; all cached dev runs, value audit and stress diagnostic must finish first Fixed attempt-1 output paths for downstream road audits."
+    },
+    {
+      "id": "S3-EVAL-REID",
+      "priority": "P0",
+      "goal": "Cross-frame retrieval quality of trained DINOv2 projection on development identities",
+      "executor": "gpu",
+      "deps": [
+        "S2-APPEARANCE-TRAIN",
+        "S3-PROFILE-COST"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.learning eval-reid --root ../data/raw/bdd100k --index ../data/prepared/reid-dev.jsonl --checkpoint ../runs/appearance-dinov2-proj/last.pt --device cuda:0 --output ../artifacts/appearance/eval-reid-dev.json",
+      "artifacts": [
+        "artifacts/appearance/eval-reid-dev.json"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 4000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S1-BDD-IMAGES-100K-FETCH",
+      "priority": "P1",
+      "goal": "Fetch BDD100K detection keyframe images (100k) for road semantics and detection evaluation",
+      "executor": "cpu",
+      "deps": [
+        "S0-ENV"
+      ],
+      "autostart": true,
+      "cwd": ".",
+      "cmd": "bash ops/data/fetch_parallel.sh \"http://dl.yf.io/bdd100k/bdd100k_images_100k.zip\" 5669071832 data/archives/bdd100k_images_100k.zip 10 \"\" artifacts/server_execution/logs/fetch-images-100k.log",
+      "artifacts": [
+        "data/archives/bdd100k_images_100k.zip"
+      ],
+      "stale_after_s": 7200,
+      "max_attempts": 3
+    },
+    {
+      "id": "S2-SMOKE-MINE-MOTION",
+      "priority": "P1",
+      "goal": "Single-sequence real smoke of mine-motion (03af7994-899a5283)",
+      "executor": "gpu",
+      "deps": [
+        "S2-APPEARANCE-TRAIN",
+        "S3-PROFILE-COST"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 mine-motion --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-train.cache.jsonl --cache-pin ../artifacts/cache/mot-train.cache.jsonl.pin.json --role train --observation-policy selective --sequence 03af7994-899a5283 --row-capacity 2000 --seed 19 --output ../artifacts/smoke/motion-smoke.npz",
+      "artifacts": [
+        "artifacts/smoke/motion-smoke.npz"
+      ],
+      "stale_after_s": 1800,
+      "min_free_mib": 4000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S2-SMOKE-MINE-VALUE",
+      "priority": "P1",
+      "goal": "Single-sequence real smoke of mine-value (03af7994-899a5283)",
+      "executor": "gpu",
+      "deps": [
+        "S2-APPEARANCE-TRAIN",
+        "S3-PROFILE-COST"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 mine-value --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-train.cache.jsonl --cache-pin ../artifacts/cache/mot-train.cache.jsonl.pin.json --role train --observation-policy selective --sequence 03af7994-899a5283 --interventions-per-frame 1 --seed 19 --output ../artifacts/smoke/value-smoke.jsonl",
+      "artifacts": [
+        "artifacts/smoke/value-smoke.jsonl"
+      ],
+      "stale_after_s": 2400,
+      "min_free_mib": 4000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S1-BDD-EXTRA-PREP",
+      "priority": "P1",
+      "goal": "Install 100k keyframes, consolidate det_20 labels, canonical drivable masks",
+      "executor": "cpu",
+      "deps": [
+        "S1-BDD-IMAGES-100K-FETCH",
+        "S1-BDD-DET-ASSETS-FETCH"
+      ],
+      "autostart": false,
+      "cwd": ".",
+      "cmd": "ionice -c 3 nice -n 15 repo/.venv/bin/python ops/data/prepare_extra_bdd.py --root data/raw/bdd100k --images-zip data/archives/bdd100k_images_100k.zip --labels-zip data/archives/bdd100k_labels.zip --drivable-zip data/archives/bdd100k_drivable_maps.zip",
+      "artifacts": [
+        "artifacts/server_execution/manifests/bdd-extra-manifest.json"
+      ],
+      "stale_after_s": 7200,
+      "max_attempts": 2,
+      "note": "Deferred until GPU mining IO lull; low IO priority"
+    },
+    {
+      "id": "S2-MOTION-MINE-DEV",
+      "priority": "P0",
+      "goal": "Motion development mining (all 100 dev sequences, selective)",
+      "executor": "gpu",
+      "deps": [
+        "S2-MOTION-TRAIN",
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-VAL"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 mine-motion --root ../data/raw/bdd100k --index ../data/prepared/reid-dev.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --role development --observation-policy selective --output ../artifacts/v2/motion-development.npz --row-capacity 100000 --seed 19",
+      "artifacts": [
+        "artifacts/v2/motion-development.npz",
+        "artifacts/v2/motion-development.manifest.json"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S2-MOTION-AUDIT",
+      "priority": "P0",
+      "goal": "Held-out one-step probabilistic motion audit on development",
+      "executor": "gpu",
+      "deps": [
+        "S2-MOTION-MINE-DEV",
+        "S2-MOTION-TRAIN"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.motion_audit --input ../artifacts/v2/motion-development.npz --policy ../data/prepared/sequence-policy.json --checkpoint ../runs/v2/motion.json --output ../artifacts/v2/motion-audit.json",
+      "artifacts": [
+        "artifacts/v2/motion-audit.json"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 4000,
+      "max_attempts": 3
+    },
+    {
+      "id": "S2-VALUE-MINE-DEV",
+      "priority": "P0",
+      "goal": "Development counterfactual mining on 12 pre-registered dev sequences (rollout=2)",
+      "executor": "gpu",
+      "deps": [
+        "S2-VALUE-TRAIN-ROLLOUT"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 mine-value --root ../data/raw/bdd100k --index ../data/prepared/reid-dev.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --role development --observation-policy selective --sequence b20eae11-18cd8ca2 --sequence b1dce572-c6a8cb5e --sequence b2408e45-984ba5aa --sequence b1d0a191-06deb55d --sequence b23b2649-6af03cd5 --sequence b21547c1-73e457f8 --sequence b1d0a191-de8948f6 --sequence b1dd58c1-8b546ba7 --sequence b1f6c103-8b75ea3e --sequence b215943a-10e44587 --sequence b1f0efd9-37a14dda --sequence b24071b8-b3ee1196 --interventions-per-frame 4 --seed 19 --rollout-frames 2 --output ../artifacts/v2/value-rollout-dev.jsonl",
+      "artifacts": [
+        "artifacts/v2/value-rollout-dev.jsonl"
+      ],
+      "stale_after_s": 10800,
+      "min_free_mib": 6000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S2-VALUE-AUDIT",
+      "priority": "P0",
+      "goal": "Held-out value audit: immediate vs rollout models on identical dev witnesses",
+      "executor": "gpu",
+      "deps": [
+        "S2-VALUE-MINE-DEV",
+        "S2-VALUE-TRAIN-IMMEDIATE",
+        "S2-VALUE-TRAIN-ROLLOUT"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.value_audit --input ../artifacts/v2/value-rollout-dev.jsonl --policy ../data/prepared/sequence-policy.json --checkpoint immediate=../runs/v2/value-rollout-immediate.json --checkpoint rollout=../runs/v2/value-rollout.json --future-weight 1 --output ../artifacts/v2/value-rollout-audit.json",
+      "artifacts": [
+        "artifacts/v2/value-rollout-audit.json"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 4000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S4-WAIT-CACHED",
+      "priority": "P1",
+      "goal": "Paired cached road reservation: static vs bounded-wait under identical budget/optimizer/value",
+      "executor": "gpu",
+      "deps": [
+        "S2-VALUE-TRAIN-SINGLE",
+        "S3-PROFILE-COST",
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-VAL"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/v2.work.assoc-rank.json --config configs/mot.trained.crops.local.json --case crops-road-wait-static --case crops-road-wait-aged --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --output ../artifacts/dev/wait-cached",
+      "artifacts": [
+        "artifacts/dev/wait-cached/results.json"
+      ],
+      "stale_after_s": 10800,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Stable fixed output dir; a failed attempt gets a new registered task id rather than an in-place rerun"
+    },
+    {
+      "id": "S4-WAIT-TRACE",
+      "priority": "P1",
+      "goal": "Reconcile recorded wait priority transitions with crop evidence",
+      "executor": "cpu",
+      "deps": [
+        "S4-WAIT-CACHED"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_wait_trace --tracks ../artifacts/dev/wait-cached/crops-road-wait-aged.tracks.jsonl --output ../artifacts/v2/wait-state.json --include-frames",
+      "artifacts": [
+        "artifacts/v2/wait-state.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S4-CROP-WAIT",
+      "priority": "P1",
+      "goal": "Independent paired crop-exposure and observable-wait audit",
+      "executor": "cpu",
+      "deps": [
+        "S4-WAIT-CACHED"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_crop_wait --baseline ../artifacts/dev/wait-cached/crops-road-wait-static.tracks.jsonl --candidate ../artifacts/dev/wait-cached/crops-road-wait-aged.tracks.jsonl --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --role development --horizon-frames 5 --output ../artifacts/v2/crop-wait.json --include-windows --require-wait-only-change",
+      "artifacts": [
+        "artifacts/v2/crop-wait.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S5-WAIT-INTERVENTION",
+      "priority": "P1",
+      "goal": "Same-state road-wait identity intervention on 100 development sequences (pre-registered plan)",
+      "executor": "gpu",
+      "deps": [
+        "S4-WAIT-CACHED"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_wait_intervention --root ../data/raw/bdd100k --index ../data/prepared/reid-dev.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --role development --checkpoint ../runs/v2/value.json --cost-profile ../artifacts/v2/cost-profile.json --reference static --budget 60:60 --reserve-ms 8 --max-crops 4 --vru-reserve 1 --expansion-limit 4096 --effect-plan ../artifacts/v2/wait-effect-plan.json --effect-plan-sha256 cf65b70d3363f640fd0a544ab04ba9a075fcf2f2228cac9a3f14fc586aba1cd0 --annotation-context --rollout-frames 2 --output ../artifacts/v2/wait-identity-dev.json --frame-witness ../artifacts/v2/wait-identity-dev.jsonl",
+      "artifacts": [
+        "artifacts/v2/wait-identity-dev.json",
+        "artifacts/v2/wait-identity-dev.jsonl"
+      ],
+      "stale_after_s": 14400,
+      "min_free_mib": 8000,
+      "max_attempts": 1,
+      "note": "Plan SHA registered before any replay; attempt failure requires a new task id"
+    },
+    {
+      "id": "S5-WAIT-EFFECT",
+      "priority": "P1",
+      "goal": "Sequence-level identity effect, bootstrap and casebook from the registered intervention",
+      "executor": "cpu",
+      "deps": [
+        "S5-WAIT-INTERVENTION"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_wait_effect --plan ../artifacts/v2/wait-effect-plan.json --plan-sha256 cf65b70d3363f640fd0a544ab04ba9a075fcf2f2228cac9a3f14fc586aba1cd0 --split-policy ../data/prepared/sequence-policy.json --report ../artifacts/v2/wait-identity-dev.json --frame-witness ../artifacts/v2/wait-identity-dev.jsonl --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --detection-cache ../artifacts/cache/mot-val.cache.jsonl --appearance-index ../data/prepared/reid-dev.jsonl --output ../artifacts/v2/wait-effect-dev.json --markdown ../artifacts/v2/wait-effect-dev.md --casebook-dir ../artifacts/v2/wait-effect-dev-cases --case-endpoint 0 --cases-per-group 2",
+      "artifacts": [
+        "artifacts/v2/wait-effect-dev.json",
+        "artifacts/v2/wait-effect-dev.md",
+        "artifacts/v2/wait-effect-dev-cases/casebook.json"
+      ],
+      "stale_after_s": 7200,
+      "max_attempts": 1
+    },
+    {
+      "id": "S5-WAIT-CASEBOOK-CHECK",
+      "priority": "P1",
+      "goal": "Independent byte-level casebook verification with --check-casebook-dir",
+      "executor": "cpu",
+      "deps": [
+        "S5-WAIT-EFFECT"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_wait_effect --plan ../artifacts/v2/wait-effect-plan.json --plan-sha256 cf65b70d3363f640fd0a544ab04ba9a075fcf2f2228cac9a3f14fc586aba1cd0 --split-policy ../data/prepared/sequence-policy.json --report ../artifacts/v2/wait-identity-dev.json --frame-witness ../artifacts/v2/wait-identity-dev.jsonl --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --detection-cache ../artifacts/cache/mot-val.cache.jsonl --appearance-index ../data/prepared/reid-dev.jsonl --check-casebook-dir ../artifacts/v2/wait-effect-dev-cases --case-endpoint 0 --cases-per-group 2",
+      "stale_after_s": 3600,
+      "max_attempts": 2,
+      "note": "Success requires casebook_status=VERIFIED in the log"
+    },
+    {
+      "id": "S6-WAIT-STRESS-CACHED",
+      "priority": "P1",
+      "goal": "EXPLORATORY post-hoc budget-stress wait diagnostic (max_features=2, 40 ms); separate from the registered primary",
+      "executor": "gpu",
+      "deps": [
+        "S2-VALUE-TRAIN-SINGLE",
+        "S3-PROFILE-COST",
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-VAL"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/v2.waitstress.assoc-rank.json --config configs/mot.trained.crops.local.json --case crops-road-wait-static-stress --case crops-road-wait-aged-stress --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --output ../artifacts/dev/wait-stress",
+      "artifacts": [
+        "artifacts/dev/wait-stress/results.json"
+      ],
+      "stale_after_s": 10800,
+      "min_free_mib": 6000,
+      "max_attempts": 1,
+      "note": "Registered after the 60:60/4 workload showed zero wait application; explicitly exploratory and not the primary endpoint"
+    },
+    {
+      "id": "S6-WAIT-STRESS-TRACE",
+      "priority": "P1",
+      "goal": "Reconcile stress wait-priority state transitions",
+      "executor": "cpu",
+      "deps": [
+        "S6-WAIT-STRESS-CACHED"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_wait_trace --tracks ../artifacts/dev/wait-stress/crops-road-wait-aged-stress.tracks.jsonl --output ../artifacts/v2/wait-state-stress.json --include-frames",
+      "artifacts": [
+        "artifacts/v2/wait-state-stress.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S6-WAIT-STRESS-CROP-WAIT",
+      "priority": "P1",
+      "goal": "Independent stress crop-exposure audit; require wait-only change",
+      "executor": "cpu",
+      "deps": [
+        "S6-WAIT-STRESS-CACHED"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_crop_wait --baseline ../artifacts/dev/wait-stress/crops-road-wait-static-stress.tracks.jsonl --candidate ../artifacts/dev/wait-stress/crops-road-wait-aged-stress.tracks.jsonl --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --role development --horizon-frames 5 --output ../artifacts/v2/crop-wait-stress.json --include-windows --require-wait-only-change",
+      "artifacts": [
+        "artifacts/v2/crop-wait-stress.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S3-DEV-PACED-V2-200",
+      "priority": "P0",
+      "goal": "Final-system paced 5 Hz / 200 ms dev run (heuristic + V2 value scheduling)",
+      "executor": "gpu",
+      "deps": [
+        "S3-DEV-PACED-REF"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/v2.paced.local.json --config configs/mot.trained.crops.local.json --case paced-v2-200 --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --output ../artifacts/dev/paced-v2-200-r{attempt}",
+      "artifacts": [
+        "artifacts/dev/paced-v2-200-r*"
+      ],
+      "stale_after_s": 14400,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Run on an otherwise idle GPU; real 5 Hz input cadence, no rendering Fixed attempt-1 output paths for downstream road audits."
+    },
+    {
+      "id": "S3-DEV-PACED-V2-150",
+      "priority": "P0",
+      "goal": "Final-system paced 5 Hz / 150 ms dev run (heuristic + V2 value scheduling)",
+      "executor": "gpu",
+      "deps": [
+        "S3-DEV-PACED-REF",
+        "S3-DEV-PACED-V2-200"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/v2.paced.local.json --config configs/mot.trained.crops.local.json --case paced-v2-150 --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --output ../artifacts/dev/paced-v2-150-r{attempt}",
+      "artifacts": [
+        "artifacts/dev/paced-v2-150-r*"
+      ],
+      "stale_after_s": 14400,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Run on an otherwise idle GPU; real 5 Hz input cadence, no rendering Fixed attempt-1 output paths for downstream road audits."
+    },
+    {
+      "id": "S6-WAIT-GREEDY-CACHED",
+      "priority": "P1",
+      "goal": "EXPLORATORY greedy-optimizer wait contrast (tests order sensitivity; separate from factorized primary)",
+      "executor": "gpu",
+      "deps": [
+        "S2-VALUE-TRAIN-SINGLE",
+        "S3-PROFILE-COST",
+        "S2-APPEARANCE-TRAIN",
+        "S2-CACHE-VAL"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/v2.waitgreedy.assoc-rank.json --config configs/mot.trained.crops.local.json --case crops-road-wait-static-greedy --case crops-road-wait-aged-greedy --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --output ../artifacts/dev/wait-greedy-r{attempt}",
+      "artifacts": [
+        "artifacts/dev/wait-greedy/results.json"
+      ],
+      "stale_after_s": 10800,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Exploratory mechanism check after the registered factorized workload showed no effective change"
+    },
+    {
+      "id": "S8-ROAD-EPISODES-V1",
+      "priority": "P1",
+      "goal": "GT-defined road service episodes for the paced V1 reference",
+      "executor": "cpu",
+      "deps": [
+        "S3-DEV-PACED-REF"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_episodes --tracks ../artifacts/dev/paced-ref-r1/paced-reference-full.tracks.jsonl --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --output ../artifacts/road/episodes-v1.json --include-episodes",
+      "artifacts": [
+        "artifacts/road/episodes-v1.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S8-ROAD-EPISODES-V2",
+      "priority": "P1",
+      "goal": "GT-defined road service episodes for the paced final V2 system",
+      "executor": "cpu",
+      "deps": [
+        "S3-DEV-PACED-V2-200"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_episodes --tracks ../artifacts/dev/paced-v2-200-r2/paced-v2-200.tracks.jsonl --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --output ../artifacts/road/episodes-v2.json --include-episodes",
+      "artifacts": [
+        "artifacts/road/episodes-v2.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S8-ROAD-COMPARE",
+      "priority": "P1",
+      "goal": "Paired paced road observation/deadline comparison with service episodes",
+      "executor": "cpu",
+      "deps": [
+        "S3-DEV-PACED-REF",
+        "S3-DEV-PACED-V2-200"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_compare --baseline ../artifacts/dev/paced-ref-r1/paced-reference-full.tracks.jsonl --candidate ../artifacts/dev/paced-v2-200-r2/paced-v2-200.tracks.jsonl --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --output ../artifacts/road/paired-road.json --service-episodes",
+      "artifacts": [
+        "artifacts/road/paired-road.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S8-ROAD-SERVICE-CURVE",
+      "priority": "P1",
+      "goal": "Pedestrian road service curve under the shared 400 ms horizon",
+      "executor": "cpu",
+      "deps": [
+        "S8-ROAD-EPISODES-V1",
+        "S8-ROAD-EPISODES-V2",
+        "S8-ROAD-COMPARE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_service_curve --baseline ../artifacts/road/episodes-v1.json --candidate ../artifacts/road/episodes-v2.json --paired-report ../artifacts/road/paired-road.json --unit service_ms --kind reappeared_after_annotated_occlusion --stratum all --stratum class:pedestrian --output ../artifacts/road/pedestrian-service-curve.json",
+      "artifacts": [
+        "artifacts/road/pedestrian-service-curve.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S8-ROAD-FAILURE",
+      "priority": "P1",
+      "goal": "400 ms failure attribution from the paired paced tracks",
+      "executor": "cpu",
+      "deps": [
+        "S3-DEV-PACED-REF",
+        "S3-DEV-PACED-V2-200"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_failure_audit --reference ../artifacts/dev/paced-ref-r1/paced-reference-full.tracks.jsonl --candidate ../artifacts/dev/paced-v2-200-r2/paced-v2-200.tracks.jsonl --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --horizon-ms 400 --output ../artifacts/road/service-failure-400ms.json --include-episodes",
+      "artifacts": [
+        "artifacts/road/service-failure-400ms.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S9-FINAL-EVAL",
+      "priority": "P0",
+      "goal": "Sealed final evaluation on 100 held-out final sequences (cached value scheduling + paced final system)",
+      "executor": "gpu",
+      "deps": [
+        "S3-DEV-PACED-V2-150"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/v2.final.assoc-rank.json --config configs/mot.trained.crops.local.json --case crops-value --case paced-v2-200 --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --split-policy ../data/prepared/sequence-policy.json --evaluation-role final --final-seal ../artifacts/final/seal-plan/final-seal.json --output ../artifacts/final/eval",
+      "artifacts": [
+        "artifacts/final/eval/results.json"
+      ],
+      "stale_after_s": 14400,
+      "min_free_mib": 6000,
+      "max_attempts": 1,
+      "note": "Seal ec6ed8bf... created 2026-12-03 14:10 before any final-split metric; no rerun to avoid final-set reuse"
+    },
+    {
+      "id": "S10-ROAD-INDEX",
+      "priority": "P1",
+      "goal": "Video-isolated BDD drivable keyframe index",
+      "executor": "cpu",
+      "deps": [
+        "S1-BDD-EXTRA-PREP"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road index --root ../data/raw/bdd100k --video-policy ../data/prepared/sequence-policy.json --output ../artifacts/road/road-index.json",
+      "artifacts": [
+        "artifacts/road/road-index.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 3
+    },
+    {
+      "id": "S10-ROAD-PATCHES-TRAIN",
+      "priority": "P1",
+      "goal": "Frozen DINO patch features on the official 1400-video train split",
+      "executor": "gpu",
+      "deps": [
+        "S10-ROAD-INDEX"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road extract-patches --root ../data/raw/bdd100k --index ../artifacts/road/road-index.json --backbone-manifest ../weights/road-dino-manifest.json --device cuda:0 --role train --video-policy ../data/prepared/sequence-policy.json --output ../artifacts/road/road-patches-train.json",
+      "artifacts": [
+        "artifacts/road/road-patches-train.json"
+      ],
+      "stale_after_s": 14400,
+      "min_free_mib": 6000,
+      "max_attempts": 3
+    },
+    {
+      "id": "S10-ROAD-HEAD",
+      "priority": "P1",
+      "goal": "Lightweight linear drivable head on frozen patches",
+      "executor": "cpu",
+      "deps": [
+        "S10-ROAD-PATCHES-TRAIN"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road train-head --root ../data/raw/bdd100k --index ../artifacts/road/road-index.json --feature-manifest ../artifacts/road/road-patches-train.json --output ../artifacts/road/road-head.json --epochs 4 --seed 19",
+      "artifacts": [
+        "artifacts/road/road-head.json"
+      ],
+      "stale_after_s": 7200,
+      "max_attempts": 2
+    },
+    {
+      "id": "S10-ROAD-PATCHES-DEV",
+      "priority": "P1",
+      "goal": "Frozen patches on held-out development videos",
+      "executor": "gpu",
+      "deps": [
+        "S10-ROAD-INDEX"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road extract-patches --root ../data/raw/bdd100k --index ../artifacts/road/road-index.json --backbone-manifest ../weights/road-dino-manifest.json --device cuda:0 --role development --video-policy ../data/prepared/sequence-policy.json --output ../artifacts/road/road-patches-dev.json",
+      "artifacts": [
+        "artifacts/road/road-patches-dev.json"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 3
+    },
+    {
+      "id": "S10-ROAD-SEMANTIC-AUDIT",
+      "priority": "P1",
+      "goal": "Held-out drivable IoU, boundary, calibration and abstention audit",
+      "executor": "cpu",
+      "deps": [
+        "S10-ROAD-PATCHES-DEV",
+        "S10-ROAD-HEAD"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road_semantic_audit --root ../data/raw/bdd100k --index ../artifacts/road/road-index.json --policy ../data/prepared/sequence-policy.json --feature-manifest ../artifacts/road/road-patches-dev.json --head ../artifacts/road/road-head.json --output ../artifacts/road/road-semantic-dev.json --with-conditions",
+      "artifacts": [
+        "artifacts/road/road-semantic-dev.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 3
+    },
+    {
+      "id": "S10-ROAD-CONTEXT",
+      "priority": "P1",
+      "goal": "Verified development road-context sidecar",
+      "executor": "gpu",
+      "deps": [
+        "S10-ROAD-HEAD"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2.road export-context --head ../artifacts/road/road-head.json --backbone-manifest ../weights/road-dino-manifest.json --source ../data/raw/bdd100k/images/track/val --policy ../data/prepared/sequence-policy.json --role development --device cuda:0 --output ../artifacts/road/road-context-dev.json",
+      "artifacts": [
+        "artifacts/road/road-context-dev.json"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 4
+    },
+    {
+      "id": "S11-DEMO-NORMAL",
+      "priority": "P1",
+      "goal": "Real road V1 vs final-system side-by-side video: normal (b1d0091f-75824d0d)",
+      "executor": "gpu",
+      "deps": [
+        "S10-ROAD-SEMANTIC-AUDIT"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.demo compare --baseline-config configs/demo.baseline.local.json --adaptive-config configs/demo.adaptive.local.json --source ../data/raw/bdd100k/images/track/val/b1d0091f-75824d0d --source-kind sequence --render --output ../artifacts/final_delivery/videos/normal",
+      "artifacts": [
+        "artifacts/final_delivery/videos/normal/comparison.mp4"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 4000,
+      "max_attempts": 3
+    },
+    {
+      "id": "S11-DEMO-DENSE",
+      "priority": "P1",
+      "goal": "Real road V1 vs final-system side-by-side video: dense (b1e9ee0e-67e26f2e)",
+      "executor": "gpu",
+      "deps": [
+        "S10-ROAD-SEMANTIC-AUDIT"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.demo compare --baseline-config configs/demo.baseline.local.json --adaptive-config configs/demo.adaptive.local.json --source ../data/raw/bdd100k/images/track/val/b1e9ee0e-67e26f2e --source-kind sequence --render --output ../artifacts/final_delivery/videos/dense",
+      "artifacts": [
+        "artifacts/final_delivery/videos/dense/comparison.mp4"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 4000,
+      "max_attempts": 3
+    },
+    {
+      "id": "S11-DEMO-OCCLUSION",
+      "priority": "P1",
+      "goal": "Real road V1 vs final-system side-by-side video: occlusion (b24071b8-b3ee1196)",
+      "executor": "gpu",
+      "deps": [
+        "S10-ROAD-SEMANTIC-AUDIT"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.demo compare --baseline-config configs/demo.baseline.local.json --adaptive-config configs/demo.adaptive.local.json --source ../data/raw/bdd100k/images/track/val/b24071b8-b3ee1196 --source-kind sequence --render --output ../artifacts/final_delivery/videos/occlusion",
+      "artifacts": [
+        "artifacts/final_delivery/videos/occlusion/comparison.mp4"
+      ],
+      "stale_after_s": 3600,
+      "min_free_mib": 4000,
+      "max_attempts": 3
+    },
+    {
+      "id": "S12-SEED37-VALUE-MINE",
+      "priority": "P2",
+      "goal": "Seed-37 counterfactual value mining (same 24 registered sequences)",
+      "executor": "gpu",
+      "deps": [
+        "S2-APPEARANCE-TRAIN",
+        "S3-PROFILE-COST"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 mine-value --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-train.cache.jsonl --cache-pin ../artifacts/cache/mot-train.cache.jsonl.pin.json --role train --observation-policy selective --sequence 00982f76-83a093ef --sequence 03d75135-7b1b9a45 --sequence 02645e20-f0955341 --sequence 0128cdde-289cd9e9 --sequence 0355243b-d696291a --sequence 00495359-27ce9c7e --sequence 02e67bab-27594c1d --sequence 012d563d-30edbc0f --sequence 02d5e1be-66fb59af --sequence 0391b282-fbb1dba1 --sequence 013b7dd3-80000bcd --sequence 0320e1b6-18e26ab2 --sequence 0390cdb2-1f193811 --sequence 035b1b38-07da7a0c --sequence 036bac72-8dd5fedc --sequence 031637c4-9b8207b3 --sequence 0168e22b-fe7ec19d --sequence 03b8bba0-42ab17fb --sequence 031637c4-ce5604cc --sequence 021a0cdd-baff0e6d --sequence 0379e014-116dc5cd --sequence 02b7b9ee-74fb981c --sequence 00c87627-b7f6f46c --sequence 03d8474d-948d50c6 --interventions-per-frame 4 --seed 37 --output ../artifacts/v2/value-train-seed37.jsonl",
+      "artifacts": [
+        "artifacts/v2/value-train-seed37.jsonl"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S12-SEED37-VALUE-TRAIN",
+      "priority": "P2",
+      "goal": "Seed-37 single-frame value model",
+      "executor": "gpu",
+      "deps": [
+        "S12-SEED37-VALUE-MINE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 train-value --input ../artifacts/v2/value-train-seed37.jsonl --policy ../data/prepared/sequence-policy.json --output ../runs/v2/value-seed37.json",
+      "artifacts": [
+        "runs/v2/value-seed37.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S12-SEED37-CROPS",
+      "priority": "P2",
+      "goal": "Crops-full/random/value comparison with the seed-37 value model (same cache/config)",
+      "executor": "gpu",
+      "deps": [
+        "S12-SEED37-VALUE-TRAIN"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/v2.seed37.assoc-rank.json --config configs/mot.trained.crops.local.json --case crops-full --case crops-random --case crops-value --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --output ../artifacts/dev/seed37-crops-r{attempt}",
+      "artifacts": [
+        "artifacts/dev/seed37-crops-r*"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Only the counterfactual mining/fit seed changes; cache, encoder, detector and evaluation config remain at the cache-bound seed 19"
+    },
+    {
+      "id": "S12-SEED73-VALUE-MINE",
+      "priority": "P2",
+      "goal": "Seed-73 counterfactual value mining (same 24 registered sequences)",
+      "executor": "gpu",
+      "deps": [
+        "S2-APPEARANCE-TRAIN",
+        "S3-PROFILE-COST"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 mine-value --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --policy ../data/prepared/sequence-policy.json --detector-config configs/mot.trained.selective.local.json --detection-cache ../artifacts/cache/mot-train.cache.jsonl --cache-pin ../artifacts/cache/mot-train.cache.jsonl.pin.json --role train --observation-policy selective --sequence 00982f76-83a093ef --sequence 03d75135-7b1b9a45 --sequence 02645e20-f0955341 --sequence 0128cdde-289cd9e9 --sequence 0355243b-d696291a --sequence 00495359-27ce9c7e --sequence 02e67bab-27594c1d --sequence 012d563d-30edbc0f --sequence 02d5e1be-66fb59af --sequence 0391b282-fbb1dba1 --sequence 013b7dd3-80000bcd --sequence 0320e1b6-18e26ab2 --sequence 0390cdb2-1f193811 --sequence 035b1b38-07da7a0c --sequence 036bac72-8dd5fedc --sequence 031637c4-9b8207b3 --sequence 0168e22b-fe7ec19d --sequence 03b8bba0-42ab17fb --sequence 031637c4-ce5604cc --sequence 021a0cdd-baff0e6d --sequence 0379e014-116dc5cd --sequence 02b7b9ee-74fb981c --sequence 00c87627-b7f6f46c --sequence 03d8474d-948d50c6 --interventions-per-frame 4 --seed 73 --output ../artifacts/v2/value-train-seed73.jsonl",
+      "artifacts": [
+        "artifacts/v2/value-train-seed73.jsonl"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 2
+    },
+    {
+      "id": "S12-SEED73-VALUE-TRAIN",
+      "priority": "P2",
+      "goal": "Seed-73 single-frame value model",
+      "executor": "gpu",
+      "deps": [
+        "S12-SEED73-VALUE-MINE"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense.v2 train-value --input ../artifacts/v2/value-train-seed73.jsonl --policy ../data/prepared/sequence-policy.json --output ../runs/v2/value-seed73.json",
+      "artifacts": [
+        "runs/v2/value-seed73.json"
+      ],
+      "stale_after_s": 3600,
+      "max_attempts": 2
+    },
+    {
+      "id": "S12-SEED73-CROPS",
+      "priority": "P2",
+      "goal": "Crops-full/random/value comparison with the seed-73 value model",
+      "executor": "gpu",
+      "deps": [
+        "S12-SEED73-VALUE-TRAIN"
+      ],
+      "autostart": true,
+      "cwd": "repo",
+      "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/v2.seed73.assoc-rank.json --config configs/mot.trained.crops.local.json --case crops-full --case crops-random --case crops-value --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --split-policy ../data/prepared/sequence-policy.json --evaluation-role development --output ../artifacts/dev/seed73-crops-r{attempt}",
+      "artifacts": [
+        "artifacts/dev/seed73-crops-r*"
+      ],
+      "stale_after_s": 7200,
+      "min_free_mib": 6000,
+      "max_attempts": 2,
+      "note": "Only counterfactual mining/fit seed changes; cache/config fixed at cache-bound seed 19"
+    }
+  ],
+  "effective_sha": "454f8a4bbf1275e0fa6af3874a6c264409747136",
+  "fix_branch": "server-fixes-2aba0df",
+  "fix_note": "digest_file coerces str to Path (association mining config path); regression test added"
+}

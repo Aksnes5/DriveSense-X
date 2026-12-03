@@ -1,0 +1,14 @@
+{
+  "artifacts": [
+    "artifacts/final/eval/results.json"
+  ],
+  "attempt": 1,
+  "cmd": "../repo/.venv/bin/python -m drivesense run-experiments --matrix ../artifacts/matrices/v2.final.assoc-rank.json --config configs/mot.trained.crops.local.json --case crops-value --case paced-v2-200 --source ../data/raw/bdd100k/images/track/val --source-kind mot --ground-truth ../data/raw/bdd100k/labels/box_track_20/val --cache ../artifacts/cache/mot-val.cache.jsonl --cache-pin ../artifacts/cache/mot-val.cache.jsonl.pin.json --split-policy ../data/prepared/sequence-policy.json --evaluation-role final --final-seal ../artifacts/final/seal-plan/final-seal.json --output ../artifacts/final/eval",
+  "completed_at": "2026-12-03T08:32:51+00:00",
+  "exit_code": 0,
+  "git_sha": "454f8a4bbf1275e0fa6af3874a6c264409747136",
+  "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/server_execution/logs/S9-FINAL-EVAL.attempt1.log",
+  "reason": "Sealed final evaluation on 100 held-out final sequences (cached value scheduling + paced final system)",
+  "status": "COMPLETED",
+  "task": "S9-FINAL-EVAL"
+}

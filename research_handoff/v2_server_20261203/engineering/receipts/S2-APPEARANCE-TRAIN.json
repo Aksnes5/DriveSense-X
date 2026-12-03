@@ -1,0 +1,14 @@
+{
+  "artifacts": [
+    "runs/appearance-dinov2-proj"
+  ],
+  "attempt": 1,
+  "cmd": "../repo/.venv/bin/python -m drivesense.learning train-appearance --root ../data/raw/bdd100k --index ../data/prepared/reid-train.jsonl --output ../runs/appearance-dinov2-proj --backbone dinov2 --backbone-path ../weights/dinov2-base --mode projection --device cuda:0 --epochs 10 --identities-per-batch 16 --accumulate 2 --workers 8 --seed 19",
+  "completed_at": "2026-12-02T21:09:46+00:00",
+  "exit_code": 0,
+  "git_sha": "2aba0df75d2bc15535af84fb92337dca9423fd35",
+  "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/server_execution/logs/S2-APPEARANCE-TRAIN.attempt1.log",
+  "reason": "Train DINOv2 projection head on BDD MOT train crops (10 epochs, frozen backbone)",
+  "status": "COMPLETED",
+  "task": "S2-APPEARANCE-TRAIN"
+}

@@ -1,0 +1,1204 @@
+{
+  "checkpoint": {
+    "calibration_data_sha256": "a5aedb78c93ecd9adae885075ab774e6928d4b6f7ff76bf1e2feb843b8b6b16f",
+    "calibration_scale": 1.6895618438720703,
+    "calibration_sequences": [
+      "00091078-84635cf2",
+      "00268999-cb063914",
+      "002b562f-e0ac84fe",
+      "002e6895-442e6bc1",
+      "0030f434-3eb4a3a9",
+      "0049e5b8-afda7206",
+      "00618cec-3bc5573e",
+      "0062298d-2d787502",
+      "006a7635-c42f9f97",
+      "0070bc56-4c0bb2d5",
+      "00721168-56efa5c2",
+      "0081da60-5fa22cc6",
+      "009aecce-ab411438",
+      "00a0f008-a315437f",
+      "00a1176f-0652080e",
+      "00a820ef-d655700e",
+      "00b04b30-2e874876",
+      "00c50078-6298b9c1",
+      "00cf8e3d-3d27efb0",
+      "00d8d95a-74aa476a",
+      "00dc5030-237e7f71",
+      "00edfec7-4d92adef",
+      "01041028-15488454",
+      "01041028-187a2d1f",
+      "010526ea-7a0c620d",
+      "011c1a10-d1b6a6a2",
+      "01213e45-5edb70f0",
+      "0128cdde-ba330f54",
+      "012a9c41-edad898c",
+      "012d563d-30edbc0f",
+      "0133af9c-0fe68717",
+      "0133af9c-7a0eae36",
+      "014d895c-70b158b8",
+      "014f61f0-c93a2f84",
+      "01551335-542af6dd",
+      "015f23ad-5049df48",
+      "0171a405-03235e12",
+      "01746216-721df8d4",
+      "018bf09d-cd788942",
+      "01981fe5-b484769f",
+      "019b6143-8c8d343e",
+      "019c8305-0bb153d0",
+      "019cd27a-04f32671",
+      "019cd27a-9ad90d04",
+      "01a78dfd-ba2fca5e",
+      "01a842a8-2cf8634e",
+      "01bfe142-2d54e71b",
+      "01d373c7-45710346",
+      "01ed3f01-c4dd8d1d",
+      "01ef5ee9-5fb62089",
+      "02097021-05dcbf23",
+      "020cc8f8-8b679d0b",
+      "021329f5-28a4b3ef",
+      "021c4a16-f4d18785",
+      "022752db-62708ac2",
+      "022bf1ed-b3675f44",
+      "0245bba2-838a71a5",
+      "0245bba2-d34755ef",
+      "024839c5-669231df",
+      "02494b7b-589045ab",
+      "0263b4e2-dcbc1fb8",
+      "026ebbcd-610bf3b0",
+      "02740cb3-7fd9b733",
+      "028357c9-e07642f7",
+      "028b5d16-af6a6275",
+      "0293224c-713dea0d",
+      "02ac138c-6bc72d56",
+      "02c0b2f1-6a191bd8",
+      "02cc2722-4d53046c",
+      "02d478d1-23e4ee82",
+      "02d5e1be-66fb59af",
+      "02d5e1be-8b51b241",
+      "02d5e1be-98109303",
+      "02f101f6-56ba9106",
+      "02f94134-4bd5b308",
+      "03026971-7ff209ef",
+      "0309a59f-1c34bcb8",
+      "0309a59f-635b25c2",
+      "0314ed72-c5a4a711",
+      "0315cc1f-d0c40c17",
+      "031637c4-10cdaf09",
+      "03370efc-c690f4d8",
+      "034ebec5-b2b76478",
+      "035268c2-5cf95581",
+      "03565f44-3a70c0ee",
+      "03567106-32193027",
+      "03626025-d90d48fc",
+      "036605bd-a83a10e2",
+      "036f7358-e26ae65d",
+      "0375374a-594dd8ca",
+      "03793f54-c5de387b",
+      "0386df8d-bf0099c3",
+      "0391b282-4d7145fe",
+      "0391b282-fbb1dba1",
+      "03954613-c7f9144f",
+      "039f729b-913a68c6",
+      "03b58b4e-db439f75",
+      "03c239e4-54df0d61",
+      "03c28a8d-9fd776c9",
+      "03d75135-70681f68"
+    ],
+    "checkpoint_sha256": "b501d6b65324ea8f91774a0db4f84f4f55d522b4be49afa6ed6ea5719206f783",
+    "contract": {
+      "appearance_precision": "fp32",
+      "appearance_sha256": "d1e05585acf50e2b1b7d7fd92e2a512d708b26376cf398d8589a479e99e1c04c",
+      "camera_motion": "none",
+      "detector": {
+        "batch_size": 1,
+        "cache_version": 2,
+        "fps": 5,
+        "frame_stride": 1,
+        "model": {
+          "backend": "pytorch",
+          "sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
+        },
+        "options": {
+          "adaptive_resolution": null,
+          "class_space": "coco",
+          "confidence": 0.1,
+          "iou": 0.7,
+          "kind": "yolo",
+          "max_detections": 300,
+          "resolution": 640,
+          "small_object_area": 0.003,
+          "small_object_fraction": 0.25,
+          "strong_at_detections": 60
+        },
+        "perturbation": {},
+        "precision": "fp32",
+        "preprocessing": "rgb-uint8-to-bgr-ultralytics-rect-false-v1"
+      },
+      "protocol": "drivesense-v2-research-v1",
+      "tracker": {
+        "ambiguity_margin": 0.18,
+        "confirm_hits": 1,
+        "feature_batch_size": 32,
+        "feature_interval": 3,
+        "gate_threshold": 13.28,
+        "high_confidence": 0.5,
+        "history_size": 32,
+        "low_confidence": 0.1,
+        "low_max_cost": 0.52,
+        "max_cost": 0.65,
+        "max_feature_age": 1.0,
+        "max_lost_seconds": 1.5,
+        "memory_capacity": 6,
+        "memory_ema_alpha": 0.85,
+        "memory_half_life": 4.0,
+        "memory_pending_seconds": 0.6,
+        "memory_policy": "diversity",
+        "memory_redundancy": 0.95,
+        "memory_top_k": 3,
+        "memory_update_interval": 0.0,
+        "memory_write": "original",
+        "min_feature_quality": 0.3,
+        "min_iou": 0.06,
+        "recovery_iou": 0.55,
+        "recovery_similarity": 0.82
+      }
+    },
+    "data_sha256": "d405f9732745f4cdccbc52ddd28230ca70cec7aeb453a48a4dcf74089a19bdc7",
+    "feature_order": [
+      "last_observation_age",
+      "predict_dt",
+      "kf_vx",
+      "kf_vy",
+      "kf_vw",
+      "kf_vh",
+      "observed_vx",
+      "observed_vy",
+      "previous_observation_dt",
+      "log_relative_sigma_x",
+      "log_relative_sigma_y",
+      "occlusion_proxy",
+      "road_probability",
+      "road_known"
+    ],
+    "protocol": "drivesense-v2-motion-center-v1",
+    "split_policy_sha256": "eae1e49c93cf7188f36dfc31a81e9c766332215d889b3012b2a3dd735c149a26",
+    "training_sequences": [
+      "00067cfb-caba8a02",
+      "00091078-59817bb0",
+      "00091078-7cff8ea6",
+      "00091078-c1d32eea",
+      "000d4f89-3bcbe37a",
+      "000e0252-8523a4a9",
+      "001c5339-08faca55",
+      "00211b17-ad3e206b",
+      "00268999-0b20ef00",
+      "002cd38e-ebe888e1",
+      "00322f82-286ab9b3",
+      "003baca5-70c87fc6",
+      "003e23ee-07d32feb",
+      "004071a4-049b7b85",
+      "004071a4-ef4bf541",
+      "00423ac5-1fa7ff43",
+      "00488b40-0a8cf1a0",
+      "0048f391-2c5344eb",
+      "00495359-27ce9c7e",
+      "0052b279-87c692aa",
+      "0062298d-cbbec2cd",
+      "0062f18d-f8cd3a65",
+      "006bb043-fe4bbaf6",
+      "006fdb67-a1455b77",
+      "0070bc56-49cf077c",
+      "0070bc56-8d8cfd82",
+      "0071d9c5-be7394cc",
+      "007aeb45-eef41701",
+      "007aeb45-f9f5ac8c",
+      "007c01ea-63aa326c",
+      "007c01ea-a02f29ef",
+      "007eddfc-bcaeb35b",
+      "0081c36b-30bff234",
+      "0081e27b-17bf4a9e",
+      "0081e3ea-2c0ec19d",
+      "0081e3ea-4551210e",
+      "00831388-d801f28b",
+      "0088cf04-319858ad",
+      "008d2a0a-ac995caf",
+      "0090c713-683fc99a",
+      "009215e2-d6d2d61b",
+      "0094ffe5-596e38bd",
+      "0096bcca-095d2c02",
+      "0096bcca-369281bd",
+      "00982f76-83a093ef",
+      "009b0eb2-bbef939f",
+      "009bd04d-0f1f9967",
+      "009deddd-c8963379",
+      "00a2e3ca-5c856cde",
+      "00a9cd6b-b39be004",
+      "00adbb3f-7757d4ea",
+      "00be7020-457a6db4",
+      "00beeb02-50440dcd",
+      "00c17a92-d4803287",
+      "00c41a61-4ba25ad4",
+      "00cb28b9-08a22af7",
+      "00cf8e3d-a7b4978c",
+      "00d15d58-9197cde5",
+      "00d7268f-fd4487be",
+      "00e02d60-54df99d1",
+      "00e42886-bd5ed543",
+      "00e5e793-f94de032",
+      "00eb41b2-6bbff2ca",
+      "00fbb190-8834f55b",
+      "00ffeef4-75f6b5ec",
+      "010526ea-98dc9803",
+      "01079b7f-2af154e7",
+      "010a3063-55852e55",
+      "010fc651-6bcbfd89",
+      "0111122b-276d22b9",
+      "0111523e-a2170455",
+      "011f8481-b14725fa",
+      "0128cdde-1f72dcf1",
+      "0128cdde-289cd9e9",
+      "0128cdde-ea132b68",
+      "012979cd-e13274a9",
+      "012a9c41-692c9f06",
+      "012a9c41-cef5b320",
+      "012f3428-f991fd5e",
+      "012fdff1-9d1d0d1d",
+      "0135988f-6e5c56c0",
+      "0135988f-d72fb455",
+      "013645c8-bb313ab4",
+      "013ae324-9d336f91",
+      "013b7dd3-0b902c12",
+      "014070bf-4de0af14",
+      "0141ab5f-fc9afdd2",
+      "014474aa-accf35e1",
+      "01460ec4-0233fef9",
+      "01460ec4-41af799a",
+      "01460ec4-ae03e419",
+      "014b8fc3-532a0660",
+      "014e76d7-a0c222bc",
+      "014f813e-f026867d",
+      "0153f03b-3b26c404",
+      "015b88d3-888cc0b1",
+      "01638325-c0f998fd",
+      "01638325-eb95ed3a",
+      "01688cf2-237fbd49",
+      "016c5aac-f5e49c84",
+      "017b02cb-477b66fa",
+      "017b02cb-8a659756",
+      "017bec14-8512b7fd",
+      "017e2d3b-acac71ff",
+      "0184a4be-c7a32fbc",
+      "019539db-cc36496e",
+      "01983d1d-10abe0ba",
+      "019cd27a-b3c5617d",
+      "019cd27a-d1b82c8d",
+      "019d0e2f-26b8c896",
+      "019efe88-bbc2a4ac",
+      "01a4075d-544ddc3c",
+      "01a4deab-9d5e5a17",
+      "01a4deab-fd589c6f",
+      "01a8723d-89a1953a",
+      "01ab0f6d-a46b9d78",
+      "01ad8d8a-49bb0c93",
+      "01c5cd64-6e208afd",
+      "01c5cd64-76bf9abb",
+      "01c5fd90-949d2d90",
+      "01c71072-718028b8",
+      "01c88f41-3ddab5b5",
+      "01ccbe43-9852f803",
+      "01cde341-bde786dc",
+      "01ce75e2-df9688eb",
+      "01d07f62-d1b665f0",
+      "01d3a4d7-7940d3f0",
+      "01d933a6-c1f361fb",
+      "01dd2e02-88356eaa",
+      "01eb2be1-ca02b2ac",
+      "01ec6367-7092c37b",
+      "01fa77d0-e86c6400",
+      "0204aad7-05dbee41",
+      "0204aad7-9e1e915e",
+      "0204aad7-ce83492d",
+      "02065c11-dbd5d35b",
+      "020c83ef-ae7ac282",
+      "0210494e-d9c8ceee",
+      "02124b78-5bae69c1",
+      "02172d82-354cb4fd",
+      "02188a44-65ad27f3",
+      "021c4a16-f3a34ff5",
+      "0224ccfa-4551648a",
+      "0226f407-491ed238",
+      "022752db-86f73c57",
+      "022ba62d-853f4ad1",
+      "023b022b-be4d30c6",
+      "0242c15e-794a65c9",
+      "024512c0-bf32188b",
+      "0245bba2-e3e6e1c0",
+      "024dd592-94359ff1",
+      "02504d95-8ede0c80",
+      "02522f64-cf006cd5",
+      "02645e20-f0955341",
+      "02669bf6-e34063e6",
+      "026e1e49-771df1d9",
+      "026ebbcd-0c0ee998",
+      "02778d17-efa6d1ee",
+      "0279c7c7-022be97f",
+      "027f59e6-ef850020",
+      "028258e3-9d6e3ffa",
+      "0282c435-23183908",
+      "02858212-eea55b78",
+      "028b5d16-45f7e11a",
+      "028f6a10-087ef8f4",
+      "0292ca07-128d078f",
+      "0292ca07-bac7cf32",
+      "0294d2b2-7f831a57",
+      "029968d6-9eea29a2",
+      "029ae5bb-c8d1a298",
+      "029ce269-29702a45",
+      "02a0f142-1b621396",
+      "02a26ce5-597cae3f",
+      "02a39657-a59abfc7",
+      "02a70c1f-6f18e57f",
+      "02a79112-1c04010d",
+      "02a88cd9-89d23c1c",
+      "02b3fce2-28a8c45f",
+      "02b6d2a0-54fc4ce8",
+      "02b7b9ee-a2aba88b",
+      "02c26e9d-e59d7856",
+      "02cdc06d-5502f174",
+      "02d338b7-431f2064",
+      "02d3b618-93ba27d9",
+      "02d478d1-cfb83eb8",
+      "02d5e1be-7ec9c0bd",
+      "02da8a10-630b1157",
+      "02dd2f2f-8ef6744a",
+      "02ddd956-1bee234c",
+      "02dff71f-e68c99ab",
+      "02e67bab-27594c1d",
+      "02ef72c1-0baf95e4",
+      "02ef72c1-3f5a958d",
+      "02ef72c1-4af36cad",
+      "02f08b1d-16200b45",
+      "02f19914-c71b31e6",
+      "02f767b2-c435cd50",
+      "02f98d04-38964dcb",
+      "0308ce2b-1bfd979e",
+      "03112119-0aafd3ad",
+      "032164cf-79aca73b",
+      "032164cf-ac289fb1",
+      "03308363-7e721510",
+      "03308a40-a8782316",
+      "0334d6ba-b42d12c0",
+      "033f35bd-393e555c",
+      "034114c8-3b152a80",
+      "03453b56-edfdacdd",
+      "034ba984-81e22d48",
+      "034d18b7-99c481df",
+      "034daca2-a038e325",
+      "034fbacd-2017ee15",
+      "03534ec1-78720606",
+      "0355243b-d696291a",
+      "035d6940-18869b73",
+      "03626025-2af8b800",
+      "03626025-6e619fb2",
+      "0362e378-c7660e29",
+      "036c5e73-c37fa9ed",
+      "036db23c-3aec9eee",
+      "0375374a-c7cb24f2",
+      "037795d6-d456ac0c",
+      "03793f54-b62cba93",
+      "0386df8d-c884dc14",
+      "038c1daf-abd51f45",
+      "038fbb3b-7ba9ebcc",
+      "03935c73-98cac3ec",
+      "0396011e-8f9b797e",
+      "039f729b-17136fb4",
+      "039f729b-8878b974",
+      "03a041fd-2061eec6",
+      "03a1130c-86adf6ea",
+      "03a2213e-c93f1fdf",
+      "03a5976c-6d4c6239",
+      "03ad8825-8da3b6c3",
+      "03af7994-899a5283",
+      "03afa5eb-b47a1969",
+      "03afe274-4135849f",
+      "03b1b4bd-011e9eeb",
+      "03b3c151-f37ef8b1",
+      "03b540ad-9e70a0ad",
+      "03b997fa-922d0c49",
+      "03bf498b-044cb72c",
+      "03c8da12-b57178f9",
+      "03ce2158-f4a18cf7",
+      "03d17a3b-11512102",
+      "03d2cdb0-54dbfe5c",
+      "03d75135-7b1b9a45",
+      "03d75135-d72b88f4",
+      "03d93dd6-990f83bb"
+    ]
+  },
+  "input_identity": {
+    "detector_cache_sha256": "8d1c5be57d2142560702913b6588cf2db4e44f5cc7da31a09d50b822f032df81",
+    "input_contract": {
+      "appearance_precision": "fp32",
+      "appearance_sha256": "d1e05585acf50e2b1b7d7fd92e2a512d708b26376cf398d8589a479e99e1c04c",
+      "camera_motion": "none",
+      "detector": {
+        "batch_size": 1,
+        "cache_version": 2,
+        "fps": 5,
+        "frame_stride": 1,
+        "model": {
+          "backend": "pytorch",
+          "sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
+        },
+        "options": {
+          "adaptive_resolution": null,
+          "class_space": "coco",
+          "confidence": 0.1,
+          "iou": 0.7,
+          "kind": "yolo",
+          "max_detections": 300,
+          "resolution": 640,
+          "small_object_area": 0.003,
+          "small_object_fraction": 0.25,
+          "strong_at_detections": 60
+        },
+        "perturbation": {},
+        "precision": "fp32",
+        "preprocessing": "rgb-uint8-to-bgr-ultralytics-rect-false-v1"
+      },
+      "protocol": "drivesense-v2-research-v1",
+      "tracker": {
+        "ambiguity_margin": 0.18,
+        "confirm_hits": 1,
+        "feature_batch_size": 32,
+        "feature_interval": 3,
+        "gate_threshold": 13.28,
+        "high_confidence": 0.5,
+        "history_size": 32,
+        "low_confidence": 0.1,
+        "low_max_cost": 0.52,
+        "max_cost": 0.65,
+        "max_feature_age": 1.0,
+        "max_lost_seconds": 1.5,
+        "memory_capacity": 6,
+        "memory_ema_alpha": 0.85,
+        "memory_half_life": 4.0,
+        "memory_pending_seconds": 0.6,
+        "memory_policy": "diversity",
+        "memory_redundancy": 0.95,
+        "memory_top_k": 3,
+        "memory_update_interval": 0.0,
+        "memory_write": "original",
+        "min_feature_quality": 0.3,
+        "min_iou": 0.06,
+        "recovery_iou": 0.55,
+        "recovery_similarity": 0.82
+      }
+    },
+    "motion_replay_sha256": "c719eef9d87879e0e00d107c5f511498069aaa461ee4175543b1c920d0495f4e",
+    "split_policy_sha256": "eae1e49c93cf7188f36dfc31a81e9c766332215d889b3012b2a3dd735c149a26"
+  },
+  "protocol": "drivesense-v2-held-out-motion-audit-v1",
+  "scope": {
+    "censored_targets": 113232,
+    "label": "retained_visible_annotated_center_with_trusted_identity",
+    "mined_targets": 38916,
+    "observation_policy": "selective",
+    "occlusion_slice_source": "causal_overlap_proxy",
+    "prediction": "one_step_pre_association_image_plane_center",
+    "retained_rows": 38916,
+    "role": "development",
+    "sequences": [
+      "b1c66a42-6f7d68ca",
+      "b1c81faa-3df17267",
+      "b1ca2e5d-84cf9134",
+      "b1cd1e94-549d0bfe",
+      "b1ceb32e-51852abe",
+      "b1d0091f-75824d0d",
+      "b1d0a191-06deb55d",
+      "b1d0a191-28f0e779",
+      "b1d0a191-2ed2269e",
+      "b1d0a191-de8948f6",
+      "b1d10d08-c35503b8",
+      "b1d10d08-da110fcb",
+      "b1d22449-15fb948f",
+      "b1d7b3ac-0bdb47dc",
+      "b1d7b3ac-36f2d3b7",
+      "b1d7b3ac-5744370e",
+      "b1d7b3ac-995f9d8a",
+      "b1d7b3ac-9e14f05f",
+      "b1d7b3ac-afa57f22",
+      "b1d968b9-563405f4",
+      "b1d9e136-6c94ea3f",
+      "b1dac7f7-6b2e0382",
+      "b1db7e22-cfa74dc3",
+      "b1dce572-c6a8cb5e",
+      "b1dd58c1-8b546ba7",
+      "b1df722f-5bcc3db7",
+      "b1e1a7b8-0aec80e8",
+      "b1e1a7b8-a7426a97",
+      "b1e1a7b8-b397c445",
+      "b1e8ad72-c3c79240",
+      "b1e9ee0e-67e26f2e",
+      "b1ebfc3c-740ec84a",
+      "b1ee702d-4a193906",
+      "b1f022d3-45162c67",
+      "b1f0efd9-37a14dda",
+      "b1f0efd9-e900c6e5",
+      "b1f20aa0-3401c3bf",
+      "b1f20aa0-50213047",
+      "b1f20aa0-6ef1db42",
+      "b1f4491b-07b32e8c",
+      "b1f4491b-09593e90",
+      "b1f4491b-97465266",
+      "b1f4491b-cf446195",
+      "b1f6c103-5ce1f3c6",
+      "b1f6c103-8b75ea3e",
+      "b1fc95c9-644e3c3f",
+      "b1ff4656-0435391e",
+      "b200e97a-bf074435",
+      "b202cae2-672e61c5",
+      "b2036451-aa924fd1",
+      "b2064e61-2beadd45",
+      "b206a78b-99f405ab",
+      "b2080dc7-f9b98a5f",
+      "b20b69d2-64b9cdb8",
+      "b20b69d2-7767e6b6",
+      "b20b69d2-bd242bf0",
+      "b20b69d2-ca16c907",
+      "b20b69d2-e31380a7",
+      "b20b69d2-ffc1d6af",
+      "b20b9c19-91e01a50",
+      "b20d494a-cdebe83e",
+      "b20e291a-32ac11c1",
+      "b20eae11-149766ce",
+      "b20eae11-18cd8ca2",
+      "b20ff95c-b9444127",
+      "b2102d00-5eb86b71",
+      "b2102d00-a8c09be1",
+      "b2131b7b-e58faab7",
+      "b214d1e1-f248c616",
+      "b21547c1-73e457f8",
+      "b21547c1-796757ac",
+      "b215943a-10e44587",
+      "b216243d-55963da2",
+      "b21742c2-0e7a2b57",
+      "b21c86ac-0dc77d82",
+      "b22a4d9f-48b2e986",
+      "b22a4d9f-73cc8810",
+      "b22e02cd-6af68e18",
+      "b232c7c9-d251d9ee",
+      "b2331b83-648e56ca",
+      "b2331b83-a28e6b57",
+      "b23adb0d-8a7aaced",
+      "b23b2649-1a78948d",
+      "b23b2649-6af03cd5",
+      "b23c9e00-b425de1b",
+      "b23f7012-fab06dac",
+      "b24071b8-b3ee1196",
+      "b2408e45-984ba5aa",
+      "b242f6b2-eaa39345",
+      "b242f6b2-f5da110f",
+      "b24380ab-63272e5a",
+      "b24380ab-6dbeb908",
+      "b24ca67a-594d7d3c",
+      "b24d283f-33783d1b",
+      "b24f7455-e8c55d6a",
+      "b2505382-1423f56a",
+      "b2505382-2905b23c",
+      "b251064f-30002542",
+      "b251064f-8d92db81",
+      "b255cd6c-0bdf0ac7"
+    ]
+  },
+  "slices": {
+    "all": {
+      "checkpoint": {
+        "rows": 38916,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.7577603042450406,
+              "inside_rows": 29489,
+              "mean_ellipse_area_px2": 19842.990045285595,
+              "nominal": 0.5,
+              "outside_rows": 9427
+            },
+            "0.9": {
+              "empirical_coverage": 0.8988076883544044,
+              "inside_rows": 34978,
+              "mean_ellipse_area_px2": 65916.98611800447,
+              "nominal": 0.9,
+              "outside_rows": 3938
+            },
+            "0.95": {
+              "empirical_coverage": 0.9206496042758763,
+              "inside_rows": 35828,
+              "mean_ellipse_area_px2": 85759.97616329002,
+              "nominal": 0.95,
+              "outside_rows": 3088
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 0.6178570484014501,
+          "mean_center_error_box_scaled": 0.8310979249327805,
+          "mean_center_error_px": 50.62941439176907,
+          "rmse_center_px": 106.0506627747155
+        }
+      },
+      "kalman": {
+        "rows": 38916,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.4772587110699969,
+              "inside_rows": 18573,
+              "mean_ellipse_area_px2": 3079.8384717725876,
+              "nominal": 0.5,
+              "outside_rows": 20343
+            },
+            "0.9": {
+              "empirical_coverage": 0.6433857539315448,
+              "inside_rows": 25038,
+              "mean_ellipse_area_px2": 10231.001947096318,
+              "nominal": 0.9,
+              "outside_rows": 13878
+            },
+            "0.95": {
+              "empirical_coverage": 0.677459142769041,
+              "inside_rows": 26364,
+              "mean_ellipse_area_px2": 13310.840418868898,
+              "nominal": 0.95,
+              "outside_rows": 12552
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 9.425994771594874,
+          "mean_center_error_box_scaled": 0.8542474483035553,
+          "mean_center_error_px": 53.647079106933646,
+          "rmse_center_px": 108.11133282338578
+        }
+      },
+      "residual_before_calibration": {
+        "rows": 38916,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.6287131257066502,
+              "inside_rows": 24467,
+              "mean_ellipse_area_px2": 7217.652863241592,
+              "nominal": 0.5,
+              "outside_rows": 14449
+            },
+            "0.9": {
+              "empirical_coverage": 0.7872597389248638,
+              "inside_rows": 30637,
+              "mean_ellipse_area_px2": 23976.52382554646,
+              "nominal": 0.9,
+              "outside_rows": 8279
+            },
+            "0.95": {
+              "empirical_coverage": 0.8187377942234556,
+              "inside_rows": 31862,
+              "mean_ellipse_area_px2": 31194.176688788037,
+              "nominal": 0.95,
+              "outside_rows": 7054
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 1.632791829637435,
+          "mean_center_error_box_scaled": 0.8310979249327805,
+          "mean_center_error_px": 50.62941439176907,
+          "rmse_center_px": 106.0506627747155
+        }
+      }
+    },
+    "observation_age_above_0_25s_le_0_60s": {
+      "checkpoint": {
+        "rows": 3889,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.4047312933916174,
+              "inside_rows": 1574,
+              "mean_ellipse_area_px2": 18382.489115421104,
+              "nominal": 0.5,
+              "outside_rows": 2315
+            },
+            "0.9": {
+              "empirical_coverage": 0.7140653124196451,
+              "inside_rows": 2777,
+              "mean_ellipse_area_px2": 61065.307046478505,
+              "nominal": 0.9,
+              "outside_rows": 1112
+            },
+            "0.95": {
+              "empirical_coverage": 0.7703779892003085,
+              "inside_rows": 2996,
+              "mean_ellipse_area_px2": 79447.79616189956,
+              "nominal": 0.95,
+              "outside_rows": 893
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 3.234273505336452,
+          "mean_center_error_box_scaled": 1.3333048754957761,
+          "mean_center_error_px": 94.3846995359897,
+          "rmse_center_px": 122.89645563213082
+        }
+      },
+      "kalman": {
+        "rows": 3889,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.11185394703008486,
+              "inside_rows": 435,
+              "mean_ellipse_area_px2": 3186.658671616844,
+              "nominal": 0.5,
+              "outside_rows": 3454
+            },
+            "0.9": {
+              "empirical_coverage": 0.21162252507071228,
+              "inside_rows": 823,
+              "mean_ellipse_area_px2": 10585.850970060435,
+              "nominal": 0.9,
+              "outside_rows": 3066
+            },
+            "0.95": {
+              "empirical_coverage": 0.2499357161223965,
+              "inside_rows": 972,
+              "mean_ellipse_area_px2": 13772.509641677274,
+              "nominal": 0.95,
+              "outside_rows": 2917
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 30.289698582125677,
+          "mean_center_error_box_scaled": 1.3718603429744685,
+          "mean_center_error_px": 98.99311907389385,
+          "rmse_center_px": 126.14222985667932
+        }
+      },
+      "residual_before_calibration": {
+        "rows": 3889,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.21779377732064797,
+              "inside_rows": 847,
+              "mean_ellipse_area_px2": 6646.781784277044,
+              "nominal": 0.5,
+              "outside_rows": 3042
+            },
+            "0.9": {
+              "empirical_coverage": 0.43995885831833376,
+              "inside_rows": 1711,
+              "mean_ellipse_area_px2": 22080.131149775465,
+              "nominal": 0.9,
+              "outside_rows": 2178
+            },
+            "0.95": {
+              "empirical_coverage": 0.5088711751092826,
+              "inside_rows": 1979,
+              "mean_ellipse_area_px2": 28726.912934052492,
+              "nominal": 0.95,
+              "outside_rows": 1910
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 7.522059232857119,
+          "mean_center_error_box_scaled": 1.3333048754957761,
+          "mean_center_error_px": 94.3846995359897,
+          "rmse_center_px": 122.89645563213082
+        }
+      }
+    },
+    "observation_age_above_0_60s": {
+      "checkpoint": {
+        "rows": 6575,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.4147528517110266,
+              "inside_rows": 2727,
+              "mean_ellipse_area_px2": 78114.9406215299,
+              "nominal": 0.5,
+              "outside_rows": 3848
+            },
+            "0.9": {
+              "empirical_coverage": 0.739467680608365,
+              "inside_rows": 4862,
+              "mean_ellipse_area_px2": 259492.21588111826,
+              "nominal": 0.9,
+              "outside_rows": 1713
+            },
+            "0.95": {
+              "empirical_coverage": 0.7945247148288973,
+              "inside_rows": 5224,
+              "mean_ellipse_area_px2": 337607.15650264797,
+              "nominal": 0.95,
+              "outside_rows": 1351
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 4.850646958438492,
+          "mean_center_error_box_scaled": 3.510746820986271,
+          "mean_center_error_px": 178.3612111306685,
+          "rmse_center_px": 233.5735019236028
+        }
+      },
+      "kalman": {
+        "rows": 6575,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.10920152091254753,
+              "inside_rows": 718,
+              "mean_ellipse_area_px2": 10809.074863999436,
+              "nominal": 0.5,
+              "outside_rows": 5857
+            },
+            "0.9": {
+              "empirical_coverage": 0.20653992395437262,
+              "inside_rows": 1358,
+              "mean_ellipse_area_px2": 35906.96947046053,
+              "nominal": 0.9,
+              "outside_rows": 5217
+            },
+            "0.95": {
+              "empirical_coverage": 0.24547528517110268,
+              "inside_rows": 1614,
+              "mean_ellipse_area_px2": 46716.04433445994,
+              "nominal": 0.95,
+              "outside_rows": 4961
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 31.79040991108242,
+          "mean_center_error_box_scaled": 3.55431687231294,
+          "mean_center_error_px": 182.29495079939926,
+          "rmse_center_px": 236.64290934129113
+        }
+      },
+      "residual_before_calibration": {
+        "rows": 6575,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.21627376425855513,
+              "inside_rows": 1422,
+              "mean_ellipse_area_px2": 27496.33241881854,
+              "nominal": 0.5,
+              "outside_rows": 5153
+            },
+            "0.9": {
+              "empirical_coverage": 0.4573384030418251,
+              "inside_rows": 3007,
+              "mean_ellipse_area_px2": 91340.8391684355,
+              "nominal": 0.9,
+              "outside_rows": 3568
+            },
+            "0.95": {
+              "empirical_coverage": 0.5265399239543727,
+              "inside_rows": 3462,
+              "mean_ellipse_area_px2": 118837.17158725398,
+              "nominal": 0.95,
+              "outside_rows": 3113
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 8.97924573894537,
+          "mean_center_error_box_scaled": 3.510746820986271,
+          "mean_center_error_px": 178.3612111306685,
+          "rmse_center_px": 233.5735019236028
+        }
+      }
+    },
+    "observation_age_le_0_25s": {
+      "checkpoint": {
+        "rows": 28452,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.8852804723745256,
+              "inside_rows": 25188,
+              "mean_ellipse_area_px2": 6576.499572820982,
+              "nominal": 0.5,
+              "outside_rows": 3264
+            },
+            "0.9": {
+              "empirical_coverage": 0.9608814846056516,
+              "inside_rows": 27339,
+              "mean_ellipse_area_px2": 21846.65869696876,
+              "nominal": 0.9,
+              "outside_rows": 1113
+            },
+            "0.95": {
+              "empirical_coverage": 0.970336004498805,
+              "inside_rows": 27608,
+              "mean_ellipse_area_px2": 28423.158269789725,
+              "nominal": 0.95,
+              "outside_rows": 844
+            }
+          },
+          "mean_box_scaled_gaussian_nll": -0.7179308490930593,
+          "mean_center_error_box_scaled": 0.14321045402419094,
+          "mean_center_error_px": 15.131000660427242,
+          "rmse_center_px": 26.66570383418595
+        }
+      },
+      "kalman": {
+        "rows": 28452,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.6122592436384086,
+              "inside_rows": 17420,
+              "mean_ellipse_area_px2": 1279.0809490646627,
+              "nominal": 0.5,
+              "outside_rows": 11032
+            },
+            "0.9": {
+              "empirical_coverage": 0.8033530156052299,
+              "inside_rows": 22857,
+              "mean_ellipse_area_px2": 4249.014940333095,
+              "nominal": 0.9,
+              "outside_rows": 5595
+            },
+            "0.95": {
+              "empirical_coverage": 0.8357233234921974,
+              "inside_rows": 23778,
+              "mean_ellipse_area_px2": 5528.095889397755,
+              "nominal": 0.95,
+              "outside_rows": 4674
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 1.4059971031959957,
+          "mean_center_error_box_scaled": 0.15953519572950473,
+          "mean_center_error_px": 17.719534266167816,
+          "rmse_center_px": 29.507056311447293
+        }
+      },
+      "residual_before_calibration": {
+        "rows": 28452,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.7801911992127091,
+              "inside_rows": 22198,
+              "mean_ellipse_area_px2": 2609.4636163758064,
+              "nominal": 0.5,
+              "outside_rows": 6254
+            },
+            "0.9": {
+              "empirical_coverage": 0.910972866582314,
+              "inside_rows": 25919,
+              "mean_ellipse_area_px2": 8668.45049982517,
+              "nominal": 0.9,
+              "outside_rows": 2533
+            },
+            "0.95": {
+              "empirical_coverage": 0.9286166174609869,
+              "inside_rows": 26421,
+              "mean_ellipse_area_px2": 11277.914116200971,
+              "nominal": 0.95,
+              "outside_rows": 2031
+            }
+          },
+          "mean_box_scaled_gaussian_nll": -0.8698897176991682,
+          "mean_center_error_box_scaled": 0.14321045402419094,
+          "mean_center_error_px": 15.131000660427242,
+          "rmse_center_px": 26.66570383418595
+        }
+      }
+    },
+    "occlusion_proxy_ge_0_50": {
+      "checkpoint": {
+        "rows": 7125,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.5687017543859649,
+              "inside_rows": 4052,
+              "mean_ellipse_area_px2": 34515.14407668314,
+              "nominal": 0.5,
+              "outside_rows": 3073
+            },
+            "0.9": {
+              "empirical_coverage": 0.8168421052631579,
+              "inside_rows": 5820,
+              "mean_ellipse_area_px2": 114656.82680741885,
+              "nominal": 0.9,
+              "outside_rows": 1305
+            },
+            "0.95": {
+              "empirical_coverage": 0.8538947368421053,
+              "inside_rows": 6084,
+              "mean_ellipse_area_px2": 149171.9708841019,
+              "nominal": 0.95,
+              "outside_rows": 1041
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 2.335557965352504,
+          "mean_center_error_box_scaled": 1.4673974461943047,
+          "mean_center_error_px": 102.80015974297585,
+          "rmse_center_px": 156.95561222136286
+        }
+      },
+      "kalman": {
+        "rows": 7125,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.22035087719298246,
+              "inside_rows": 1570,
+              "mean_ellipse_area_px2": 5125.667115627415,
+              "nominal": 0.5,
+              "outside_rows": 5555
+            },
+            "0.9": {
+              "empirical_coverage": 0.36687719298245614,
+              "inside_rows": 2614,
+              "mean_ellipse_area_px2": 17027.09759644298,
+              "nominal": 0.9,
+              "outside_rows": 4511
+            },
+            "0.95": {
+              "empirical_coverage": 0.4095438596491228,
+              "inside_rows": 2918,
+              "mean_ellipse_area_px2": 22152.764712070384,
+              "nominal": 0.95,
+              "outside_rows": 4207
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 20.68905742938063,
+          "mean_center_error_box_scaled": 1.5003996819518588,
+          "mean_center_error_px": 107.74903039459653,
+          "rmse_center_px": 160.61427825432926
+        }
+      },
+      "residual_before_calibration": {
+        "rows": 7125,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.383719298245614,
+              "inside_rows": 2734,
+              "mean_ellipse_area_px2": 12311.89024413013,
+              "nominal": 0.5,
+              "outside_rows": 4391
+            },
+            "0.9": {
+              "empirical_coverage": 0.6096842105263158,
+              "inside_rows": 4344,
+              "mean_ellipse_area_px2": 40899.21410314551,
+              "nominal": 0.9,
+              "outside_rows": 2781
+            },
+            "0.95": {
+              "empirical_coverage": 0.6656842105263158,
+              "inside_rows": 4743,
+              "mean_ellipse_area_px2": 53211.104347275614,
+              "nominal": 0.95,
+              "outside_rows": 2382
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 4.960581505970421,
+          "mean_center_error_box_scaled": 1.4673974461943047,
+          "mean_center_error_px": 102.80015974297585,
+          "rmse_center_px": 156.95561222136286
+        }
+      }
+    },
+    "occlusion_proxy_lt_0_50": {
+      "checkpoint": {
+        "rows": 31791,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.8001321128621308,
+              "inside_rows": 25437,
+              "mean_ellipse_area_px2": 16554.666385328142,
+              "nominal": 0.5,
+              "outside_rows": 6354
+            },
+            "0.9": {
+              "empirical_coverage": 0.9171778176213393,
+              "inside_rows": 29158,
+              "mean_ellipse_area_px2": 54993.41136690897,
+              "nominal": 0.9,
+              "outside_rows": 2633
+            },
+            "0.95": {
+              "empirical_coverage": 0.9356107074329213,
+              "inside_rows": 29744,
+              "mean_ellipse_area_px2": 71548.07775223708,
+              "nominal": 0.95,
+              "outside_rows": 2047
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 0.23288586054085256,
+          "mean_center_error_box_scaled": 0.6884904546113575,
+          "mean_center_error_px": 38.93690517131837,
+          "rmse_center_px": 90.80832609315597
+        }
+      },
+      "kalman": {
+        "rows": 31791,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.5348369035261552,
+              "inside_rows": 17003,
+              "mean_ellipse_area_px2": 2621.3272866112006,
+              "nominal": 0.5,
+              "outside_rows": 14788
+            },
+            "0.9": {
+              "empirical_coverage": 0.7053568620049699,
+              "inside_rows": 22424,
+              "mean_ellipse_area_px2": 8707.860759288606,
+              "nominal": 0.9,
+              "outside_rows": 9367
+            },
+            "0.95": {
+              "empirical_coverage": 0.7375043251234626,
+              "inside_rows": 23446,
+              "mean_ellipse_area_px2": 11329.1880458998,
+              "nominal": 0.95,
+              "outside_rows": 8345
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 6.901716786104532,
+          "mean_center_error_box_scaled": 0.7094317877472921,
+          "mean_center_error_px": 41.5217479463977,
+          "rmse_center_px": 92.3362131240323
+        }
+      },
+      "residual_before_calibration": {
+        "rows": 31791,
+        "scores": {
+          "ellipses": {
+            "0.5": {
+              "empirical_coverage": 0.6836211506401183,
+              "inside_rows": 21733,
+              "mean_ellipse_area_px2": 6075.932208376036,
+              "nominal": 0.5,
+              "outside_rows": 10058
+            },
+            "0.9": {
+              "empirical_coverage": 0.8270579723821208,
+              "inside_rows": 26293,
+              "mean_ellipse_area_px2": 20183.80990563537,
+              "nominal": 0.9,
+              "outside_rows": 5498
+            },
+            "0.95": {
+              "empirical_coverage": 0.8530401686011765,
+              "inside_rows": 27119,
+              "mean_ellipse_area_px2": 26259.742114011395,
+              "nominal": 0.95,
+              "outside_rows": 4672
+            }
+          },
+          "mean_box_scaled_gaussian_nll": 0.8869674943264183,
+          "mean_center_error_box_scaled": 0.6884904546113575,
+          "mean_center_error_px": 38.93690517131837,
+          "rmse_center_px": 90.80832609315597
+        }
+      }
+    }
+  }
+}

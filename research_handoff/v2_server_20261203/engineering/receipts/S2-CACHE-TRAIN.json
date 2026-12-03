@@ -1,0 +1,15 @@
+{
+  "artifacts": [
+    "artifacts/cache/mot-train.cache.jsonl",
+    "artifacts/cache/mot-train.cache.jsonl.pin.json"
+  ],
+  "attempt": 1,
+  "cmd": "../repo/.venv/bin/python -m drivesense cache-detections --config configs/mot.local.json --source ../data/raw/bdd100k/images/track/train --source-kind mot --output ../artifacts/cache/mot-train.cache.jsonl",
+  "completed_at": "2026-12-02T19:16:30+00:00",
+  "exit_code": 0,
+  "git_sha": "2aba0df75d2bc15535af84fb92337dca9423fd35",
+  "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/server_execution/logs/S2-CACHE-TRAIN.attempt1.log",
+  "reason": "Fixed-detector Cache V2 over full MOT train (278,079 frames)",
+  "status": "COMPLETED",
+  "task": "S2-CACHE-TRAIN"
+}

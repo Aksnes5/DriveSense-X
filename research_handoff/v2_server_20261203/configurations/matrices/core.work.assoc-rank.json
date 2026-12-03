@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "protocol": "drivesense-frozen-core-v1",
+  "cases": {
+    "quality-full-heuristic": {
+      "label": "Fixed cache, full appearance, heuristic association",
+      "expect": {
+        "routing": null,
+        "scheduler": "full",
+        "association": "heuristic"
+      },
+      "overrides": {}
+    },
+    "quality-selective-heuristic": {
+      "label": "Fixed cache, selective appearance, heuristic association",
+      "expect": {
+        "routing": null,
+        "scheduler": "ambiguity",
+        "association": "heuristic"
+      },
+      "overrides": {
+        "tracker": {
+          "scheduler": "ambiguity",
+          "max_features": 32
+        }
+      }
+    },
+    "quality-full-attention": {
+      "label": "Fixed cache, full appearance, trained cross-attention",
+      "expect": {
+        "routing": null,
+        "scheduler": "full",
+        "association_architecture": "temporal-cross-attention"
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "association_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt"
+      }
+    },
+    "quality-selective-attention": {
+      "label": "Fixed cache, selective appearance, trained cross-attention",
+      "expect": {
+        "routing": null,
+        "scheduler": "ambiguity",
+        "association_architecture": "temporal-cross-attention"
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned",
+          "scheduler": "ambiguity",
+          "max_features": 32
+        },
+        "association_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt"
+      }
+    },
+    "paced-reference-full": {
+      "label": "Fixed detector, full appearance, paced input",
+      "cache": false,
+      "expect": {
+        "routing": null,
+        "scheduler": "full",
+        "association": "heuristic"
+      },
+      "overrides": {
+        "replay_fps": 5,
+        "replay_deadline_ms": 200
+      }
+    },
+    "paced-reference-selective": {
+      "label": "Same fixed detector, selective appearance, paced input",
+      "cache": false,
+      "expect": {
+        "routing": null,
+        "scheduler": "ambiguity",
+        "association": "heuristic"
+      },
+      "overrides": {
+        "tracker": {
+          "scheduler": "ambiguity",
+          "max_features": 32
+        },
+        "replay_fps": 5,
+        "replay_deadline_ms": 200
+      }
+    },
+    "paced-alternate-full": {
+      "label": "Alternate fixed detector, full appearance, paced input",
+      "cache": false,
+      "expect": {
+        "routing": null,
+        "scheduler": "full",
+        "association": "heuristic"
+      },
+      "overrides": {
+        "detector": {
+          "kind": "yolo",
+          "rf_variant": null,
+          "weights": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/weights/yolo11n.pt",
+          "resolution": 640
+        },
+        "replay_fps": 5,
+        "replay_deadline_ms": 200
+      },
+      "unavailable": "Primary fixed detector is YOLO11n; no independently verified native alternate detector artifact is available (RF-DETR native weights pending)."
+    }
+  }
+}

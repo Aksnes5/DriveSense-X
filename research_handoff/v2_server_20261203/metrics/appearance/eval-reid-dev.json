@@ -1,0 +1,34 @@
+{
+  "by_condition": {
+    "timeofday": {
+      "undefined": {
+        "coverage": 0.9985,
+        "evaluated_queries": 1997,
+        "mAP": 0.4054985175798585,
+        "queries": 2000,
+        "rank_1": 0.8462694041061593,
+        "rank_5": 0.9148723084626941
+      }
+    },
+    "weather": {
+      "undefined": {
+        "coverage": 0.9985,
+        "evaluated_queries": 1997,
+        "mAP": 0.4054985175798585,
+        "queries": 2000,
+        "rank_1": 0.8462694041061593,
+        "rank_5": 0.9148723084626941
+      }
+    }
+  },
+  "coverage": 0.9985,
+  "evaluated_queries": 1997,
+  "gallery_observations": 220558,
+  "index_sha256": "51f5a5476a7e75d1d53f7c7791efe50ad93f969f45d54ee79e1af164af7f5bf5",
+  "mAP": 0.4054985175798585,
+  "model_sha256": "d1e05585acf50e2b1b7d7fd92e2a512d708b26376cf398d8589a479e99e1c04c",
+  "queries": 2000,
+  "rank_1": 0.8462694041061593,
+  "rank_5": 0.9148723084626941,
+  "seed": 0
+}

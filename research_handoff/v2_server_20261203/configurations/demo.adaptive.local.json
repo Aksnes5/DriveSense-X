@@ -1,0 +1,37 @@
+{
+  "detector": {
+    "kind": "yolo",
+    "weights": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/weights/yolo11n.pt",
+    "class_space": "coco",
+    "resolution": 640,
+    "confidence": 0.1
+  },
+  "encoder_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+  "run_profile": "demo",
+  "tracker_kind": "adaptive",
+  "tracker": {
+    "association": "heuristic",
+    "scheduler": "ambiguity",
+    "max_features": 32,
+    "memory_policy": "diversity",
+    "memory_capacity": 6,
+    "record_candidates": false
+  },
+  "event_audit": true,
+  "device": "cuda:0",
+  "precision": "fp32",
+  "seed": 19,
+  "fps": 5,
+  "frame_stride": 1,
+  "batch_size": 1,
+  "queue_size": 2,
+  "v2": {
+    "protocol": "drivesense-v2-research-v1",
+    "crop_policy": "value",
+    "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value.json",
+    "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+    "crop_budget_ms": 60,
+    "reserve_ms": 8,
+    "crop_optimizer": "greedy"
+  }
+}

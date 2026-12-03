@@ -1,0 +1,13 @@
+{
+  "case": "yolo11n",
+  "artifact": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/weights/yolo11n.pt",
+  "sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+  "torch_version": "2.8.0+cu128",
+  "cuda_available": true,
+  "device_name": "NVIDIA RTX A6000",
+  "classes": 80,
+  "rider_class": false,
+  "cuda_forward": true,
+  "boxes_on_blank": 0,
+  "checked_at": "2026-12-03T01:23:37+0800"
+}

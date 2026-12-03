@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-12-03T01:25:00+08:00",
+  "pretrained_weights": [
+    {
+      "role": "primary_detector_candidate",
+      "name": "YOLO11n",
+      "kind": "yolo",
+      "path": "weights/yolo11n.pt",
+      "sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+      "bytes": 5613764,
+      "source": "https://hf-mirror.com/Ultralytics/YOLO11 (official Ultralytics weights mirror)",
+      "license": "AGPL-3.0 (Ultralytics); research use disclosed",
+      "class_space": "coco",
+      "classes": 80,
+      "has_rider_class": false,
+      "coverage_note": "COCO has person/bicycle/car/motorcycle/bus/truck but no rider class; BDD rider coverage gap must be reported, never substituted by bicycle/motorcycle.",
+      "input_resolution_default": 640,
+      "precision": "fp32",
+      "verified": {
+        "torch_load": true,
+        "cuda_forward": true,
+        "device": "NVIDIA RTX A6000",
+        "gate": "artifacts/server_execution/receipts/weights-yolo-smoke.json"
+      }
+    },
+    {
+      "role": "primary_appearance_backbone",
+      "name": "DINOv2 ViT-B/14 (facebook/dinov2-base)",
+      "kind": "dinov2",
+      "path": "weights/dinov2-base",
+      "sha256_model_safetensors": "d73036b56966966d07975d696bde331762f37297e2f095de8cea0040c3aa0841",
+      "bytes": 346714680,
+      "source": "https://hf-mirror.com/facebook/dinov2-base (official Meta DINOv2 weights)",
+      "license": "Apache-2.0",
+      "feature_dim": 768,
+      "tokens": 257,
+      "input_size": 224,
+      "precision": "fp32",
+      "verified": {
+        "torch_load": true,
+        "cuda_forward": true,
+        "gate": "artifacts/gates/dinov2-partial.json",
+        "gate_status": "passed",
+        "parameters_with_gradients": 22
+      }
+    },
+    {
+      "role": "frozen_appearance_checkpoint",
+      "name": "appearance-dinov2-frozen",
+      "kind": "appearance",
+      "path": "weights/appearance-dinov2-frozen.pt",
+      "sha256": "a9265ed751fdfd608d94a53bde8642bebbd72890443cec08482ead509c9c5ece",
+      "bytes": 346727699,
+      "created_by": "python -m drivesense.learning init-appearance --backbone dinov2 --backbone-path weights/dinov2-base --mode frozen",
+      "note": "Frozen reference checkpoint (no trained projection yet). Trained projection must be produced by train-appearance on real BDD MOT ReID crops."
+    }
+  ],
+  "not_acquired": [
+    {
+      "name": "RF-DETR Small",
+      "status": "BLOCKED_EXTERNAL_PENDING_CHECK",
+      "reason": "HF Roboflow/rf-detr-small hosts transformers-format safetensors; the repository adapter expects the native rfdetr Lightning .pth. Native weights/package acquisition to be verified separately before any RF-DETR comparison.",
+      "rider_class": false
+    },
+    {
+      "name": "DINOv3",
+      "status": "BLOCKED_EXTERNAL",
+      "reason": "DINOv3 is gated under the Meta DINOv3 License; no authorized local artifact. DINOv2 is used as the licensed appearance backbone."
+    }
+  ]
+}

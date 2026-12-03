@@ -1,0 +1,7 @@
+{
+  "registered_at": "2026-12-03T09:41:01+0800",
+  "plan": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/wait-effect-plan.json",
+  "plan_sha256": "cf65b70d3363f640fd0a544ab04ba9a075fcf2f2228cac9a3f14fc586aba1cd0",
+  "annotation_context_sha256": "8c5ae4391a516563febc6e394cf85cb4c07cd88d33815b5e236f177da3121529",
+  "sequences": 100
+}

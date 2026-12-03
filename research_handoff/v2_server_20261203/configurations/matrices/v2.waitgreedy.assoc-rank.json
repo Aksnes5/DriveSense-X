@@ -1,0 +1,597 @@
+{
+  "version": 1,
+  "protocol": "drivesense-v2-research-v1",
+  "cases": {
+    "v1-heuristic": {
+      "label": "V1 fixed detector and selective heuristic",
+      "cache": true,
+      "expect": {
+        "association": "heuristic"
+      },
+      "overrides": {}
+    },
+    "v1-attention": {
+      "label": "V1 trained Attention control",
+      "cache": true,
+      "expect": {
+        "association": "learned"
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "association_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt"
+      }
+    },
+    "temporal-selective-distribution": {
+      "label": "Causal selective mining with legacy mask",
+      "cache": true,
+      "expect": {
+        "v2_temporal": "legacy-mask",
+        "v2_relations": false
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "temporal": "legacy-mask",
+          "temporal_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-selective-distribution/last.pt",
+          "relations": false
+        }
+      }
+    },
+    "temporal-mask": {
+      "label": "Same mining with independent present and historical masks",
+      "cache": true,
+      "expect": {
+        "v2_temporal": "independent-mask",
+        "v2_relations": false
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "temporal": "independent-mask",
+          "temporal_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-mask/last.pt",
+          "relations": false
+        }
+      }
+    },
+    "temporal-relations": {
+      "label": "Independent mask and sparse road relations",
+      "cache": true,
+      "expect": {
+        "v2_temporal": "independent-mask",
+        "v2_relations": true
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "temporal": "independent-mask",
+          "temporal_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-relations/last.pt",
+          "relations": true
+        }
+      }
+    },
+    "temporal-window": {
+      "label": "Sparse relations with GT visibility window objective",
+      "cache": true,
+      "expect": {
+        "v2_temporal": "independent-mask",
+        "v2_relations": true
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "temporal": "independent-mask",
+          "temporal_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-window/last.pt",
+          "relations": true
+        }
+      }
+    },
+    "motion-kf-shadow": {
+      "label": "Kalman shadow reference",
+      "cache": true,
+      "expect": {
+        "v2_motion": "shadow"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "motion": "shadow",
+          "trace": true
+        }
+      }
+    },
+    "motion-learned-shadow": {
+      "label": "Learned distribution shadow",
+      "cache": true,
+      "expect": {
+        "v2_motion": "shadow"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "motion": "shadow",
+          "motion_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/motion.json",
+          "trace": true
+        }
+      }
+    },
+    "motion-soft": {
+      "label": "Learned motion soft evidence",
+      "cache": true,
+      "expect": {
+        "v2_motion": "soft"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "motion": "soft",
+          "motion_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/motion.json"
+        }
+      }
+    },
+    "motion-recovery": {
+      "label": "Soft evidence and verified bounded recovery",
+      "cache": true,
+      "expect": {
+        "v2_motion": "recovery"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "motion": "recovery",
+          "motion_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/motion.json"
+        }
+      }
+    },
+    "crops-full": {
+      "label": "Frozen full-crop upper control",
+      "cache": true,
+      "expect": {
+        "scheduler": "full"
+      },
+      "overrides": {
+        "tracker": {
+          "scheduler": "full"
+        }
+      }
+    },
+    "crops-random": {
+      "label": "Seeded equal-budget random control",
+      "cache": true,
+      "expect": {
+        "v2_crops": "random",
+        "v2_vru_reserve": 0,
+        "v2_random_applied": true
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "random",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
+        }
+      }
+    },
+    "crops-value": {
+      "label": "Causal crop value and device cost",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_vru_reserve": 0,
+        "v2_value_applied": true
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value.json",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
+        }
+      }
+    },
+    "crops-random-road-reserve": {
+      "label": "Equal-budget random control with one road-priority crop",
+      "cache": true,
+      "expect": {
+        "v2_crops": "random",
+        "v2_random_applied": true,
+        "v2_vru_reserve": 1
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "random",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1
+        }
+      }
+    },
+    "crops-value-road-reserve": {
+      "label": "Causal crop value and bounded pedestrian or rider priority",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_vru_reserve": 1
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value.json",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1
+        }
+      }
+    },
+    "crops-value-beam": {
+      "label": "Bounded lookahead under the same causal value model and cap",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_crop_optimizer": "beam",
+        "v2_beam_applied": true,
+        "v2_vru_reserve": 0,
+        "v2_value_target": "immediate"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value.json",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "crop_optimizer": "beam",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
+        }
+      }
+    },
+    "crops-value-beam-road-reserve": {
+      "label": "Lookahead after an unchanged protected pedestrian/rider prefix",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_crop_optimizer": "beam",
+        "v2_beam_applied": true,
+        "v2_vru_reserve": 1,
+        "v2_value_target": "immediate"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value.json",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "crop_optimizer": "beam",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1
+        }
+      }
+    },
+    "crops-value-factorized": {
+      "label": "Groupwise exact selection for the unchanged linear value objective",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_crop_optimizer": "factorized",
+        "v2_factorized_applied": true,
+        "v2_factorized_certified": true,
+        "v2_vru_reserve": 0,
+        "v2_value_target": "immediate"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value.json",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "crop_optimizer": "factorized",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
+        }
+      }
+    },
+    "crops-value-factorized-road-reserve": {
+      "label": "Groupwise exact selection after the unchanged road reservation",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_crop_optimizer": "factorized",
+        "v2_factorized_applied": true,
+        "v2_factorized_certified": true,
+        "v2_vru_reserve": 1,
+        "v2_value_target": "immediate"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value.json",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "crop_optimizer": "factorized",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1
+        }
+      }
+    },
+    "crops-road-wait-static": {
+      "label": "Static road reservation under the registered traced waiting workload",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_crop_optimizer": "factorized",
+        "v2_vru_reserve": 1,
+        "v2_vru_reserve_policy": "static"
+      },
+      "overrides": {
+        "tracker": {
+          "max_features": 4
+        },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "trace": true,
+          "crop_policy": "value",
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value.json",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "crop_optimizer": "factorized",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1,
+          "vru_reserve_policy": "static"
+        }
+      }
+    },
+    "crops-road-wait-aged": {
+      "label": "Waiting-aware ordering within the same road reservation tiers and workload",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_crop_optimizer": "factorized",
+        "v2_vru_reserve": 1,
+        "v2_vru_reserve_policy": "bounded-wait",
+        "v2_wait_priority_applied": true
+      },
+      "overrides": {
+        "tracker": {
+          "max_features": 4
+        },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "trace": true,
+          "crop_policy": "value",
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value.json",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "crop_optimizer": "factorized",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1,
+          "vru_reserve_policy": "bounded-wait"
+        }
+      }
+    },
+    "crops-value-matched-immediate": {
+      "label": "Immediate benefit fitted on the complete rollout support",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_value_target": "immediate"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value-rollout-immediate.json",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
+        }
+      }
+    },
+    "crops-value-rollout": {
+      "label": "Crop value supervised by the same rows plus normalized future effects",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_value_target": "rollout"
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "value_target": "rollout",
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value-rollout.json",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
+        }
+      }
+    },
+    "road-events": {
+      "label": "Read-only BDD road diagnosis",
+      "cache": true,
+      "expect": {
+        "v2_events": true
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "events": true,
+          "trace": true
+        }
+      }
+    },
+    "road-context-sidecar": {
+      "label": "Aligned soft context sidecar",
+      "cache": true,
+      "expect": {
+        "v2_road_feedback": false,
+        "v2_road_aligned": true
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "road_replay": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/road-context.json",
+          "events": true
+        }
+      }
+    },
+    "road-context-feedback": {
+      "label": "Gated motion feedback from aligned road context",
+      "cache": true,
+      "expect": {
+        "v2_road_feedback": true,
+        "v2_road_aligned": true
+      },
+      "overrides": {
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "road_replay": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/road-context.json",
+          "events": true,
+          "road_feedback": true,
+          "motion": "soft",
+          "motion_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/motion-road.json"
+        }
+      }
+    },
+    "paced-v1": {
+      "label": "V1 live fixed baseline",
+      "cache": false,
+      "expect": {
+        "association": "learned"
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "replay_fps": 5,
+        "replay_deadline_ms": 150,
+        "association_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt"
+      }
+    },
+    "paced-v2": {
+      "label": "V2 full joint quality and live deadline profile",
+      "cache": false,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_temporal": "independent-mask",
+        "v2_motion": "recovery"
+      },
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {
+          "association": "learned"
+        },
+        "replay_fps": 5,
+        "replay_deadline_ms": 150,
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "temporal": "independent-mask",
+          "temporal_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-window/last.pt",
+          "relations": true,
+          "motion": "recovery",
+          "motion_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/motion-joint.json",
+          "crop_policy": "value",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "reserve_ms": 8,
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value-joint.json",
+          "events": true
+        }
+      },
+      "unavailable": "Joint-checkpoint retraining pending; paced-v2 is regenerated after joint mining."
+    },
+    "crops-road-wait-static-greedy": {
+      "label": "EXPLORATORY greedy static wait control (order-sensitive selection)",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_crop_optimizer": "greedy",
+        "v2_vru_reserve": 1,
+        "v2_vru_reserve_policy": "static"
+      },
+      "overrides": {
+        "tracker": {
+          "max_features": 4
+        },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "trace": true,
+          "crop_policy": "value",
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value.json",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "crop_optimizer": "greedy",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1,
+          "vru_reserve_policy": "static"
+        }
+      }
+    },
+    "crops-road-wait-aged-greedy": {
+      "label": "EXPLORATORY greedy bounded-wait (order-sensitive selection)",
+      "cache": true,
+      "expect": {
+        "v2_crops": "value",
+        "v2_value_applied": true,
+        "v2_crop_optimizer": "greedy",
+        "v2_vru_reserve": 1,
+        "v2_vru_reserve_policy": "bounded-wait",
+        "v2_wait_priority_applied": true
+      },
+      "overrides": {
+        "tracker": {
+          "max_features": 4
+        },
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "trace": true,
+          "crop_policy": "value",
+          "value_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value.json",
+          "cost_profile": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+          "crop_optimizer": "greedy",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8,
+          "vru_reserve": 1,
+          "vru_reserve_policy": "bounded-wait"
+        }
+      }
+    }
+  }
+}

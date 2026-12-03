@@ -1,0 +1,402 @@
+[
+  {
+    "server_path": "data/raw/bdd100k",
+    "bytes": null,
+    "sha256": null,
+    "license": "BDD100K research licence; not redistributable",
+    "needed_for_independent_review": false,
+    "note": "Full BDD100K MOT images/labels/DET/drivable layout (38 GB); digests in bdd manifests",
+    "directory": true,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "data/archives",
+    "bytes": null,
+    "sha256": null,
+    "license": "BDD100K research licence; not redistributable",
+    "needed_for_independent_review": false,
+    "note": "Official BDD100K ZIP archives with MD5 receipts",
+    "directory": true,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "data/prepared/reid-train.jsonl",
+    "bytes": 1196177234,
+    "sha256": null,
+    "license": "derived from BDD annotations",
+    "needed_for_independent_review": true,
+    "note": "2.7M-box training index",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "data/prepared/reid-dev.jsonl",
+    "bytes": 84502267,
+    "sha256": null,
+    "license": "derived from BDD annotations",
+    "needed_for_independent_review": true,
+    "note": "dev appearance index",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/cache/mot-train.cache.jsonl",
+    "bytes": 637486299,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Cache V2 train detections (637 MB)",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/cache/mot-val.cache.jsonl",
+    "bytes": 90733471,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Cache V2 val detections",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/refinement/association-train.npz",
+    "bytes": 176421966,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Mining artifact; see manifest for contract",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/refinement/association-dev.npz",
+    "bytes": 90936264,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Mining artifact; see manifest for contract",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/v2/temporal-train.npz",
+    "bytes": 83383153,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Mining artifact; see manifest for contract",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/v2/temporal-development.npz",
+    "bytes": 36799424,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Mining artifact; see manifest for contract",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/v2/motion-fit.npz",
+    "bytes": 10230255,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Mining artifact; see manifest for contract",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/v2/motion-cal.npz",
+    "bytes": 4259129,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Mining artifact; see manifest for contract",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/v2/motion-development.npz",
+    "bytes": 4083229,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Mining artifact; see manifest for contract",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "weights/yolo11n.pt",
+    "bytes": 5613764,
+    "sha256": null,
+    "license": "YOLO AGPL-3.0 / DINOv2 Apache-2.0",
+    "needed_for_independent_review": true,
+    "note": "Model weight/checkpoint referenced by results",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "weights/dinov2-base/model.safetensors",
+    "bytes": 346345912,
+    "sha256": null,
+    "license": "YOLO AGPL-3.0 / DINOv2 Apache-2.0",
+    "needed_for_independent_review": true,
+    "note": "Model weight/checkpoint referenced by results",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "weights/appearance-dinov2-proj/last.pt",
+    "bytes": null,
+    "sha256": null,
+    "license": "YOLO AGPL-3.0 / DINOv2 Apache-2.0",
+    "needed_for_independent_review": true,
+    "note": "Model weight/checkpoint referenced by results",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "runs/assoc-bce/last.pt",
+    "bytes": 2090159,
+    "sha256": null,
+    "license": "YOLO AGPL-3.0 / DINOv2 Apache-2.0",
+    "needed_for_independent_review": true,
+    "note": "Model weight/checkpoint referenced by results",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "runs/assoc-rank/last.pt",
+    "bytes": 2090159,
+    "sha256": null,
+    "license": "YOLO AGPL-3.0 / DINOv2 Apache-2.0",
+    "needed_for_independent_review": true,
+    "note": "Model weight/checkpoint referenced by results",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "runs/v2/temporal-window/last.pt",
+    "bytes": 812503,
+    "sha256": null,
+    "license": "YOLO AGPL-3.0 / DINOv2 Apache-2.0",
+    "needed_for_independent_review": true,
+    "note": "Model weight/checkpoint referenced by results",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "runs/v2/temporal-mask/last.pt",
+    "bytes": 785321,
+    "sha256": null,
+    "license": "YOLO AGPL-3.0 / DINOv2 Apache-2.0",
+    "needed_for_independent_review": true,
+    "note": "Model weight/checkpoint referenced by results",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/road/road-patches-train.arrays",
+    "bytes": null,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Frozen DINO patch arrays for road head",
+    "directory": true,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/road/road-patches-dev.arrays",
+    "bytes": null,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Frozen DINO patch arrays for dev audit",
+    "directory": true,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/road/road-context-dev.arrays",
+    "bytes": null,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Per-frame road probability arrays (8.4 MB JSON included)",
+    "directory": true,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/road/service-failure-400ms.json",
+    "bytes": 31129110,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Full failure attribution (29.7 MB); compact summary included",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/road/episodes-v1.json",
+    "bytes": 23263383,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Full per-episode reference ledger (22 MB)",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/road/episodes-v2.json",
+    "bytes": 23263299,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Full per-episode final ledger (22 MB)",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/final/eval/results.json",
+    "bytes": 23808580,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Full final results incl. per-frame events (22.7 MB); summary + MOT/runtime included",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/final/eval/paced-v2-200.road.json",
+    "bytes": 18807720,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Full per-frame road audit evidence (17.9 MB)",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/dev/paced-ref-r1/paced-reference-full.tracks.jsonl",
+    "bytes": 89399837,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Per-frame tracker output (80-195 MB); metrics/runtime summaries included",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/dev/paced-ref-r1/paced-reference-selective.tracks.jsonl",
+    "bytes": 87170058,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Per-frame tracker output (80-195 MB); metrics/runtime summaries included",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/dev/paced-v2-200-r2/paced-v2-200.tracks.jsonl",
+    "bytes": 153882989,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Per-frame tracker output (80-195 MB); metrics/runtime summaries included",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/dev/paced-v2-150-r1/paced-v2-150.tracks.jsonl",
+    "bytes": 153883748,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Per-frame tracker output (80-195 MB); metrics/runtime summaries included",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/final/eval/crops-value.tracks.jsonl",
+    "bytes": 83559439,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Per-frame tracker output (80-195 MB); metrics/runtime summaries included",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/final/eval/paced-v2-200.tracks.jsonl",
+    "bytes": 153889094,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": true,
+    "note": "Per-frame tracker output (80-195 MB); metrics/runtime summaries included",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/final_delivery/videos/normal/comparison.mp4",
+    "bytes": 28448508,
+    "sha256": null,
+    "license": "BDD100K imagery; research-only, not redistributable",
+    "needed_for_independent_review": false,
+    "note": "Real BDD road side-by-side video; BDD imagery not redistributable",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/final_delivery/videos/dense/comparison.mp4",
+    "bytes": 11744482,
+    "sha256": null,
+    "license": "BDD100K imagery; research-only, not redistributable",
+    "needed_for_independent_review": false,
+    "note": "Real BDD road side-by-side video; BDD imagery not redistributable",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/final_delivery/videos/occlusion/comparison.mp4",
+    "bytes": 39199295,
+    "sha256": null,
+    "license": "BDD100K imagery; research-only, not redistributable",
+    "needed_for_independent_review": false,
+    "note": "Real BDD road side-by-side video; BDD imagery not redistributable",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/dev/paced-ref-r1/results.json",
+    "bytes": 327184,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": false,
+    "note": "Full paced reference results (events)",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/dev/paced-v2-200-r2/results.json",
+    "bytes": 22688360,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": false,
+    "note": "Full paced final 200ms results",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  },
+  {
+    "server_path": "artifacts/dev/paced-v2-150-r1/results.json",
+    "bytes": 22688357,
+    "sha256": null,
+    "license": "derived",
+    "needed_for_independent_review": false,
+    "note": "Full paced final 150ms results",
+    "directory": false,
+    "retrieval": "authorized private transfer from the server workspace"
+  }
+]

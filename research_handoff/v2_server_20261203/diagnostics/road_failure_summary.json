@@ -1,0 +1,1205 @@
+{
+  "horizon": {
+    "unit": "service_ms",
+    "value": 400
+  },
+  "episode_starts": 5379,
+  "cohorts": {
+    "first_visible_annotated": {
+      "all": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.48853388301984024,
+          "reasons": {
+            "association_failure": 638,
+            "detector_miss": 706,
+            "right_censored_sequence_end": 13,
+            "right_censored_visibility_ended": 616,
+            "track_localization_failure": 5,
+            "unsupported_detector_class": 7,
+            "verified": 1896
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.48853388301984024,
+          "reasons": {
+            "association_failure": 638,
+            "detector_miss": 706,
+            "right_censored_sequence_end": 13,
+            "right_censored_visibility_ended": 616,
+            "track_localization_failure": 5,
+            "unsupported_detector_class": 7,
+            "verified": 1896
+          }
+        }
+      },
+      "class:bicycle": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.038461538461538464,
+          "reasons": {
+            "association_failure": 1,
+            "detector_miss": 11,
+            "right_censored_visibility_ended": 13,
+            "verified": 1
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.038461538461538464,
+          "reasons": {
+            "association_failure": 1,
+            "detector_miss": 11,
+            "right_censored_visibility_ended": 13,
+            "verified": 1
+          }
+        }
+      },
+      "class:bus": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.4074074074074074,
+          "reasons": {
+            "association_failure": 2,
+            "detector_miss": 11,
+            "right_censored_visibility_ended": 3,
+            "verified": 11
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.4074074074074074,
+          "reasons": {
+            "association_failure": 2,
+            "detector_miss": 11,
+            "right_censored_visibility_ended": 3,
+            "verified": 11
+          }
+        }
+      },
+      "class:car": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.5556660039761432,
+          "reasons": {
+            "association_failure": 468,
+            "detector_miss": 404,
+            "right_censored_sequence_end": 10,
+            "right_censored_visibility_ended": 454,
+            "track_localization_failure": 5,
+            "verified": 1677
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.5556660039761432,
+          "reasons": {
+            "association_failure": 468,
+            "detector_miss": 404,
+            "right_censored_sequence_end": 10,
+            "right_censored_visibility_ended": 454,
+            "track_localization_failure": 5,
+            "verified": 1677
+          }
+        }
+      },
+      "class:motorcycle": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.6666666666666666,
+          "reasons": {
+            "detector_miss": 1,
+            "verified": 2
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.6666666666666666,
+          "reasons": {
+            "detector_miss": 1,
+            "verified": 2
+          }
+        }
+      },
+      "class:pedestrian": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.24622356495468278,
+          "reasons": {
+            "association_failure": 147,
+            "detector_miss": 224,
+            "right_censored_sequence_end": 3,
+            "right_censored_visibility_ended": 125,
+            "verified": 163
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.24622356495468278,
+          "reasons": {
+            "association_failure": 147,
+            "detector_miss": 224,
+            "right_censored_sequence_end": 3,
+            "right_censored_visibility_ended": 125,
+            "verified": 163
+          }
+        }
+      },
+      "class:rider": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.0,
+          "reasons": {
+            "unsupported_detector_class": 7
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.0,
+          "reasons": {
+            "unsupported_detector_class": 7
+          }
+        }
+      },
+      "class:truck": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.30434782608695654,
+          "reasons": {
+            "association_failure": 20,
+            "detector_miss": 55,
+            "right_censored_visibility_ended": 21,
+            "verified": 42
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.30434782608695654,
+          "reasons": {
+            "association_failure": 20,
+            "detector_miss": 55,
+            "right_censored_visibility_ended": 21,
+            "verified": 42
+          }
+        }
+      },
+      "dense": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.37259100642398285,
+          "reasons": {
+            "association_failure": 96,
+            "detector_miss": 115,
+            "right_censored_sequence_end": 3,
+            "right_censored_visibility_ended": 76,
+            "track_localization_failure": 1,
+            "unsupported_detector_class": 2,
+            "verified": 174
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.37259100642398285,
+          "reasons": {
+            "association_failure": 96,
+            "detector_miss": 115,
+            "right_censored_sequence_end": 3,
+            "right_censored_visibility_ended": 76,
+            "track_localization_failure": 1,
+            "unsupported_detector_class": 2,
+            "verified": 174
+          }
+        }
+      },
+      "first_visible_annotated": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.48853388301984024,
+          "reasons": {
+            "association_failure": 638,
+            "detector_miss": 706,
+            "right_censored_sequence_end": 13,
+            "right_censored_visibility_ended": 616,
+            "track_localization_failure": 5,
+            "unsupported_detector_class": 7,
+            "verified": 1896
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.48853388301984024,
+          "reasons": {
+            "association_failure": 638,
+            "detector_miss": 706,
+            "right_censored_sequence_end": 13,
+            "right_censored_visibility_ended": 616,
+            "track_localization_failure": 5,
+            "unsupported_detector_class": 7,
+            "verified": 1896
+          }
+        }
+      },
+      "large_vehicle_overlap_proxy": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.2,
+          "reasons": {
+            "association_failure": 1,
+            "detector_miss": 2,
+            "right_censored_visibility_ended": 1,
+            "verified": 1
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.2,
+          "reasons": {
+            "association_failure": 1,
+            "detector_miss": 2,
+            "right_censored_visibility_ended": 1,
+            "verified": 1
+          }
+        }
+      },
+      "mixed_traffic": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.4393828067597355,
+          "reasons": {
+            "association_failure": 230,
+            "detector_miss": 303,
+            "right_censored_sequence_end": 3,
+            "right_censored_visibility_ended": 220,
+            "unsupported_detector_class": 7,
+            "verified": 598
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.4393828067597355,
+          "reasons": {
+            "association_failure": 230,
+            "detector_miss": 303,
+            "right_censored_sequence_end": 3,
+            "right_censored_visibility_ended": 220,
+            "unsupported_detector_class": 7,
+            "verified": 598
+          }
+        }
+      },
+      "same_class_overlap": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.25,
+          "reasons": {
+            "association_failure": 19,
+            "detector_miss": 22,
+            "right_censored_visibility_ended": 19,
+            "verified": 20
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.25,
+          "reasons": {
+            "association_failure": 19,
+            "detector_miss": 22,
+            "right_censored_visibility_ended": 19,
+            "verified": 20
+          }
+        }
+      },
+      "scene:unknown": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.48853388301984024,
+          "reasons": {
+            "association_failure": 638,
+            "detector_miss": 706,
+            "right_censored_sequence_end": 13,
+            "right_censored_visibility_ended": 616,
+            "track_localization_failure": 5,
+            "unsupported_detector_class": 7,
+            "verified": 1896
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.48853388301984024,
+          "reasons": {
+            "association_failure": 638,
+            "detector_miss": 706,
+            "right_censored_sequence_end": 13,
+            "right_censored_visibility_ended": 616,
+            "track_localization_failure": 5,
+            "unsupported_detector_class": 7,
+            "verified": 1896
+          }
+        }
+      },
+      "small": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.1447721179624665,
+          "reasons": {
+            "association_failure": 377,
+            "detector_miss": 569,
+            "right_censored_sequence_end": 6,
+            "right_censored_visibility_ended": 319,
+            "track_localization_failure": 1,
+            "unsupported_detector_class": 4,
+            "verified": 216
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.1447721179624665,
+          "reasons": {
+            "association_failure": 377,
+            "detector_miss": 569,
+            "right_censored_sequence_end": 6,
+            "right_censored_visibility_ended": 319,
+            "track_localization_failure": 1,
+            "unsupported_detector_class": 4,
+            "verified": 216
+          }
+        }
+      },
+      "timeofday:unknown": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.48853388301984024,
+          "reasons": {
+            "association_failure": 638,
+            "detector_miss": 706,
+            "right_censored_sequence_end": 13,
+            "right_censored_visibility_ended": 616,
+            "track_localization_failure": 5,
+            "unsupported_detector_class": 7,
+            "verified": 1896
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.48853388301984024,
+          "reasons": {
+            "association_failure": 638,
+            "detector_miss": 706,
+            "right_censored_sequence_end": 13,
+            "right_censored_visibility_ended": 616,
+            "track_localization_failure": 5,
+            "unsupported_detector_class": 7,
+            "verified": 1896
+          }
+        }
+      },
+      "vulnerable": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.23782234957020057,
+          "reasons": {
+            "association_failure": 148,
+            "detector_miss": 236,
+            "right_censored_sequence_end": 3,
+            "right_censored_visibility_ended": 138,
+            "unsupported_detector_class": 7,
+            "verified": 166
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.23782234957020057,
+          "reasons": {
+            "association_failure": 148,
+            "detector_miss": 236,
+            "right_censored_sequence_end": 3,
+            "right_censored_visibility_ended": 138,
+            "unsupported_detector_class": 7,
+            "verified": 166
+          }
+        }
+      },
+      "weather:unknown": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.48853388301984024,
+          "reasons": {
+            "association_failure": 638,
+            "detector_miss": 706,
+            "right_censored_sequence_end": 13,
+            "right_censored_visibility_ended": 616,
+            "track_localization_failure": 5,
+            "unsupported_detector_class": 7,
+            "verified": 1896
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.48853388301984024,
+          "reasons": {
+            "association_failure": 638,
+            "detector_miss": 706,
+            "right_censored_sequence_end": 13,
+            "right_censored_visibility_ended": 616,
+            "track_localization_failure": 5,
+            "unsupported_detector_class": 7,
+            "verified": 1896
+          }
+        }
+      }
+    },
+    "reappeared_after_annotated_occlusion": {
+      "all": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.5725593667546174,
+          "reasons": {
+            "association_failure": 179,
+            "detector_miss": 144,
+            "right_censored_sequence_end": 4,
+            "right_censored_visibility_ended": 158,
+            "track_localization_failure": 1,
+            "verified": 651
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.5725593667546174,
+          "reasons": {
+            "association_failure": 179,
+            "detector_miss": 144,
+            "right_censored_sequence_end": 4,
+            "right_censored_visibility_ended": 158,
+            "track_localization_failure": 1,
+            "verified": 651
+          }
+        }
+      },
+      "class:bicycle": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.16666666666666666,
+          "reasons": {
+            "detector_miss": 4,
+            "right_censored_visibility_ended": 1,
+            "verified": 1
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.16666666666666666,
+          "reasons": {
+            "detector_miss": 4,
+            "right_censored_visibility_ended": 1,
+            "verified": 1
+          }
+        }
+      },
+      "class:bus": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.46153846153846156,
+          "reasons": {
+            "association_failure": 1,
+            "detector_miss": 4,
+            "right_censored_visibility_ended": 2,
+            "verified": 6
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.46153846153846156,
+          "reasons": {
+            "association_failure": 1,
+            "detector_miss": 4,
+            "right_censored_visibility_ended": 2,
+            "verified": 6
+          }
+        }
+      },
+      "class:car": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.6431226765799256,
+          "reasons": {
+            "association_failure": 120,
+            "detector_miss": 78,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 87,
+            "track_localization_failure": 1,
+            "verified": 519
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.6431226765799256,
+          "reasons": {
+            "association_failure": 120,
+            "detector_miss": 78,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 87,
+            "track_localization_failure": 1,
+            "verified": 519
+          }
+        }
+      },
+      "class:pedestrian": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.3891213389121339,
+          "reasons": {
+            "association_failure": 51,
+            "detector_miss": 42,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 51,
+            "verified": 93
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.3891213389121339,
+          "reasons": {
+            "association_failure": 51,
+            "detector_miss": 42,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 51,
+            "verified": 93
+          }
+        }
+      },
+      "class:truck": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.4444444444444444,
+          "reasons": {
+            "association_failure": 7,
+            "detector_miss": 16,
+            "right_censored_visibility_ended": 17,
+            "verified": 32
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.4444444444444444,
+          "reasons": {
+            "association_failure": 7,
+            "detector_miss": 16,
+            "right_censored_visibility_ended": 17,
+            "verified": 32
+          }
+        }
+      },
+      "dense": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.4716981132075472,
+          "reasons": {
+            "association_failure": 36,
+            "detector_miss": 20,
+            "right_censored_visibility_ended": 28,
+            "verified": 75
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.4716981132075472,
+          "reasons": {
+            "association_failure": 36,
+            "detector_miss": 20,
+            "right_censored_visibility_ended": 28,
+            "verified": 75
+          }
+        }
+      },
+      "large_vehicle_overlap_proxy": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.0,
+          "reasons": {
+            "right_censored_visibility_ended": 2
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.0,
+          "reasons": {
+            "right_censored_visibility_ended": 2
+          }
+        }
+      },
+      "mixed_traffic": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.5010799136069114,
+          "reasons": {
+            "association_failure": 90,
+            "detector_miss": 73,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 66,
+            "verified": 232
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.5010799136069114,
+          "reasons": {
+            "association_failure": 90,
+            "detector_miss": 73,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 66,
+            "verified": 232
+          }
+        }
+      },
+      "reappeared_after_annotated_occlusion": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.5725593667546174,
+          "reasons": {
+            "association_failure": 179,
+            "detector_miss": 144,
+            "right_censored_sequence_end": 4,
+            "right_censored_visibility_ended": 158,
+            "track_localization_failure": 1,
+            "verified": 651
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.5725593667546174,
+          "reasons": {
+            "association_failure": 179,
+            "detector_miss": 144,
+            "right_censored_sequence_end": 4,
+            "right_censored_visibility_ended": 158,
+            "track_localization_failure": 1,
+            "verified": 651
+          }
+        }
+      },
+      "same_class_overlap": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.3448275862068966,
+          "reasons": {
+            "association_failure": 4,
+            "detector_miss": 3,
+            "right_censored_visibility_ended": 12,
+            "verified": 10
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.3448275862068966,
+          "reasons": {
+            "association_failure": 4,
+            "detector_miss": 3,
+            "right_censored_visibility_ended": 12,
+            "verified": 10
+          }
+        }
+      },
+      "scene:unknown": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.5725593667546174,
+          "reasons": {
+            "association_failure": 179,
+            "detector_miss": 144,
+            "right_censored_sequence_end": 4,
+            "right_censored_visibility_ended": 158,
+            "track_localization_failure": 1,
+            "verified": 651
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.5725593667546174,
+          "reasons": {
+            "association_failure": 179,
+            "detector_miss": 144,
+            "right_censored_sequence_end": 4,
+            "right_censored_visibility_ended": 158,
+            "track_localization_failure": 1,
+            "verified": 651
+          }
+        }
+      },
+      "small": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.20812182741116753,
+          "reasons": {
+            "association_failure": 116,
+            "detector_miss": 110,
+            "right_censored_sequence_end": 1,
+            "right_censored_visibility_ended": 84,
+            "track_localization_failure": 1,
+            "verified": 82
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.20812182741116753,
+          "reasons": {
+            "association_failure": 116,
+            "detector_miss": 110,
+            "right_censored_sequence_end": 1,
+            "right_censored_visibility_ended": 84,
+            "track_localization_failure": 1,
+            "verified": 82
+          }
+        }
+      },
+      "timeofday:unknown": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.5725593667546174,
+          "reasons": {
+            "association_failure": 179,
+            "detector_miss": 144,
+            "right_censored_sequence_end": 4,
+            "right_censored_visibility_ended": 158,
+            "track_localization_failure": 1,
+            "verified": 651
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.5725593667546174,
+          "reasons": {
+            "association_failure": 179,
+            "detector_miss": 144,
+            "right_censored_sequence_end": 4,
+            "right_censored_visibility_ended": 158,
+            "track_localization_failure": 1,
+            "verified": 651
+          }
+        }
+      },
+      "vulnerable": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.3836734693877551,
+          "reasons": {
+            "association_failure": 51,
+            "detector_miss": 46,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 52,
+            "verified": 94
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.3836734693877551,
+          "reasons": {
+            "association_failure": 51,
+            "detector_miss": 46,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 52,
+            "verified": 94
+          }
+        }
+      },
+      "weather:unknown": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.5725593667546174,
+          "reasons": {
+            "association_failure": 179,
+            "detector_miss": 144,
+            "right_censored_sequence_end": 4,
+            "right_censored_visibility_ended": 158,
+            "track_localization_failure": 1,
+            "verified": 651
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.5725593667546174,
+          "reasons": {
+            "association_failure": 179,
+            "detector_miss": 144,
+            "right_censored_sequence_end": 4,
+            "right_censored_visibility_ended": 158,
+            "track_localization_failure": 1,
+            "verified": 651
+          }
+        }
+      }
+    },
+    "reappeared_after_unmarked_visibility_gap": {
+      "all": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.20221606648199447,
+          "reasons": {
+            "association_failure": 86,
+            "detector_miss": 118,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 81,
+            "unsupported_detector_class": 1,
+            "verified": 73
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.20221606648199447,
+          "reasons": {
+            "association_failure": 86,
+            "detector_miss": 118,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 81,
+            "unsupported_detector_class": 1,
+            "verified": 73
+          }
+        }
+      },
+      "class:bicycle": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.0,
+          "reasons": {
+            "detector_miss": 2,
+            "right_censored_visibility_ended": 1
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.0,
+          "reasons": {
+            "detector_miss": 2,
+            "right_censored_visibility_ended": 1
+          }
+        }
+      },
+      "class:car": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.2631578947368421,
+          "reasons": {
+            "association_failure": 46,
+            "detector_miss": 69,
+            "right_censored_visibility_ended": 39,
+            "verified": 55
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.2631578947368421,
+          "reasons": {
+            "association_failure": 46,
+            "detector_miss": 69,
+            "right_censored_visibility_ended": 39,
+            "verified": 55
+          }
+        }
+      },
+      "class:pedestrian": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.12857142857142856,
+          "reasons": {
+            "association_failure": 39,
+            "detector_miss": 41,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 40,
+            "verified": 18
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.12857142857142856,
+          "reasons": {
+            "association_failure": 39,
+            "detector_miss": 41,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 40,
+            "verified": 18
+          }
+        }
+      },
+      "class:rider": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.0,
+          "reasons": {
+            "unsupported_detector_class": 1
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.0,
+          "reasons": {
+            "unsupported_detector_class": 1
+          }
+        }
+      },
+      "class:truck": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.0,
+          "reasons": {
+            "association_failure": 1,
+            "detector_miss": 6,
+            "right_censored_visibility_ended": 1
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.0,
+          "reasons": {
+            "association_failure": 1,
+            "detector_miss": 6,
+            "right_censored_visibility_ended": 1
+          }
+        }
+      },
+      "dense": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.2235294117647059,
+          "reasons": {
+            "association_failure": 20,
+            "detector_miss": 23,
+            "right_censored_visibility_ended": 22,
+            "unsupported_detector_class": 1,
+            "verified": 19
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.2235294117647059,
+          "reasons": {
+            "association_failure": 20,
+            "detector_miss": 23,
+            "right_censored_visibility_ended": 22,
+            "unsupported_detector_class": 1,
+            "verified": 19
+          }
+        }
+      },
+      "large_vehicle_overlap_proxy": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.0,
+          "reasons": {
+            "right_censored_visibility_ended": 1
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.0,
+          "reasons": {
+            "right_censored_visibility_ended": 1
+          }
+        }
+      },
+      "mixed_traffic": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.15873015873015872,
+          "reasons": {
+            "association_failure": 49,
+            "detector_miss": 64,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 43,
+            "unsupported_detector_class": 1,
+            "verified": 30
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.15873015873015872,
+          "reasons": {
+            "association_failure": 49,
+            "detector_miss": 64,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 43,
+            "unsupported_detector_class": 1,
+            "verified": 30
+          }
+        }
+      },
+      "reappeared_after_unmarked_visibility_gap": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.20221606648199447,
+          "reasons": {
+            "association_failure": 86,
+            "detector_miss": 118,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 81,
+            "unsupported_detector_class": 1,
+            "verified": 73
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.20221606648199447,
+          "reasons": {
+            "association_failure": 86,
+            "detector_miss": 118,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 81,
+            "unsupported_detector_class": 1,
+            "verified": 73
+          }
+        }
+      },
+      "same_class_overlap": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.171875,
+          "reasons": {
+            "association_failure": 16,
+            "detector_miss": 22,
+            "right_censored_visibility_ended": 15,
+            "verified": 11
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.171875,
+          "reasons": {
+            "association_failure": 16,
+            "detector_miss": 22,
+            "right_censored_visibility_ended": 15,
+            "verified": 11
+          }
+        }
+      },
+      "scene:unknown": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.20221606648199447,
+          "reasons": {
+            "association_failure": 86,
+            "detector_miss": 118,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 81,
+            "unsupported_detector_class": 1,
+            "verified": 73
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.20221606648199447,
+          "reasons": {
+            "association_failure": 86,
+            "detector_miss": 118,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 81,
+            "unsupported_detector_class": 1,
+            "verified": 73
+          }
+        }
+      },
+      "small": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.11538461538461539,
+          "reasons": {
+            "association_failure": 74,
+            "detector_miss": 107,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 69,
+            "unsupported_detector_class": 1,
+            "verified": 33
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.11538461538461539,
+          "reasons": {
+            "association_failure": 74,
+            "detector_miss": 107,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 69,
+            "unsupported_detector_class": 1,
+            "verified": 33
+          }
+        }
+      },
+      "timeofday:unknown": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.20221606648199447,
+          "reasons": {
+            "association_failure": 86,
+            "detector_miss": 118,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 81,
+            "unsupported_detector_class": 1,
+            "verified": 73
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.20221606648199447,
+          "reasons": {
+            "association_failure": 86,
+            "detector_miss": 118,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 81,
+            "unsupported_detector_class": 1,
+            "verified": 73
+          }
+        }
+      },
+      "vulnerable": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.125,
+          "reasons": {
+            "association_failure": 39,
+            "detector_miss": 43,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 41,
+            "unsupported_detector_class": 1,
+            "verified": 18
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.125,
+          "reasons": {
+            "association_failure": 39,
+            "detector_miss": 43,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 41,
+            "unsupported_detector_class": 1,
+            "verified": 18
+          }
+        }
+      },
+      "weather:unknown": {
+        "reference": {
+          "episode_starts": null,
+          "verified_rate": 0.20221606648199447,
+          "reasons": {
+            "association_failure": 86,
+            "detector_miss": 118,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 81,
+            "unsupported_detector_class": 1,
+            "verified": 73
+          }
+        },
+        "candidate": {
+          "episode_starts": null,
+          "verified_rate": 0.20221606648199447,
+          "reasons": {
+            "association_failure": 86,
+            "detector_miss": 118,
+            "right_censored_sequence_end": 2,
+            "right_censored_visibility_ended": 81,
+            "unsupported_detector_class": 1,
+            "verified": 73
+          }
+        }
+      }
+    }
+  }
+}

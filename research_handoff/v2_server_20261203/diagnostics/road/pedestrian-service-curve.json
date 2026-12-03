@@ -1,0 +1,1758 @@
+{
+  "annotation_population_sha256": "59215413d2000f4adaa1108b58fa9d8aa841238c706aaf43601a78608c2e430e",
+  "artifact_sha256": {
+    "baseline_detailed_episodes": "ca3bbc983c3d09778222cf9a0092d1fb68ed14765c6baba6f87ad5c6b5fafbc2",
+    "candidate_detailed_episodes": "ff848aca594f34482b986b9a3b452329a4fff7b32e5ddfe25243d1f609f5cd21",
+    "verified_pair": "3b731944fdcb27a8c120defbe3a110332965d83c97050fddd900e3a790b85ded"
+  },
+  "censoring_rule": "first_unobserved_native_frame_offer",
+  "cohort_population_sha256": "75a6df031751318e1cada324452678e32cfa102e977f68ebcd4b7c32c7bd2df0",
+  "configured_frame_deadline_ms": 200,
+  "curves": {
+    "reappeared_after_annotated_occlusion": {
+      "all": {
+        "episodes": 1137,
+        "metrics": {
+          "audited_detection": [
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 60.337037975546025,
+                  "upper": 60.337037975546025
+                },
+                "counts": {
+                  "known_miss": 294,
+                  "verified": 843
+                },
+                "possible_by_horizon_fraction": 0.741424802110818,
+                "verified_by_horizon_fraction": 0.741424802110818
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 57.80851231249444,
+                  "upper": 57.80851231249444
+                },
+                "counts": {
+                  "known_miss": 294,
+                  "verified": 843
+                },
+                "possible_by_horizon_fraction": 0.741424802110818,
+                "verified_by_horizon_fraction": 0.741424802110818
+              },
+              "horizon": 100,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -2.5285256630515818,
+                  "upper": -2.5285256630515818
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": 0.0,
+                  "upper": 0.0
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 86.19455776446422,
+                  "upper": 86.19455776446422
+                },
+                "counts": {
+                  "known_miss": 224,
+                  "right_censored_sequence_end": 2,
+                  "right_censored_visibility_ended": 68,
+                  "verified": 843
+                },
+                "possible_by_horizon_fraction": 0.802990325417766,
+                "verified_by_horizon_fraction": 0.741424802110818
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 83.66603210141265,
+                  "upper": 83.66603210141265
+                },
+                "counts": {
+                  "known_miss": 224,
+                  "right_censored_sequence_end": 2,
+                  "right_censored_visibility_ended": 68,
+                  "verified": 843
+                },
+                "possible_by_horizon_fraction": 0.802990325417766,
+                "verified_by_horizon_fraction": 0.741424802110818
+              },
+              "horizon": 200,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -2.5285256630515676,
+                  "upper": -2.5285256630515676
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 70
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 70
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.06156552330694811,
+                  "upper": 0.06156552330694811
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 118.23202793927913,
+                  "upper": 130.54513260140595
+                },
+                "counts": {
+                  "known_miss": 144,
+                  "right_censored_sequence_end": 3,
+                  "right_censored_visibility_ended": 93,
+                  "verified": 897
+                },
+                "possible_by_horizon_fraction": 0.8733509234828496,
+                "verified_by_horizon_fraction": 0.7889182058047494
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 115.51666970644474,
+                  "upper": 127.82977436857155
+                },
+                "counts": {
+                  "known_miss": 144,
+                  "right_censored_sequence_end": 3,
+                  "right_censored_visibility_ended": 93,
+                  "verified": 897
+                },
+                "possible_by_horizon_fraction": 0.8733509234828496,
+                "verified_by_horizon_fraction": 0.7889182058047494
+              },
+              "horizon": 400,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -15.028462894961208,
+                  "upper": 9.597746429292414
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 96
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 96
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.08443271767810026,
+                  "upper": 0.08443271767810026
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 173.98825144858435,
+                  "upper": 244.17294801901716
+                },
+                "counts": {
+                  "known_miss": 76,
+                  "right_censored_sequence_end": 6,
+                  "right_censored_visibility_ended": 122,
+                  "verified": 933
+                },
+                "possible_by_horizon_fraction": 0.9331574318381706,
+                "verified_by_horizon_fraction": 0.820580474934037
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 171.19233205360783,
+                  "upper": 241.3770286240406
+                },
+                "counts": {
+                  "known_miss": 76,
+                  "right_censored_sequence_end": 6,
+                  "right_censored_visibility_ended": 122,
+                  "verified": 933
+                },
+                "possible_by_horizon_fraction": 0.9331574318381706,
+                "verified_by_horizon_fraction": 0.820580474934037
+              },
+              "horizon": 1000,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -72.98061596540933,
+                  "upper": 67.38877717545626
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 128
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 128
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.11257695690413369,
+                  "upper": 0.11257695690413369
+                },
+                "verified_fraction_difference": 0.0
+              }
+            }
+          ],
+          "localized_delivery": [
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 71.9703647141978,
+                  "upper": 71.9703647141978
+                },
+                "counts": {
+                  "known_miss": 530,
+                  "verified": 607
+                },
+                "possible_by_horizon_fraction": 0.5338610378188214,
+                "verified_by_horizon_fraction": 0.5338610378188214
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 69.89636041552464,
+                  "upper": 69.89636041552464
+                },
+                "counts": {
+                  "known_miss": 530,
+                  "verified": 607
+                },
+                "possible_by_horizon_fraction": 0.5338610378188214,
+                "verified_by_horizon_fraction": 0.5338610378188214
+              },
+              "horizon": 100,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -2.0740042986731595,
+                  "upper": -2.0740042986731595
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": 0.0,
+                  "upper": 0.0
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 118.58426093231566,
+                  "upper": 118.58426093231566
+                },
+                "counts": {
+                  "known_miss": 424,
+                  "right_censored_sequence_end": 3,
+                  "right_censored_visibility_ended": 103,
+                  "verified": 607
+                },
+                "possible_by_horizon_fraction": 0.6270888302550571,
+                "verified_by_horizon_fraction": 0.5338610378188214
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 116.5102566336425,
+                  "upper": 116.5102566336425
+                },
+                "counts": {
+                  "known_miss": 424,
+                  "right_censored_sequence_end": 3,
+                  "right_censored_visibility_ended": 103,
+                  "verified": 607
+                },
+                "possible_by_horizon_fraction": 0.6270888302550571,
+                "verified_by_horizon_fraction": 0.5338610378188214
+              },
+              "horizon": 200,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -2.0740042986731595,
+                  "upper": -2.0740042986731595
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 106
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 106
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.0932277924362357,
+                  "upper": 0.0932277924362357
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 187.36943178152848,
+                  "upper": 206.01499027025
+                },
+                "counts": {
+                  "known_miss": 324,
+                  "right_censored_sequence_end": 4,
+                  "right_censored_visibility_ended": 158,
+                  "verified": 651
+                },
+                "possible_by_horizon_fraction": 0.7150395778364116,
+                "verified_by_horizon_fraction": 0.5725593667546174
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 185.2095117664502,
+                  "upper": 203.85507025517174
+                },
+                "counts": {
+                  "known_miss": 324,
+                  "right_censored_sequence_end": 4,
+                  "right_censored_visibility_ended": 158,
+                  "verified": 651
+                },
+                "possible_by_horizon_fraction": 0.7150395778364116,
+                "verified_by_horizon_fraction": 0.5725593667546174
+              },
+              "horizon": 400,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -20.805478503799804,
+                  "upper": 16.485638473643263
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 162
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 162
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.1424802110817942,
+                  "upper": 0.1424802110817942
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 321.3201549172847,
+                  "upper": 446.5620194744235
+                },
+                "counts": {
+                  "known_miss": 186,
+                  "right_censored_sequence_end": 8,
+                  "right_censored_visibility_ended": 247,
+                  "verified": 696
+                },
+                "possible_by_horizon_fraction": 0.8364116094986808,
+                "verified_by_horizon_fraction": 0.6121372031662269
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 319.1257776817423,
+                  "upper": 444.36764223888116
+                },
+                "counts": {
+                  "known_miss": 186,
+                  "right_censored_sequence_end": 8,
+                  "right_censored_visibility_ended": 247,
+                  "verified": 696
+                },
+                "possible_by_horizon_fraction": 0.8364116094986808,
+                "verified_by_horizon_fraction": 0.6121372031662269
+              },
+              "horizon": 1000,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -127.43624179268119,
+                  "upper": 123.04748732159646
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 255
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 255
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.22427440633245382,
+                  "upper": 0.22427440633245382
+                },
+                "verified_fraction_difference": 0.0
+              }
+            }
+          ],
+          "same_id_recovery": [
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 84.63732482490303,
+                  "upper": 84.63732482490303
+                },
+                "counts": {
+                  "known_miss": 334,
+                  "no_prior_id": 477,
+                  "verified": 326
+                },
+                "possible_by_horizon_fraction": 0.28671943711521547,
+                "verified_by_horizon_fraction": 0.28671943711521547
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 83.29080152548538,
+                  "upper": 83.29080152548538
+                },
+                "counts": {
+                  "known_miss": 334,
+                  "no_prior_id": 477,
+                  "verified": 326
+                },
+                "possible_by_horizon_fraction": 0.28671943711521547,
+                "verified_by_horizon_fraction": 0.28671943711521547
+              },
+              "horizon": 100,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -1.3465232994176546,
+                  "upper": -1.3465232994176546
+                },
+                "episode_losses": {
+                  "definite": 2,
+                  "possible": 2
+                },
+                "episode_wins": {
+                  "definite": 2,
+                  "possible": 2
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": 0.0,
+                  "upper": 0.0
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 155.96538111338148,
+                  "upper": 155.96538111338148
+                },
+                "counts": {
+                  "known_miss": 259,
+                  "no_prior_id": 477,
+                  "right_censored_visibility_ended": 75,
+                  "verified": 326
+                },
+                "possible_by_horizon_fraction": 0.3526824978012313,
+                "verified_by_horizon_fraction": 0.28671943711521547
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 154.61885781396384,
+                  "upper": 154.61885781396384
+                },
+                "counts": {
+                  "known_miss": 259,
+                  "no_prior_id": 477,
+                  "right_censored_visibility_ended": 75,
+                  "verified": 326
+                },
+                "possible_by_horizon_fraction": 0.3526824978012313,
+                "verified_by_horizon_fraction": 0.28671943711521547
+              },
+              "horizon": 200,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -1.3465232994176404,
+                  "upper": -1.3465232994176404
+                },
+                "episode_losses": {
+                  "definite": 2,
+                  "possible": 77
+                },
+                "episode_wins": {
+                  "definite": 2,
+                  "possible": 77
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.06596306068601583,
+                  "upper": 0.06596306068601583
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 284.1394005833143,
+                  "upper": 297.3320127214594
+                },
+                "counts": {
+                  "known_miss": 207,
+                  "no_prior_id": 477,
+                  "right_censored_visibility_ended": 117,
+                  "verified": 336
+                },
+                "possible_by_horizon_fraction": 0.39841688654353563,
+                "verified_by_horizon_fraction": 0.2955145118733509
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 282.7529640103671,
+                  "upper": 295.94557614851226
+                },
+                "counts": {
+                  "known_miss": 207,
+                  "no_prior_id": 477,
+                  "right_censored_visibility_ended": 117,
+                  "verified": 336
+                },
+                "possible_by_horizon_fraction": 0.39841688654353563,
+                "verified_by_horizon_fraction": 0.2955145118733509
+              },
+              "horizon": 400,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -14.579048711092298,
+                  "upper": 11.806175565197975
+                },
+                "episode_losses": {
+                  "definite": 2,
+                  "possible": 119
+                },
+                "episode_wins": {
+                  "definite": 2,
+                  "possible": 119
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.10290237467018469,
+                  "upper": 0.10290237467018469
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 628.0084821506155,
+                  "upper": 718.0700476740863
+                },
+                "counts": {
+                  "known_miss": 130,
+                  "no_prior_id": 477,
+                  "right_censored_sequence_end": 3,
+                  "right_censored_visibility_ended": 187,
+                  "verified": 340
+                },
+                "possible_by_horizon_fraction": 0.46613896218117856,
+                "verified_by_horizon_fraction": 0.2990325417766051
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 626.6122807034766,
+                  "upper": 716.6738462269474
+                },
+                "counts": {
+                  "known_miss": 130,
+                  "no_prior_id": 477,
+                  "right_censored_sequence_end": 3,
+                  "right_censored_visibility_ended": 187,
+                  "verified": 340
+                },
+                "possible_by_horizon_fraction": 0.46613896218117856,
+                "verified_by_horizon_fraction": 0.2990325417766051
+              },
+              "horizon": 1000,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -91.45776697060967,
+                  "upper": 88.66536407633191
+                },
+                "episode_losses": {
+                  "definite": 2,
+                  "possible": 192
+                },
+                "episode_wins": {
+                  "definite": 2,
+                  "possible": 192
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.16710642040457344,
+                  "upper": 0.16710642040457344
+                },
+                "verified_fraction_difference": 0.0
+              }
+            }
+          ],
+          "unique_confirmation": [
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 71.9703647141978,
+                  "upper": 71.9703647141978
+                },
+                "counts": {
+                  "known_miss": 530,
+                  "verified": 607
+                },
+                "possible_by_horizon_fraction": 0.5338610378188214,
+                "verified_by_horizon_fraction": 0.5338610378188214
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 69.89636041552464,
+                  "upper": 69.89636041552464
+                },
+                "counts": {
+                  "known_miss": 530,
+                  "verified": 607
+                },
+                "possible_by_horizon_fraction": 0.5338610378188214,
+                "verified_by_horizon_fraction": 0.5338610378188214
+              },
+              "horizon": 100,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -2.0740042986731595,
+                  "upper": -2.0740042986731595
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": 0.0,
+                  "upper": 0.0
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 118.58426093231566,
+                  "upper": 118.58426093231566
+                },
+                "counts": {
+                  "known_miss": 424,
+                  "right_censored_sequence_end": 3,
+                  "right_censored_visibility_ended": 103,
+                  "verified": 607
+                },
+                "possible_by_horizon_fraction": 0.6270888302550571,
+                "verified_by_horizon_fraction": 0.5338610378188214
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 116.5102566336425,
+                  "upper": 116.5102566336425
+                },
+                "counts": {
+                  "known_miss": 424,
+                  "right_censored_sequence_end": 3,
+                  "right_censored_visibility_ended": 103,
+                  "verified": 607
+                },
+                "possible_by_horizon_fraction": 0.6270888302550571,
+                "verified_by_horizon_fraction": 0.5338610378188214
+              },
+              "horizon": 200,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -2.0740042986731595,
+                  "upper": -2.0740042986731595
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 106
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 106
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.0932277924362357,
+                  "upper": 0.0932277924362357
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 187.36943178152848,
+                  "upper": 206.01499027025
+                },
+                "counts": {
+                  "known_miss": 324,
+                  "right_censored_sequence_end": 4,
+                  "right_censored_visibility_ended": 158,
+                  "verified": 651
+                },
+                "possible_by_horizon_fraction": 0.7150395778364116,
+                "verified_by_horizon_fraction": 0.5725593667546174
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 185.2095117664502,
+                  "upper": 203.85507025517174
+                },
+                "counts": {
+                  "known_miss": 324,
+                  "right_censored_sequence_end": 4,
+                  "right_censored_visibility_ended": 158,
+                  "verified": 651
+                },
+                "possible_by_horizon_fraction": 0.7150395778364116,
+                "verified_by_horizon_fraction": 0.5725593667546174
+              },
+              "horizon": 400,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -20.805478503799804,
+                  "upper": 16.485638473643263
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 162
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 162
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.1424802110817942,
+                  "upper": 0.1424802110817942
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 321.3201549172847,
+                  "upper": 446.5620194744235
+                },
+                "counts": {
+                  "known_miss": 186,
+                  "right_censored_sequence_end": 8,
+                  "right_censored_visibility_ended": 247,
+                  "verified": 696
+                },
+                "possible_by_horizon_fraction": 0.8364116094986808,
+                "verified_by_horizon_fraction": 0.6121372031662269
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 319.1257776817423,
+                  "upper": 444.36764223888116
+                },
+                "counts": {
+                  "known_miss": 186,
+                  "right_censored_sequence_end": 8,
+                  "right_censored_visibility_ended": 247,
+                  "verified": 696
+                },
+                "possible_by_horizon_fraction": 0.8364116094986808,
+                "verified_by_horizon_fraction": 0.6121372031662269
+              },
+              "horizon": 1000,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -127.43624179268119,
+                  "upper": 123.04748732159646
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 255
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 255
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.22427440633245382,
+                  "upper": 0.22427440633245382
+                },
+                "verified_fraction_difference": 0.0
+              }
+            }
+          ]
+        },
+        "prior_anchor_episodes": {
+          "baseline_only": 0,
+          "both": 660,
+          "candidate_only": 0,
+          "neither": 477
+        },
+        "sequences": 95,
+        "supported_episodes": 1137
+      },
+      "class:pedestrian": {
+        "episodes": 239,
+        "metrics": {
+          "audited_detection": [
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 71.24390576743993,
+                  "upper": 71.24390576743993
+                },
+                "counts": {
+                  "known_miss": 92,
+                  "verified": 147
+                },
+                "possible_by_horizon_fraction": 0.6150627615062761,
+                "verified_by_horizon_fraction": 0.6150627615062761
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 67.48876981622301,
+                  "upper": 67.48876981622301
+                },
+                "counts": {
+                  "known_miss": 92,
+                  "verified": 147
+                },
+                "possible_by_horizon_fraction": 0.6150627615062761,
+                "verified_by_horizon_fraction": 0.6150627615062761
+              },
+              "horizon": 100,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -3.7551359512169142,
+                  "upper": -3.7551359512169142
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": 0.0,
+                  "upper": 0.0
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 109.73762961681231,
+                  "upper": 109.73762961681231
+                },
+                "counts": {
+                  "known_miss": 67,
+                  "right_censored_sequence_end": 1,
+                  "right_censored_visibility_ended": 24,
+                  "verified": 147
+                },
+                "possible_by_horizon_fraction": 0.7196652719665272,
+                "verified_by_horizon_fraction": 0.6150627615062761
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 105.9824936655954,
+                  "upper": 105.9824936655954
+                },
+                "counts": {
+                  "known_miss": 67,
+                  "right_censored_sequence_end": 1,
+                  "right_censored_visibility_ended": 24,
+                  "verified": 147
+                },
+                "possible_by_horizon_fraction": 0.7196652719665272,
+                "verified_by_horizon_fraction": 0.6150627615062761
+              },
+              "horizon": 200,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -3.7551359512169142,
+                  "upper": -3.7551359512169142
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 25
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 25
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.10460251046025104,
+                  "upper": 0.10460251046025104
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 155.09238067817597,
+                  "upper": 176.0128827713952
+                },
+                "counts": {
+                  "known_miss": 42,
+                  "right_censored_sequence_end": 2,
+                  "right_censored_visibility_ended": 31,
+                  "verified": 164
+                },
+                "possible_by_horizon_fraction": 0.8242677824267782,
+                "verified_by_horizon_fraction": 0.6861924686192469
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 150.97119028574815,
+                  "upper": 171.89169237896738
+                },
+                "counts": {
+                  "known_miss": 42,
+                  "right_censored_sequence_end": 2,
+                  "right_censored_visibility_ended": 31,
+                  "verified": 164
+                },
+                "possible_by_horizon_fraction": 0.8242677824267782,
+                "verified_by_horizon_fraction": 0.6861924686192469
+              },
+              "horizon": 400,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -25.041692485647047,
+                  "upper": 16.799311700791407
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 33
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 33
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.13807531380753138,
+                  "upper": 0.13807531380753138
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 232.67917155159566,
+                  "upper": 346.48670293303076
+                },
+                "counts": {
+                  "known_miss": 20,
+                  "right_censored_sequence_end": 3,
+                  "right_censored_visibility_ended": 41,
+                  "verified": 175
+                },
+                "possible_by_horizon_fraction": 0.9163179916317992,
+                "verified_by_horizon_fraction": 0.7322175732217573
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 228.2783346228247,
+                  "upper": 342.08586600425974
+                },
+                "counts": {
+                  "known_miss": 20,
+                  "right_censored_sequence_end": 3,
+                  "right_censored_visibility_ended": 41,
+                  "verified": 175
+                },
+                "possible_by_horizon_fraction": 0.9163179916317992,
+                "verified_by_horizon_fraction": 0.7322175732217573
+              },
+              "horizon": 1000,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -118.20836831020605,
+                  "upper": 109.40669445266408
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 44
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 44
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.18410041841004185,
+                  "upper": 0.18410041841004185
+                },
+                "verified_fraction_difference": 0.0
+              }
+            }
+          ],
+          "localized_delivery": [
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 84.95894814510226,
+                  "upper": 84.95894814510226
+                },
+                "counts": {
+                  "known_miss": 158,
+                  "verified": 81
+                },
+                "possible_by_horizon_fraction": 0.3389121338912134,
+                "verified_by_horizon_fraction": 0.3389121338912134
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 82.5003507471094,
+                  "upper": 82.5003507471094
+                },
+                "counts": {
+                  "known_miss": 158,
+                  "verified": 81
+                },
+                "possible_by_horizon_fraction": 0.3389121338912134,
+                "verified_by_horizon_fraction": 0.3389121338912134
+              },
+              "horizon": 100,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -2.458597397992861,
+                  "upper": -2.458597397992861
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": 0.0,
+                  "upper": 0.0
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 151.06773475598092,
+                  "upper": 151.06773475598092
+                },
+                "counts": {
+                  "known_miss": 126,
+                  "right_censored_sequence_end": 1,
+                  "right_censored_visibility_ended": 31,
+                  "verified": 81
+                },
+                "possible_by_horizon_fraction": 0.47280334728033474,
+                "verified_by_horizon_fraction": 0.3389121338912134
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 148.60913735798806,
+                  "upper": 148.60913735798806
+                },
+                "counts": {
+                  "known_miss": 126,
+                  "right_censored_sequence_end": 1,
+                  "right_censored_visibility_ended": 31,
+                  "verified": 81
+                },
+                "possible_by_horizon_fraction": 0.47280334728033474,
+                "verified_by_horizon_fraction": 0.3389121338912134
+              },
+              "horizon": 200,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -2.458597397992861,
+                  "upper": -2.458597397992861
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 32
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 32
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.13389121338912133,
+                  "upper": 0.13389121338912133
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 249.47255149524597,
+                  "upper": 276.25079417618764
+                },
+                "counts": {
+                  "known_miss": 93,
+                  "right_censored_sequence_end": 2,
+                  "right_censored_visibility_ended": 51,
+                  "verified": 93
+                },
+                "possible_by_horizon_fraction": 0.6108786610878661,
+                "verified_by_horizon_fraction": 0.3891213389121339
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 246.77713926828946,
+                  "upper": 273.5553819492311
+                },
+                "counts": {
+                  "known_miss": 93,
+                  "right_censored_sequence_end": 2,
+                  "right_censored_visibility_ended": 51,
+                  "verified": 93
+                },
+                "possible_by_horizon_fraction": 0.6108786610878661,
+                "verified_by_horizon_fraction": 0.3891213389121339
+              },
+              "horizon": 400,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -29.47365490789818,
+                  "upper": 24.08283045398514
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 53
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 53
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.2217573221757322,
+                  "upper": 0.2217573221757322
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 428.1594243761791,
+                  "upper": 621.4648637108146
+                },
+                "counts": {
+                  "known_miss": 47,
+                  "right_censored_sequence_end": 4,
+                  "right_censored_visibility_ended": 80,
+                  "verified": 108
+                },
+                "possible_by_horizon_fraction": 0.803347280334728,
+                "verified_by_horizon_fraction": 0.45188284518828453
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 425.5506667001641,
+                  "upper": 618.8561060347996
+                },
+                "counts": {
+                  "known_miss": 47,
+                  "right_censored_sequence_end": 4,
+                  "right_censored_visibility_ended": 80,
+                  "verified": 108
+                },
+                "possible_by_horizon_fraction": 0.803347280334728,
+                "verified_by_horizon_fraction": 0.45188284518828453
+              },
+              "horizon": 1000,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -195.91419701065053,
+                  "upper": 190.6966816586205
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 84
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 84
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.3514644351464435,
+                  "upper": 0.3514644351464435
+                },
+                "verified_fraction_difference": 0.0
+              }
+            }
+          ],
+          "same_id_recovery": [
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 95.99484551890859,
+                  "upper": 95.99484551890859
+                },
+                "counts": {
+                  "known_miss": 76,
+                  "no_prior_id": 140,
+                  "verified": 23
+                },
+                "possible_by_horizon_fraction": 0.09623430962343096,
+                "verified_by_horizon_fraction": 0.09623430962343096
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 94.85473186878495,
+                  "upper": 94.85473186878495
+                },
+                "counts": {
+                  "known_miss": 76,
+                  "no_prior_id": 140,
+                  "verified": 23
+                },
+                "possible_by_horizon_fraction": 0.09623430962343096,
+                "verified_by_horizon_fraction": 0.09623430962343096
+              },
+              "horizon": 100,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -1.140113650123638,
+                  "upper": -1.140113650123638
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": 0.0,
+                  "upper": 0.0
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 186.3714145565655,
+                  "upper": 186.3714145565655
+                },
+                "counts": {
+                  "known_miss": 56,
+                  "no_prior_id": 140,
+                  "right_censored_visibility_ended": 20,
+                  "verified": 23
+                },
+                "possible_by_horizon_fraction": 0.1799163179916318,
+                "verified_by_horizon_fraction": 0.09623430962343096
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 185.23130090644185,
+                  "upper": 185.23130090644185
+                },
+                "counts": {
+                  "known_miss": 56,
+                  "no_prior_id": 140,
+                  "right_censored_visibility_ended": 20,
+                  "verified": 23
+                },
+                "possible_by_horizon_fraction": 0.1799163179916318,
+                "verified_by_horizon_fraction": 0.09623430962343096
+              },
+              "horizon": 200,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -1.1401136501236522,
+                  "upper": -1.1401136501236522
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 20
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 20
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.08368200836820083,
+                  "upper": 0.08368200836820083
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 348.760491593207,
+                  "upper": 365.49689326840587
+                },
+                "counts": {
+                  "known_miss": 40,
+                  "no_prior_id": 140,
+                  "right_censored_visibility_ended": 33,
+                  "verified": 26
+                },
+                "possible_by_horizon_fraction": 0.24686192468619247,
+                "verified_by_horizon_fraction": 0.1087866108786611
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 347.558866428488,
+                  "upper": 364.29526810368685
+                },
+                "counts": {
+                  "known_miss": 40,
+                  "no_prior_id": 140,
+                  "right_censored_visibility_ended": 33,
+                  "verified": 26
+                },
+                "possible_by_horizon_fraction": 0.24686192468619247,
+                "verified_by_horizon_fraction": 0.1087866108786611
+              },
+              "horizon": 400,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -17.93802683991788,
+                  "upper": 15.534776510479844
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 33
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 33
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.13807531380753138,
+                  "upper": 0.13807531380753138
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 780.5596547748769,
+                  "upper": 900.2249267412093
+                },
+                "counts": {
+                  "known_miss": 22,
+                  "no_prior_id": 140,
+                  "right_censored_visibility_ended": 51,
+                  "verified": 26
+                },
+                "possible_by_horizon_fraction": 0.32217573221757323,
+                "verified_by_horizon_fraction": 0.1087866108786611
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 779.3580296101578,
+                  "upper": 899.0233015764902
+                },
+                "counts": {
+                  "known_miss": 22,
+                  "no_prior_id": 140,
+                  "right_censored_visibility_ended": 51,
+                  "verified": 26
+                },
+                "possible_by_horizon_fraction": 0.32217573221757323,
+                "verified_by_horizon_fraction": 0.1087866108786611
+              },
+              "horizon": 1000,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -120.86689713105147,
+                  "upper": 118.46364680161332
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 51
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 51
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.21338912133891214,
+                  "upper": 0.21338912133891214
+                },
+                "verified_fraction_difference": 0.0
+              }
+            }
+          ],
+          "unique_confirmation": [
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 84.95894814510226,
+                  "upper": 84.95894814510226
+                },
+                "counts": {
+                  "known_miss": 158,
+                  "verified": 81
+                },
+                "possible_by_horizon_fraction": 0.3389121338912134,
+                "verified_by_horizon_fraction": 0.3389121338912134
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 82.5003507471094,
+                  "upper": 82.5003507471094
+                },
+                "counts": {
+                  "known_miss": 158,
+                  "verified": 81
+                },
+                "possible_by_horizon_fraction": 0.3389121338912134,
+                "verified_by_horizon_fraction": 0.3389121338912134
+              },
+              "horizon": 100,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -2.458597397992861,
+                  "upper": -2.458597397992861
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 0
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": 0.0,
+                  "upper": 0.0
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 151.06773475598092,
+                  "upper": 151.06773475598092
+                },
+                "counts": {
+                  "known_miss": 126,
+                  "right_censored_sequence_end": 1,
+                  "right_censored_visibility_ended": 31,
+                  "verified": 81
+                },
+                "possible_by_horizon_fraction": 0.47280334728033474,
+                "verified_by_horizon_fraction": 0.3389121338912134
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 148.60913735798806,
+                  "upper": 148.60913735798806
+                },
+                "counts": {
+                  "known_miss": 126,
+                  "right_censored_sequence_end": 1,
+                  "right_censored_visibility_ended": 31,
+                  "verified": 81
+                },
+                "possible_by_horizon_fraction": 0.47280334728033474,
+                "verified_by_horizon_fraction": 0.3389121338912134
+              },
+              "horizon": 200,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -2.458597397992861,
+                  "upper": -2.458597397992861
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 32
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 32
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.13389121338912133,
+                  "upper": 0.13389121338912133
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 249.47255149524597,
+                  "upper": 276.25079417618764
+                },
+                "counts": {
+                  "known_miss": 93,
+                  "right_censored_sequence_end": 2,
+                  "right_censored_visibility_ended": 51,
+                  "verified": 93
+                },
+                "possible_by_horizon_fraction": 0.6108786610878661,
+                "verified_by_horizon_fraction": 0.3891213389121339
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 246.77713926828946,
+                  "upper": 273.5553819492311
+                },
+                "counts": {
+                  "known_miss": 93,
+                  "right_censored_sequence_end": 2,
+                  "right_censored_visibility_ended": 51,
+                  "verified": 93
+                },
+                "possible_by_horizon_fraction": 0.6108786610878661,
+                "verified_by_horizon_fraction": 0.3891213389121339
+              },
+              "horizon": 400,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -29.47365490789818,
+                  "upper": 24.08283045398514
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 53
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 53
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.2217573221757322,
+                  "upper": 0.2217573221757322
+                },
+                "verified_fraction_difference": 0.0
+              }
+            },
+            {
+              "baseline": {
+                "clipped_delay_mean": {
+                  "lower": 428.1594243761791,
+                  "upper": 621.4648637108146
+                },
+                "counts": {
+                  "known_miss": 47,
+                  "right_censored_sequence_end": 4,
+                  "right_censored_visibility_ended": 80,
+                  "verified": 108
+                },
+                "possible_by_horizon_fraction": 0.803347280334728,
+                "verified_by_horizon_fraction": 0.45188284518828453
+              },
+              "candidate": {
+                "clipped_delay_mean": {
+                  "lower": 425.5506667001641,
+                  "upper": 618.8561060347996
+                },
+                "counts": {
+                  "known_miss": 47,
+                  "right_censored_sequence_end": 4,
+                  "right_censored_visibility_ended": 80,
+                  "verified": 108
+                },
+                "possible_by_horizon_fraction": 0.803347280334728,
+                "verified_by_horizon_fraction": 0.45188284518828453
+              },
+              "horizon": 1000,
+              "paired": {
+                "clipped_delay_mean_difference_bounds": {
+                  "lower": -195.91419701065053,
+                  "upper": 190.6966816586205
+                },
+                "episode_losses": {
+                  "definite": 0,
+                  "possible": 84
+                },
+                "episode_wins": {
+                  "definite": 0,
+                  "possible": 84
+                },
+                "timely_fraction_difference_bounds": {
+                  "lower": -0.3514644351464435,
+                  "upper": 0.3514644351464435
+                },
+                "verified_fraction_difference": 0.0
+              }
+            }
+          ]
+        },
+        "prior_anchor_episodes": {
+          "baseline_only": 0,
+          "both": 99,
+          "candidate_only": 0,
+          "neither": 140
+        },
+        "sequences": 52,
+        "supported_episodes": 239
+      }
+    }
+  },
+  "delay_estimand": "mean time to the event clipped at each horizon; negative candidate-minus-baseline is faster",
+  "denominator": "matched annotated episode starts including unsupported classes and missing anchors",
+  "episode_protocol": "drivesense-road-service-episodes-v1",
+  "excluded_starts": {
+    "left_censored": 334
+  },
+  "horizon_origin": "first annotated visible frame of the episode, before processing begins",
+  "horizons": [
+    100,
+    200,
+    400,
+    1000
+  ],
+  "interval_semantics": "conservative finite-cohort bounds under complete follow-up, allowing each arm's unresolved outcomes separately",
+  "measurement_mode": "paced_replay",
+  "offered_fps": 5,
+  "protocol": "drivesense-paired-road-service-curve-v1",
+  "same_id_estimand": "recovery of each arm's last uniquely audited prior ID; availability of prior IDs can differ between arms",
+  "scope": {
+    "policy_sha256": "eae1e49c93cf7188f36dfc31a81e9c766332215d889b3012b2a3dd735c149a26",
+    "role": "development",
+    "sequences": [
+      "b1c66a42-6f7d68ca",
+      "b1c81faa-3df17267",
+      "b1ca2e5d-84cf9134",
+      "b1cd1e94-549d0bfe",
+      "b1ceb32e-51852abe",
+      "b1d0091f-75824d0d",
+      "b1d0a191-06deb55d",
+      "b1d0a191-28f0e779",
+      "b1d0a191-2ed2269e",
+      "b1d0a191-de8948f6",
+      "b1d10d08-c35503b8",
+      "b1d10d08-da110fcb",
+      "b1d22449-15fb948f",
+      "b1d7b3ac-0bdb47dc",
+      "b1d7b3ac-36f2d3b7",
+      "b1d7b3ac-5744370e",
+      "b1d7b3ac-995f9d8a",
+      "b1d7b3ac-9e14f05f",
+      "b1d7b3ac-afa57f22",
+      "b1d968b9-563405f4",
+      "b1d9e136-6c94ea3f",
+      "b1dac7f7-6b2e0382",
+      "b1db7e22-cfa74dc3",
+      "b1dce572-c6a8cb5e",
+      "b1dd58c1-8b546ba7",
+      "b1df722f-5bcc3db7",
+      "b1e1a7b8-0aec80e8",
+      "b1e1a7b8-a7426a97",
+      "b1e1a7b8-b397c445",
+      "b1e8ad72-c3c79240",
+      "b1e9ee0e-67e26f2e",
+      "b1ebfc3c-740ec84a",
+      "b1ee702d-4a193906",
+      "b1f022d3-45162c67",
+      "b1f0efd9-37a14dda",
+      "b1f0efd9-e900c6e5",
+      "b1f20aa0-3401c3bf",
+      "b1f20aa0-50213047",
+      "b1f20aa0-6ef1db42",
+      "b1f4491b-07b32e8c",
+      "b1f4491b-09593e90",
+      "b1f4491b-97465266",
+      "b1f4491b-cf446195",
+      "b1f6c103-5ce1f3c6",
+      "b1f6c103-8b75ea3e",
+      "b1fc95c9-644e3c3f",
+      "b1ff4656-0435391e",
+      "b200e97a-bf074435",
+      "b202cae2-672e61c5",
+      "b2036451-aa924fd1",
+      "b2064e61-2beadd45",
+      "b206a78b-99f405ab",
+      "b2080dc7-f9b98a5f",
+      "b20b69d2-64b9cdb8",
+      "b20b69d2-7767e6b6",
+      "b20b69d2-bd242bf0",
+      "b20b69d2-ca16c907",
+      "b20b69d2-e31380a7",
+      "b20b69d2-ffc1d6af",
+      "b20b9c19-91e01a50",
+      "b20d494a-cdebe83e",
+      "b20e291a-32ac11c1",
+      "b20eae11-149766ce",
+      "b20eae11-18cd8ca2",
+      "b20ff95c-b9444127",
+      "b2102d00-5eb86b71",
+      "b2102d00-a8c09be1",
+      "b2131b7b-e58faab7",
+      "b214d1e1-f248c616",
+      "b21547c1-73e457f8",
+      "b21547c1-796757ac",
+      "b215943a-10e44587",
+      "b216243d-55963da2",
+      "b21742c2-0e7a2b57",
+      "b21c86ac-0dc77d82",
+      "b22a4d9f-48b2e986",
+      "b22a4d9f-73cc8810",
+      "b22e02cd-6af68e18",
+      "b232c7c9-d251d9ee",
+      "b2331b83-648e56ca",
+      "b2331b83-a28e6b57",
+      "b23adb0d-8a7aaced",
+      "b23b2649-1a78948d",
+      "b23b2649-6af03cd5",
+      "b23c9e00-b425de1b",
+      "b23f7012-fab06dac",
+      "b24071b8-b3ee1196",
+      "b2408e45-984ba5aa",
+      "b242f6b2-eaa39345",
+      "b242f6b2-f5da110f",
+      "b24380ab-63272e5a",
+      "b24380ab-6dbeb908",
+      "b24ca67a-594d7d3c",
+      "b24d283f-33783d1b",
+      "b24f7455-e8c55d6a",
+      "b2505382-1423f56a",
+      "b2505382-2905b23c",
+      "b251064f-30002542",
+      "b251064f-8d92db81",
+      "b255cd6c-0bdf0ac7"
+    ]
+  },
+  "source_frames_sha256": "7a7082d572d3f566f052bdffe353f37d308d08891baff501d38357b57700d250",
+  "timely_estimand": "verified timely outcomes form the lower curve; unresolved attribution or follow-up may raise the upper curve",
+  "unit": "service_ms"
+}

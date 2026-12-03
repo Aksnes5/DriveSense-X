@@ -1,0 +1,65 @@
+{
+  "average_precision": 0.9992146281548249,
+  "brier": 0.04212871938943863,
+  "competition": {
+    "column": {
+      "groups": 566,
+      "mean_rank": 1.0212014134275618,
+      "mean_score_margin": 0.755928326683105,
+      "negatives": 630,
+      "positives": 566,
+      "top_1": 0.9787985865724381
+    },
+    "retained_assignment": {
+      "accuracy_on_chosen_edges": 0.9966843880409306,
+      "correct_edges": 34870,
+      "incorrect_edges": 116,
+      "positive_edges_not_chosen": 2092
+    },
+    "row": {
+      "groups": 195,
+      "mean_rank": 1.1435897435897435,
+      "mean_score_margin": 0.4253684296734858,
+      "negatives": 196,
+      "positives": 195,
+      "top_1": 0.8564102564102564
+    }
+  },
+  "data_sha256": "4ed4d4a950742d7c5ed4d8dea05bc79c72e1a6380b52da39ef8267fe55e54672",
+  "f1_at_0_5": 0.9709193375994225,
+  "gated_positive_fraction": 0.2796335996881699,
+  "mining_audit": {
+    "capacity_components_excluded": 0,
+    "capacity_edges_excluded": 0,
+    "components_retained": 37462,
+    "components_seen": 37462,
+    "contaminated_tracks": 2912,
+    "edges_retained": 39464,
+    "edges_seen": 39464,
+    "false_positive": 39635,
+    "frames": 20030,
+    "gated_positives": 14348,
+    "ignored": 7781,
+    "matched": 107457,
+    "negative_pairs": 2502,
+    "occluded_ground_truth": 153131,
+    "outside_mot_classes": 36308,
+    "oversize_components_excluded": 0,
+    "oversize_edges_excluded": 0,
+    "partial_components_retained": 0,
+    "positive_pairs": 36962,
+    "retained_negative_pairs": 2502,
+    "retained_positive_pairs": 36962,
+    "temporal_candidates": 39464,
+    "temporal_retained": 39464,
+    "trusted_positive_pairs_before_gate": 51310,
+    "unassigned_ground_truth": 105855,
+    "uncertain": 74649,
+    "without_trusted_identity": 113101,
+    "wrong_class": 12429
+  },
+  "model_sha256": "c7cc5c81ac6733365444b766f9356068b1c9ca35092e23107724c335052ad298",
+  "negative_pairs": 2502,
+  "positive_pairs": 36962,
+  "roc_auc": 0.9886021529265541
+}

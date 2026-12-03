@@ -1,0 +1,14 @@
+{
+  "artifacts": [
+    "artifacts/server_execution/receipts/pytest-s0.xml"
+  ],
+  "attempt": 1,
+  "cmd": "../repo/.venv/bin/python -m pytest -q -p no:cacheprovider --junitxml=../artifacts/server_execution/receipts/pytest-s0.xml",
+  "completed_at": "2026-12-02T17:00:58+00:00",
+  "exit_code": 0,
+  "git_sha": "2aba0df75d2bc15535af84fb92337dca9423fd35",
+  "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/server_execution/logs/S0-TESTS.attempt1.log",
+  "reason": "Full pytest suite on server with torch + pinned TrackEval",
+  "status": "COMPLETED",
+  "task": "S0-TESTS"
+}

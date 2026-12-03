@@ -1,0 +1,11 @@
+{
+  "created_at": "2026-12-03T14:10:54+0800",
+  "protocol": "drivesense-road-training-subset-preregistration-v1",
+  "rule": "sha256(road19:name) first 300 train videos; development/final unchanged",
+  "counts": {
+    "train": 300,
+    "development": 100,
+    "final": 100
+  },
+  "sha256": "26f32d8b2133e43b03dc3c1bd58bb28bed548c8e05e889e32fdd8506dcabd9b1"
+}
