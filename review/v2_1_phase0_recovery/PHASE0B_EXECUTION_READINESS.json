@@ -1,0 +1,27 @@
+{
+  "protocol": "drivesense-v2_1-execution-readiness-v1",
+  "generated_at": "2026-12-03T17:07:35.988541+00:00",
+  "status": "LOCAL_ENGINEERING_COMPLETE_SERVER_EXECUTION_READY",
+  "branch": "research/v2.1-phase0-recovery",
+  "base_commit": "454f8a4bbf1275e0fa6af3874a6c264409747136",
+  "server_requires_ad_hoc_code_development": false,
+  "server_entrypoint": "python3 scripts/phase0b/run_phase0b.py --asset-root <ASSET_ROOT> --output-dir <PHASE0B_OUT> --device cuda:0",
+  "server_linux_launcher": "bash scripts/phase0b/launch_phase0b_linux.sh <ASSET_ROOT> <PHASE0B_OUT> --device cuda:0",
+  "checks": {
+    "all_legacy_cli_removed_and_real_argparse_verified": true,
+    "unified_asset_resolver_with_sha_and_ambiguity_blocking": true,
+    "all_3_historical_model_sidecars_supported": true,
+    "strict_ab_final_merged_config_audit_8_of_8": true,
+    "calibration_diagnostics_and_posthoc_fitting_cli": true,
+    "oracle_A_B_C1_keep_fp_C2_drop_fp_with_real_tracker": true,
+    "standard_bdd_det_ap_with_filtered_cache_refusal": true,
+    "cache_audit_uses_bound_config_thresholds_and_pin": true,
+    "matched_resource_budget_tiers_and_multi_obj_pareto": true,
+    "motion_recovery_activation_stats_and_conditional_cli": true,
+    "road_schema_manifest_palette_and_abstain_logic": true,
+    "historical_crowd_id_policy_and_reeval_step": true,
+    "frozen_statistical_gates_with_bootstrap_ci_and_guardrails": true,
+    "watchdog_1800s_300s_non_destructive_with_fault_isolation": true,
+    "end_to_end_synthetic_rehearsal_15_of_15_passed": true
+  }
+}

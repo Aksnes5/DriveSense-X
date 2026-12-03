@@ -76,6 +76,8 @@ def _new_counter() -> dict[str, int]:
         "tp_all": 0,
         "tp_high": 0,
         "tp_low_recovered": 0,
+        "duplicate_fp_all": 0,
+        "duplicate_fp_high": 0,
         "proposal_covered_all": 0,
         "proposal_covered_high": 0,
     }
@@ -155,11 +157,17 @@ def audit_frame_pairs(
             bucket[key] += delta
 
     frames_audited = 0
+    empty_det_frames = 0
+    empty_gt_frames = 0
     for item in frame_pairs:
         frames_audited += 1
         seq = str(item["sequence"])
         gt_items = item.get("gt") or []
         det_items = [d for d in (item.get("detections") or []) if float(d["confidence"]) >= low_conf]
+        if not det_items:
+            empty_det_frames += 1
+        if not gt_items:
+            empty_gt_frames += 1
 
         gt_by_cat: dict[str, list[dict[str, Any]]] = defaultdict(list)
         det_by_cat: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -187,7 +195,15 @@ def audit_frame_pairs(
             high_boxes = [tuple(d["bbox"]) for d in dets_high]
 
             m_gt_all, m_det_all, cov_all = _one_to_one_matches(gt_boxes, all_boxes, iou_threshold)
-            m_gt_high, _, cov_high = _one_to_one_matches(gt_boxes, high_boxes, iou_threshold)
+            m_gt_high, m_det_high, cov_high = _one_to_one_matches(gt_boxes, high_boxes, iou_threshold)
+            if gt_boxes and all_boxes:
+                iou_all = pairwise_iou(np.asarray(gt_boxes, dtype=np.float64), np.asarray(all_boxes, dtype=np.float64))
+                dup_all = sum(1 for c in range(len(all_boxes)) if c not in m_det_all and iou_all[:, c].max() >= iou_threshold)
+                _add(common_buckets, "duplicate_fp_all", dup_all)
+            if gt_boxes and high_boxes:
+                iou_hi = pairwise_iou(np.asarray(gt_boxes, dtype=np.float64), np.asarray(high_boxes, dtype=np.float64))
+                dup_hi = sum(1 for c in range(len(high_boxes)) if c not in m_det_high and iou_hi[:, c].max() >= iou_threshold)
+                _add(common_buckets, "duplicate_fp_high", dup_hi)
             for det_idx in m_det_all:
                 conf_bins_tp[_bin_label(float(dets_all[det_idx]["confidence"]))] += 1
 
@@ -251,12 +267,15 @@ def audit_frame_pairs(
 
     return {
         "protocol": CACHE_AUDIT_PROTOCOL,
+        "distinction": "MOT_DETECTION_CACHE_AUDIT_NOT_STANDARD_BDD_DET_AP",
         "settings": {
             "iou_threshold": float(iou_threshold),
             "high_conf": float(high_conf),
             "low_conf": float(low_conf),
         },
         "frames_audited": frames_audited,
+        "empty_detection_frames": empty_det_frames,
+        "empty_gt_frames": empty_gt_frames,
         "overall": _finalize_bucket(overall),
         "by_group": {k: _finalize_bucket(v) for k, v in sorted(by_group.items())},
         "by_class": {k: _finalize_bucket(v) for k, v in sorted(by_class.items())},
@@ -279,27 +298,63 @@ def audit_frame_pairs(
     }
 
 
+def resolve_tracker_thresholds(config_path: Path | None, high_conf: float | None, low_conf: float | None) -> tuple[float, float, str]:
+    """Read effective tracker high/low confidence thresholds from a bound config rather than guessing."""
+    from ..core import load_config
+    from ..tracking.tracker import TrackerConfig
+
+    if config_path is not None:
+        cfg = load_config(Path(config_path).resolve())
+        tcfg = TrackerConfig(**cfg.tracker)
+        return (
+            float(tcfg.high_confidence if high_conf is None else high_conf),
+            float(tcfg.low_confidence if low_conf is None else low_conf),
+            f"bound_config:{Path(config_path).name}",
+        )
+    tcfg = TrackerConfig()
+    return (
+        float(tcfg.high_confidence if high_conf is None else high_conf),
+        float(tcfg.low_confidence if low_conf is None else low_conf),
+        "TrackerConfig_defaults",
+    )
+
+
 def audit_detection_cache(
     cache_path: Path,
     ground_truth_dir: Path,
     *,
     sequences: set[str] | None = None,
+    cache_pin: Path | None = None,
+    config_path: Path | None = None,
     iou_threshold: float = 0.5,
-    high_conf: float = 0.45,
-    low_conf: float = 0.15,
+    high_conf: float | None = None,
+    low_conf: float | None = None,
     output: Path | None = None,
 ) -> dict[str, Any]:
     """Audit a DriveSense-X JSONL detection cache against BDD100K MOT ground-truth JSONs."""
     cache_path = Path(cache_path).resolve()
     gt_dir = Path(ground_truth_dir).resolve()
+    eff_high, eff_low, thr_source = resolve_tracker_thresholds(config_path, high_conf, low_conf)
     rows = read_lines(cache_path)
     header = next(rows, None)
     if not header or header.get("type") != "detection_cache":
         raise ValueError(f"Expected a detection_cache JSONL at {cache_path}")
+    pin_verified = False
+    if cache_pin is not None:
+        from ..cache_contract import read_cache_pin, validate_header
+
+        validate_header(header, read_cache_pin(cache_pin, cache_path))
+        pin_verified = True
 
     cached_by_seq: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(dict)
+    frame_signatures_checked = 0
     for row in rows:
-        seq = row["frame"]["sequence"]
+        frame_sig = row.get("frame") or {}
+        for req in ("sequence", "name", "width", "height"):
+            if req not in frame_sig:
+                raise ValueError(f"Cache row missing frame signature field '{req}'")
+        frame_signatures_checked += 1
+        seq = frame_sig["sequence"]
         if sequences is not None and seq not in sequences:
             continue
         dets = []
@@ -311,7 +366,7 @@ def audit_detection_cache(
                     "bbox": tuple(float(v) for v in det["bbox"]),
                     "confidence": float(det["confidence"]),
                 })
-        cached_by_seq[seq][row["frame"]["name"]] = dets
+        cached_by_seq[seq][frame_sig["name"]] = dets
 
     pairs: list[dict[str, Any]] = []
     for seq in sorted(cached_by_seq):
@@ -346,10 +401,13 @@ def audit_detection_cache(
                 "gt": gt_list,
                 "detections": cached_by_seq[seq][name],
             })
-    report = audit_frame_pairs(pairs, iou_threshold=iou_threshold, high_conf=high_conf, low_conf=low_conf)
+    report = audit_frame_pairs(pairs, iou_threshold=iou_threshold, high_conf=eff_high, low_conf=eff_low)
+    report["settings"]["threshold_source"] = thr_source
     report["provenance"] = {
         "cache_path": str(cache_path),
         "cache_sha256": digest_file(cache_path)["sha256"],
+        "cache_pin_verified": pin_verified,
+        "frame_signatures_checked": frame_signatures_checked,
         "ground_truth_dir": str(gt_dir),
         "sequences_audited": sorted(cached_by_seq),
     }
@@ -358,17 +416,23 @@ def audit_detection_cache(
     return report
 
 
-def main(argv=None):
+def build_parser() -> ArgumentParser:
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, required=True)
+    parser.add_argument("--cache-pin", type=Path, default=None)
+    parser.add_argument("--config", type=Path, default=None, help="Bound experiment config supplying tracker high/low confidence thresholds")
     parser.add_argument("--ground-truth", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--split-policy", type=Path, default=None)
     parser.add_argument("--role", choices=("train", "development", "calibration"), default="development")
     parser.add_argument("--iou-threshold", type=float, default=0.5)
-    parser.add_argument("--high-conf", type=float, default=0.45)
-    parser.add_argument("--low-conf", type=float, default=0.15)
-    args = parser.parse_args(argv)
+    parser.add_argument("--high-conf", type=float, default=None)
+    parser.add_argument("--low-conf", type=float, default=None)
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
     selected = None
     if args.split_policy is not None:
         from ..datasets.partitions import load_policy
@@ -376,6 +440,7 @@ def main(argv=None):
         selected = set(load_policy(args.split_policy)[args.role])
     audit_detection_cache(
         args.cache, args.ground_truth, sequences=selected,
+        cache_pin=args.cache_pin, config_path=args.config,
         iou_threshold=args.iou_threshold, high_conf=args.high_conf,
         low_conf=args.low_conf, output=args.output,
     )

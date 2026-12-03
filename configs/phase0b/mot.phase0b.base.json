@@ -1,12 +1,12 @@
 {
   "detector": {
     "kind": "yolo",
-    "weights": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/weights/yolo11n.pt",
+    "weights": "${ASSET:detector_weights}",
     "class_space": "coco",
     "resolution": 640,
     "confidence": 0.1
   },
-  "encoder_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+  "encoder_checkpoint": "${ASSET:encoder_checkpoint}",
   "run_profile": "trained-appearance",
   "tracker_kind": "adaptive",
   "tracker": {

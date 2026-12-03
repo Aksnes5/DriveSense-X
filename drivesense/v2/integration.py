@@ -20,6 +20,9 @@ class RuntimeV2:
         self.crop_search = Counter()
         self.factorized_audit = Counter()
         self.road_wait_audit = Counter()
+        self.motion_recovery_audit = Counter()
+        self._last_motion_stats = {}
+        self._last_sequence = None
         self.motion_records = self.road_records = 0
         self.deadline_ms = self.options.crop_budget_ms or cfg.latency_budget_ms
         self.road_confirmation = None
@@ -151,6 +154,16 @@ class RuntimeV2:
         predictions = self.tracker.last_motion if not dropped else {}
         if predictions:
             self.motion_records += len(predictions)
+        if not dropped:
+            current_stats = getattr(self.tracker, "motion_recovery_stats", {})
+            if self._last_sequence != frame.sequence:
+                self._last_motion_stats = {}
+                self._last_sequence = frame.sequence
+            for key, value in current_stats.items():
+                delta = int(value) - int(self._last_motion_stats.get(key, 0))
+                if delta > 0:
+                    self.motion_recovery_audit[key] += delta
+            self._last_motion_stats = dict(current_stats)
         if self.options.motion != "off":
             row["v2_motion"] = {
                 "source": "trained_residual" if self.tracker.motion_model else "kalman_reference",
@@ -180,4 +193,11 @@ class RuntimeV2:
                 "v2_crop_actions": dict(self.crop_actions), "v2_crop_search": dict(self.crop_search),
                 **({"v2_factorized_search": dict(self.factorized_audit)} if self.options.crop_optimizer == "factorized" else {}),
                 **({"v2_road_wait": dict(self.road_wait_audit)} if self.options.vru_reserve_policy == "bounded-wait" else {}),
+                **({"v2_motion_recovery": {
+                    **dict(self.motion_recovery_audit),
+                    "mechanism_status": (
+                        "ACTIVE" if self.motion_recovery_audit.get("aux_candidates_generated", 0) > 0
+                        else "NO_AUXILIARY_RECOVERY_CANDIDATES"
+                    ),
+                }} if self.options.motion == "recovery" else {}),
                 "v2_motion_distributions": self.motion_records, "v2_aligned_context_frames": self.road_records}

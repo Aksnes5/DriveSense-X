@@ -214,6 +214,7 @@ def evaluate_mot(args) -> dict:
     }
     result = {
         "method": "TrackEval BDD100K validation", "frame_stride": stride, "frames_per_sequence": counts,
+        "ground_truth_crowd_id_policy": "unique_per_box_v2_1",
         "predictions_sha256": prediction_digests, "run_provenance": method, "evaluator": installation,
         "annotation_sha256": annotation_digests,
         "metrics": metrics,

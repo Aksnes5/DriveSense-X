@@ -38,6 +38,15 @@ class V2Tracker(AdaptiveTracker):
         self.last_motion_examples = {}
         self.last_mining_embeddings = {}
         self.last_missing_reasons = {}
+        self.motion_recovery_stats = {
+            "motion_predicted_tracks": 0,
+            "aux_candidates_generated": 0,
+            "aux_entered_graph": 0,
+            "aux_extra_crops_requested": 0,
+            "aux_verified_appearance": 0,
+            "aux_unverified_appearance": 0,
+            "aux_matched_committed": 0,
+        }
         options = self.v2_options
         self._road_wait = (RoadReserveWait(options.vru_wait_cap, options.vru_wait_max_gap_seconds)
                            if options.vru_reserve_policy == "bounded-wait" or self._capture_static_wait else None)
@@ -85,10 +94,21 @@ class V2Tracker(AdaptiveTracker):
         self._road_wait_contiguous = (self._road_wait is not None
                                       and self._road_wait.contiguous(source_frame_index, self._step_dt))
         rng_state = deepcopy(self.rng.bit_generator.state)
+        prev_motion_stats = dict(self.motion_recovery_stats)
         try:
             output = super().update(
                 self._frame_detections, timestamp, frame, encoder, **kwargs,
             )
+            self.motion_recovery_stats["motion_predicted_tracks"] += len(self.last_motion)
+            if self._aux:
+                self.motion_recovery_stats["aux_candidates_generated"] += len(self._aux)
+                aux_dets = {det_idx for _, det_idx in self._aux}
+                self.motion_recovery_stats["aux_extra_crops_requested"] += sum(
+                    1 for idx in self._actual_crops if idx in aux_dets
+                )
+                for key in self._aux_verified:
+                    if self.last_assignments.get(key[0]) == key[1]:
+                        self.motion_recovery_stats["aux_matched_committed"] += 1
             road_wait = None
             if self._road_wait is not None:
                 road_wait = self._road_wait.commit(
@@ -128,6 +148,7 @@ class V2Tracker(AdaptiveTracker):
             return output
         except Exception:
             self.rng.bit_generator.state = rng_state
+            self.motion_recovery_stats = prev_motion_stats
             raise
         finally:
             # No frame buffer, cost deadline, or spatial sidecar persists in a state snapshot.
@@ -178,6 +199,7 @@ class V2Tracker(AdaptiveTracker):
                     if index in ranked and all(entry[0] != track_id for entry in ranked[index]):
                         # A tentative edge provides scheduling evidence without becoming a committed match.
                         ranked[index].append((track_id, geometry[track_id, index]))
+                        self.motion_recovery_stats["aux_entered_graph"] += 1
         return geometry, ranked
 
     def _associate_frame(self, detections, embeddings, timestamp, frame, encoder, feature_budget, refresh_features):
@@ -342,8 +364,10 @@ class V2Tracker(AdaptiveTracker):
             if (evidence and evidence.similarity >= self.config.recovery_similarity
                     and evidence.reliability >= .40):
                 self._aux_verified[key] = evidence.similarity
+                self.motion_recovery_stats["aux_verified_appearance"] += 1
                 reason = None
             else:
+                self.motion_recovery_stats["aux_unverified_appearance"] += 1
                 reason = "auxiliary_current_appearance_unverified"
         if stage == "high" and reason is None:
             if self.v2_options.trace or self.v2_options.capture_training:

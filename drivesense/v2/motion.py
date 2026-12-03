@@ -313,6 +313,56 @@ class ConditionalProbabilityMotion:
         learned = example.covariance * np.outer(spread, spread) + np.diag(_VARIANCE_FLOOR * example.scale**2)
         return CenterDistribution(example.center + delta, learned, example.scale)
 
+    def save(self, path: Path, *, base_checkpoint_sha256: str, calibration_role: str,
+             calibration_sequences: list[str], split_policy_sha256: str,
+             calibration_data_sha256: str, target_coverage: float, min_stratum_samples: int,
+             report: ConditionalCalibrationReport | None = None):
+        from ..learning.contract import sha256_string
+
+        if calibration_role not in ("train", "development", "calibration"):
+            raise ValueError(f"Illegal conditional motion calibration role: {calibration_role!r} (final forbidden)")
+        if not all(sha256_string(v) for v in (base_checkpoint_sha256, split_policy_sha256, calibration_data_sha256)):
+            raise ValueError("Conditional motion save requires valid SHA-256 digests")
+        payload = {
+            "protocol": CONDITIONAL_MOTION_PROTOCOL,
+            "base_checkpoint_sha256": base_checkpoint_sha256,
+            "calibration_role": calibration_role,
+            "calibration_sequences": sorted(set(calibration_sequences)),
+            "split_policy_sha256": split_policy_sha256,
+            "calibration_data_sha256": calibration_data_sha256,
+            "target_coverage": float(target_coverage),
+            "min_stratum_samples": int(min_stratum_samples),
+            "global_scale": float(self.global_scale),
+            "stratum_scales": dict(self.stratum_scales),
+            "age_edges": [None if not isfinite(v) else float(v) for v in self.age_edges],
+            "scale_edges": [None if not isfinite(v) else float(v) for v in self.scale_edges],
+            "stratum_stats": report.stratum_stats if report is not None else {},
+            "exchangeability_caveats": list(report.exchangeability_caveats) if report is not None else [],
+        }
+        write_json(Path(path), payload)
+
+    @classmethod
+    def load(cls, path: Path, *, base_model: ProbabilityMotion, expected_base_sha256: str | None = None):
+        with Path(path).open(encoding="utf-8") as handle:
+            state = json.load(handle)
+        if state.get("protocol") != CONDITIONAL_MOTION_PROTOCOL:
+            raise ValueError("Conditional motion calibration protocol mismatch")
+        if state.get("calibration_role") == "final" or state.get("calibration_role") not in ("train", "development", "calibration"):
+            raise ValueError("Illegal conditional motion calibration role (final forbidden)")
+        if expected_base_sha256 is not None and state.get("base_checkpoint_sha256") != expected_base_sha256:
+            raise ValueError("Conditional motion artifact does not match base motion checkpoint SHA-256")
+        age_edges = tuple(float("inf") if v is None else float(v) for v in state["age_edges"])
+        scale_edges = tuple(float("inf") if v is None else float(v) for v in state["scale_edges"])
+        obj = cls(
+            base_model,
+            global_scale=float(state["global_scale"]),
+            stratum_scales={k: float(v) for k, v in state["stratum_scales"].items()},
+            age_edges=age_edges,
+            scale_edges=scale_edges,
+        )
+        obj.provenance = state
+        return obj
+
 
 def _solve_scale(model: ProbabilityMotion, examples: list[MotionExample], centers: np.ndarray,
                  *, coverage: float, min_scale: float = 0.5, max_scale: float = 4.0) -> tuple[float, bool]:
@@ -555,3 +605,123 @@ def train_motion_replay(args):
     )
     return {"checkpoint": str(args.output), "training_rows": len(train),
             "calibration_sequences": list(calibration_sequences)}
+
+
+def evaluate_conditional_motion(model: ConditionalProbabilityMotion, examples: list[MotionExample],
+                                target_centers, *, coverage: float = 0.90) -> dict:
+    """Evaluate empirical coverage AND ellipse area jointly per stratum and overall."""
+    centers = _array(target_centers, (len(examples), 2), "evaluation centers")
+    gate = -2. * log(1. - coverage)
+    global_only = ConditionalProbabilityMotion(
+        model.base_model, global_scale=model.global_scale, stratum_scales={},
+        age_edges=model.age_edges, scale_edges=model.scale_edges,
+    )
+    by_stratum: dict[str, list[tuple[bool, float, bool, float]]] = {}
+    all_rows = []
+    for ex, target in zip(examples, centers):
+        cd = model.predict(ex)
+        gd = global_only.predict(ex)
+        c_hit = float((target - cd.mean) @ np.linalg.solve(cd.covariance, target - cd.mean)) <= gate
+        g_hit = float((target - gd.mean) @ np.linalg.solve(gd.covariance, target - gd.mean)) <= gate
+        c_area = _ellipse_area(cd.covariance, gate)
+        g_area = _ellipse_area(gd.covariance, gate)
+        row = (c_hit, c_area, g_hit, g_area)
+        all_rows.append(row)
+        by_stratum.setdefault(_stratum_key(ex, model.age_edges, model.scale_edges), []).append(row)
+
+    def _agg(rows):
+        ch = [r[0] for r in rows]
+        ca = [r[1] for r in rows]
+        gh = [r[2] for r in rows]
+        ga = [r[3] for r in rows]
+        mean_ca = float(np.mean(ca))
+        mean_ga = float(np.mean(ga))
+        return {
+            "samples": len(rows),
+            "conditional_coverage": float(np.mean(ch)),
+            "global_only_coverage": float(np.mean(gh)),
+            "conditional_mean_ellipse_area_px2": mean_ca,
+            "global_only_mean_ellipse_area_px2": mean_ga,
+            "ellipse_area_ratio_vs_global": float(mean_ca / mean_ga) if mean_ga > 0 else None,
+        }
+
+    return {
+        "protocol": CONDITIONAL_MOTION_PROTOCOL,
+        "target_coverage": float(coverage),
+        "overall": _agg(all_rows),
+        "by_stratum": {k: _agg(v) for k, v in sorted(by_stratum.items())},
+    }
+
+
+def build_parser():
+    from argparse import ArgumentParser
+
+    parser = ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    cal = sub.add_parser("calibrate-conditional", help="Fit and save stratum-conditioned motion calibration")
+    cal.add_argument("--checkpoint", type=Path, required=True)
+    cal.add_argument("--calibration", type=Path, required=True)
+    cal.add_argument("--policy", type=Path, required=True)
+    cal.add_argument("--calibration-role", choices=("train", "development"), required=True)
+    cal.add_argument("--coverage", type=float, default=0.90)
+    cal.add_argument("--min-stratum-samples", type=int, default=30)
+    cal.add_argument("--max-scale", type=float, default=4.0)
+    cal.add_argument("--output", type=Path, required=True)
+
+    ev = sub.add_parser("evaluate-conditional", help="Evaluate saved conditional motion calibration on disjoint dev replay")
+    ev.add_argument("--checkpoint", type=Path, required=True)
+    ev.add_argument("--conditional", type=Path, required=True)
+    ev.add_argument("--input", type=Path, required=True)
+    ev.add_argument("--policy", type=Path, required=True)
+    ev.add_argument("--role", choices=("train", "development"), default="development")
+    ev.add_argument("--coverage", type=float, default=0.90)
+    ev.add_argument("--output", type=Path, required=True)
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    if args.command == "calibrate-conditional":
+        examples, targets, cal_state = read_motion_replay(args.calibration, args.policy, role=args.calibration_role)
+        base = ProbabilityMotion.load(args.checkpoint, expected_contract=cal_state["input_contract"])
+        if set(base.provenance["training_sequences"]) & set(cal_state["sequences"]):
+            raise ValueError("Conditional motion calibration sequences overlap base model training sequences")
+        cond, report = calibrate_conditional_motion(
+            base, examples, targets, coverage=args.coverage,
+            min_stratum_samples=args.min_stratum_samples, max_scale=args.max_scale,
+        )
+        cond.save(
+            args.output,
+            base_checkpoint_sha256=base.provenance["checkpoint_sha256"],
+            calibration_role=args.calibration_role,
+            calibration_sequences=cal_state["sequences"],
+            split_policy_sha256=cal_state["split_policy_sha256"],
+            calibration_data_sha256=digest_file(args.calibration)["sha256"],
+            target_coverage=args.coverage,
+            min_stratum_samples=args.min_stratum_samples,
+            report=report,
+        )
+        print(json.dumps({"output": str(args.output), "overall_coverage": report.overall_coverage,
+                          "mean_ellipse_area": report.mean_ellipse_area}))
+    else:
+        examples, targets, eval_state = read_motion_replay(args.input, args.policy, role=args.role)
+        base = ProbabilityMotion.load(args.checkpoint, expected_contract=eval_state["input_contract"])
+        cond = ConditionalProbabilityMotion.load(
+            args.conditional, base_model=base, expected_base_sha256=base.provenance["checkpoint_sha256"],
+        )
+        if set(cond.provenance["calibration_sequences"]) & set(eval_state["sequences"]):
+            raise ValueError("Conditional motion evaluation sequences overlap calibration sequences")
+        summary = evaluate_conditional_motion(cond, examples, targets, coverage=args.coverage)
+        summary["provenance"] = {
+            "base_checkpoint_sha256": base.provenance["checkpoint_sha256"],
+            "conditional_sha256": digest_file(args.conditional)["sha256"],
+            "eval_data_sha256": digest_file(args.input)["sha256"],
+            "eval_sequences": eval_state["sequences"],
+        }
+        write_json(args.output, summary)
+        print(json.dumps({"output": str(args.output), **summary["overall"]}))
+
+
+if __name__ == "__main__":
+    main()

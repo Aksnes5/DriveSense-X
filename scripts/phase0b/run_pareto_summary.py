@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scan a Phase 0B matrix output directory and emit automated Pareto frontier CSV/JSON."""
+"""Scan one or more Phase 0B run-experiments output directories and emit Pareto frontier CSV/JSON."""
 
 from argparse import ArgumentParser
 import json
@@ -9,38 +9,45 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from drivesense.v2.pareto import (
-    CAUSAL_ONLINE,
-    OFFLINE_DIAGNOSTIC,
+    DEFAULT_OBJECTIVES,
     analyze_pareto,
-    load_arm_record,
+    load_arms_from_run_dir,
     write_pareto_report,
 )
 
 
-def main(argv=None):
+def build_parser() -> ArgumentParser:
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--run-dir", type=Path, required=True, help="Directory containing <arm>.runtime.json and <arm>.mot.json")
+    parser.add_argument("--run-dir", type=Path, action="append", required=True,
+                        help="One or more run-experiments output directories containing results.json / *.mot.json")
     parser.add_argument("--output-json", type=Path, required=True)
     parser.add_argument("--output-csv", type=Path, required=True)
-    args = parser.parse_args(argv)
+    parser.add_argument("--tolerance", type=float, default=0.0)
+    parser.add_argument("--objective", action="append", default=None, help="metric:max or metric:min")
+    return parser
 
-    run_dir = args.run_dir.resolve()
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
     arms = []
-    for runtime_file in sorted(run_dir.glob("*.runtime.json")):
-        arm_id = runtime_file.name[:-len(".runtime.json")]
-        mot_file = run_dir / f"{arm_id}.mot.json"
-        road_file = run_dir / f"{arm_id}.road_service.json"
-        category = OFFLINE_DIAGNOSTIC if ("random" in arm_id or "oracle" in arm_id) else CAUSAL_ONLINE
-        arms.append(load_arm_record(
-            arm_id,
-            runtime_path=runtime_file,
-            mot_path=mot_file if mot_file.is_file() else None,
-            road_service_path=road_file if road_file.is_file() else None,
-            arm_category=category,
-        ))
+    seen = set()
+    for run_dir in args.run_dir:
+        for arm in load_arms_from_run_dir(run_dir):
+            if arm["arm_id"] not in seen:
+                arms.append(arm)
+                seen.add(arm["arm_id"])
     if not arms:
-        parser.error(f"No *.runtime.json files found in {run_dir}")
-    report = analyze_pareto(arms)
+        raise ValueError(f"No passed experiment arms found in {args.run_dir}")
+    objectives = DEFAULT_OBJECTIVES
+    if args.objective:
+        parsed = []
+        for raw in args.objective:
+            metric, _, direction = raw.partition(":")
+            if direction not in ("max", "min"):
+                raise ValueError(f"Invalid --objective '{raw}'")
+            parsed.append((metric, direction))
+        objectives = tuple(parsed)
+    report = analyze_pareto(arms, objectives=objectives, tolerance=args.tolerance)
     write_pareto_report(report, json_path=args.output_json, csv_path=args.output_csv)
     print(json.dumps({
         "arm_count": report["arm_count"],

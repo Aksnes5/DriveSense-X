@@ -1,41 +1,60 @@
-# Uncertainty-Driven Research Gates (Option C Go/No-Go Criteria)
+# Uncertainty-Driven Research Gates — Frozen Pre-Execution Protocol (Option C Go/No-Go)
 
-**Approved Provisional Direction**: Option C — *Uncertainty-Driven Resource-Constrained Road Identity Perception*  
-**Status**: **Gated behind Phase 0B evidence.** Full V3 architecture redesign is **NOT** authorized until the quantitative gates below are evaluated on real Ubuntu A6000 Phase 0B results.
+**Protocol Status**: **FROZEN BEFORE PHASE 0B SERVER EXECUTION.**  
+**Hard Scientific Rule**: Thresholds, guardrails, and statistical rules below MUST NOT be relaxed or adjusted post-hoc after inspecting Phase 0B server outputs.
 
----
-
-## 1. Quantitative Phase 0B → Phase 1 Go/No-Go Gates
-
-| Gate ID | Research Question | Quantitative Pass Criterion (Dev Split) | Action if Failed (Pivot Rule) |
-| :--- | :--- | :--- | :--- |
-| **G1 (Pillar A: Observation Ceiling)** | Is the detector cache strong enough that identity association is a primary lever rather than completely masked by missed detections? | `E01B` shows `HUMAN` `standard_detector_recall_at_iou >= 0.45` (or `e02-full-heuristic` beats `e02-no-appearance-heuristic` by `>= +0.015` `HOTA_HUMAN` or `>= +0.020` `AssA_HUMAN`). | Prioritize Pillar A detector/low-conf association remediation (fixed stronger detector or ByteTrack-style low-conf tuning) BEFORE training new appearance/value models. |
-| **G2 (Pillar C: Calibration Recovery)** | Did the weighted-BCE prior shift cause the historical collapse of learned association? | `e03-*-prior-corrected` or `e04-v2-selective-prior-corrected` improves over its `legacy_raw` twin by `>= +0.015` `HOTA_HUMAN` (or `>= -15%` `IDSW_HUMAN`) without inflating `FP` or destroying `HOTA_VEHICLE`. | If prior correction alone is insufficient due to ranking/window auxiliary losses, test dev-fitted `temperature_scaling` / `affine_logit_calibration`; if learned scorers still lose to `heuristic`, simplify Pillar C to calibrated uncertainty-gated appearance fusion. |
-| **G3 (Pillar C: Selective Mechanism Activation)** | Does V2 missing-query temporal association genuinely work when queries are omitted? | In `E04`, `e04-v2-selective-prior-corrected` runs with `missing_query_pairs > 0` (`ACTIVE`, not `MECHANISM_NOT_ACTIVATED`), uses `<= 65%` of `e02-full-heuristic` crops, and sits on `frontier_causal_online` (non-dominated by `e02-no-appearance-*` and `e02-selective-heuristic`). | Do NOT promote V2 missing-query temporal head; evaluate simpler calibrated geometry+memory reuse. |
-| **G4 (Pillar B: Probabilistic Motion Recovery)** | Does calibrated probabilistic motion recovery help occlusion recovery under realistic selective budgets? | `e05-selective-heuristic-motion-recovery` or `e05-uncertainty-heuristic-motion-recovery` improves `AssA_HUMAN` or `IDF1_HUMAN` over `e02-selective-heuristic` / `e02-uncertainty-heuristic` without degrading `HOTA_VEHICLE` by `> 0.003`. | Diagnose via conditional conformal calibration (`drivesense/v2/motion.py::calibrate_conditional_motion`) checking joint coverage vs ellipse area before adding motion complexity. |
-| **G5 (Road Semantics Schema Validity)** | Are BDD100K drivable masks 2018-encoded, and is road context worth reactivating? | `E01A` unambiguously confirms mask schema (`bdd100k-drivable-2018` vs `2020`). Even if confirmed, **do NOT re-enable road feedback in tracking** unless corrected road mIoU + causal boundary ablation demonstrates non-trivial gain. | Keep road semantics strictly decoupled as an offline diagnostic/event-audit module rather than an online tracker input. |
+**Provisional Research Direction**: Option C — *Uncertainty-Driven Resource-Constrained Road Identity Perception* (Pillars A–D). Full V3 refactoring remains **NOT AUTHORIZED** unless Phase 0B clears the frozen gates below.
 
 ---
 
-## 2. Scientific Discipline on Uncertainty vs Crop Value (Testable Hypotheses, Not Axioms)
+## 1. Mandatory Statistical & Guardrail Invariants (Apply to EVERY Gate)
 
-> **Warning against premature inductive bias**: A naive design might assume that *higher motion uncertainty monotonically implies higher appearance crop value*. That is **NOT** a proven theorem in MOT — e.g., an isolated object with high motion uncertainty but zero nearby competitors may need no crop at all, whereas two closely spaced pedestrians with moderate motion uncertainty have high identity-swap risk!
+No metric gain may be declared a "pass" unless ALL five cross-cutting guardrails hold simultaneously:
 
-Therefore, once Phase 0B clears Gates `G1–G4`, Phase 1 will treat the uncertainty-to-crop-value link as a **testable empirical comparison** among three explicit causal candidates on identical crop budgets:
-
-1. **Candidate A (Geometry + Motion Uncertainty Rule)**: The lightweight causal `scheduler="uncertainty"` baseline (`1.20 * ambiguity + 1.00 * motion_uncertainty + 0.60 * (1 - iou)`, prioritizing re-observations and uninitialized tracks). Tests whether simple additive uncertainty+ambiguity already captures most achievable gain.
-2. **Candidate B (Calibrated Identity-Risk Rule)**: Computes expected assignment confusion risk directly from **calibrated** association probabilities (e.g., margin/entropy of top-2 calibrated match posteriors + calibrated motion ellipse overlap between competing tracks). Tests whether *competitive identity uncertainty* outperforms raw motion uncertainty.
-3. **Candidate C (Lightweight Counterfactual / Risk Model)**: A compact regularized model predicting marginal identity-error reduction per crop conditioned on calibrated posterior entropy, motion uncertainty, competition degree, and remaining deadline budget — **only promoted** if it strictly dominates both Candidate A and Candidate B on `frontier_causal_online`.
+1. **Minimum Effective Sample & Class Support**:
+   - Mechanism-level diagnostics (e.g., `missing_query_pairs`, `aux_candidates_generated`, per-stratum calibration) require **$\ge 200$ total evaluated pairs/events** and **$\ge 30$ samples per reported slice/stratum**; any slice with `< 30` samples is flagged `LOW_SUPPORT_INCONCLUSIVE` and cannot support a Go decision.
+   - Per-class claims require `GT_Dets >= 100` for `HUMAN` (`pedestrian` + `rider`) and `GT_Dets >= 500` for `VEHICLE`.
+2. **Sequence-Level Paired Confidence Intervals**:
+   - Because frames within a video sequence are temporally correlated, all pairwise comparisons between Treatment $T$ and Control $C$ MUST be evaluated over **per-sequence paired deltas** $\Delta_s = M_s(T) - M_s(C)$ across the $N_{\text{dev}}$ development sequences (`per_sequence` in `.mot.json`), reporting:
+     - Mean paired delta $\bar{\Delta}$,
+     - **95% sequence-level paired bootstrap CI** ($B = 2{,}000$ resamples over sequences, seed 19),
+     - Win / tie / loss sequence counts.
+   - **Pareto non-dominance alone is NOT statistical significance**: An arm on `frontier_causal_online` whose 95% sequence-level bootstrap CI straddles `0` is classified **`INCONCLUSIVE_WITHIN_NOISE`**, NOT a confirmed win.
+3. **FP / FN & Track-Lifecycle Guardrails (Anti-Gaming)**:
+   - **IDSW Guardrail**: An IDSW reduction is **INVALID** if `TP` drops by $> 2\%$ or `FN` increases by $> 2\%$ or `DetA` drops by $> 0.005$ (prevents "fewer IDSW simply because tracks vanished or failed to spawn").
+   - **FP Guardrail**: Any Recall / `HOTA` / `AssA` gain must not inflate `FP_ALL_CLASSES` by $> +5\%$ relative to matched control without net positive `MOTA` and `HOTA_DETECTION_WEIGHTED`.
+   - **Multi-Group Guardrail**: No `HOTA_HUMAN` claim is accepted if `HOTA_VEHICLE` drops by $> 0.005$ or `HOTA_DETECTION_WEIGHTED` regresses.
+4. **Real Compute & Measurement-Mode Guardrail**:
+   - `cache_replay` compute latency MUST NEVER be mixed with `paced_replay` wall latency.
+   - Causal online arms (`causal_online`) are evaluated strictly on `frontier_causal_online`; offline equal-count random replay (`OFFLINE_DIAGNOSTIC_REPLAY`) and Oracle arms (`DIAGNOSTIC_ONLY_NOT_FOR_DEPLOYMENT`) are strictly diagnostic controls.
+5. **Explicit Outcome Tri-State**:
+   - Every gate resolves to **`PASS`**, **`FAIL`**, or **`INCONCLUSIVE`** (e.g., low support, CI crosses zero, or upstream asset/mechanism blocker), each with a pre-committed action.
 
 ---
 
-## 3. Multi-Dataset Generalization Feasibility & Caveats (KITTI / Secondary Benchmark)
+## 2. Frozen Phase 0B → Phase 1 Quantitative Gates (`G1` – `G6`)
 
-To strengthen external validity beyond BDD100K in Phase 2 (after Option C clears BDD100K dev + final gates), **KITTI MOT** (or **DanceTrack / nuScenes 2D**) is a natural secondary benchmark, subject to explicit protocol caveats:
+| Gate | Question & Experiment | Frozen `PASS` Criterion (Development Split) | Guardrails Required | If `FAIL` or `INCONCLUSIVE` |
+| :--- | :--- | :--- | :--- | :--- |
+| **G1: Observation Ceiling** | **E01B + E06 (Oracle A/B/C1/C2) + E07 (BDD DET AP)** | (a) Standard BDD DET (`confidence=0.001`) `AP50(pedestrian) >= 0.40` AND `E01B` `HUMAN` `standard_detector_recall_at_iou >= 0.55`; **OR** (b) Oracle gap `HOTA_HUMAN(C1_keep_fp) - HOTA_HUMAN(A_real_tracker) >= +0.040` proving substantial recoverable identity headroom even on the fixed detector. | Must use **C1 (`keep_unmatched_fp=True`)**, NOT C2 (`drop_fp`), to avoid conflating FP removal with identity gain. | **FAIL**: Pillar A detector / low-conf recovery remediation is mandatory BEFORE new appearance/value modeling. **INCONCLUSIVE**: Audit per-size/occlusion breakdown in `E01B` before deciding. |
+| **G2: Calibration Recovery** | **E03 (8 D1 arms) + E04 (4 V2 Window arms)** | On at least one strict A/B pair (verified zero unintended config diff): prior-corrected arm improves over `legacy_raw` by $\ge +0.015$ `HOTA_HUMAN` (or $\ge +0.020$ `AssA_HUMAN`) with **95% sequence-level bootstrap CI lower bound $> 0$**. | `DetA` drop $\le 0.005$; `FP_ALL_CLASSES` increase $\le +5\%$; `HOTA_VEHICLE` drop $\le 0.005$; `IDSW` drop must not come from `TP` loss $> 2\%$. | **FAIL**: Run dev-disjoint post-hoc `temperature_scaling` / `affine_logit_calibration` (`calibration_diag.py fit-posthoc`) to check auxiliary-loss distortion. If still losing to `heuristic`, simplify Pillar C to uncertainty-gated heuristic fusion. |
+| **G3: Real Selective Temporal Activation** | **E04 (`e04-v2-window-selective-*`)** | (a) `missing_query_pairs >= 200` AND `missing_with_history_pairs >= 100` (`mechanism_status == "ACTIVE"`); (b) `encoded_crops <= 0.65 * encoded_crops(e02-full-heuristic)`; (c) `e04-v2-window-selective-corrected` sits on `frontier_causal_online` AND beats `e02-no-appearance-heuristic` with 95% CI $> 0$. | All 4 query/history slices reported; slices $< 30$ flagged; strict `causal_online` frontier only. | **FAIL / INCONCLUSIVE**: Do NOT promote V2 missing-query attention head to Phase 1; retain simpler calibrated memory reuse. |
+| **G4: Matched-Resource Budget Curve** | **E02 (0% / 25% / 40% / 60% / 80% / 100% + `uncertainty` + `ambiguity` + `value` + `offline-random`)** | At least one causal selective/uncertainty arm at $\le 60\%$ crops achieves $\ge 90\%$ of the full-appearance gain over `no-appearance-heuristic` on `HOTA_HUMAN` AND `HOTA_DETECTION_WEIGHTED`, AND outperforms `e02-offline-equal-count-random` at matched crop count. | Zero-appearance arms verified `encoded_crops == 0`; `HOTA_VEHICLE` non-regression $\le 0.005$. | **FAIL**: Appearance encoder itself yields marginal value over geometry+motion — inspect `E02 full` vs `no-appearance`; if full gain $< +0.010$ `HOTA_HUMAN`, pivot to Pillar A+B before investing in crop scheduling. |
+| **G5: Probabilistic Motion Recovery & Area-Bounded Calibration** | **E05 (5 motion arms) + Conditional Motion Audit** | (a) `v2_motion_recovery.aux_candidates_generated >= 50` AND `aux_matched_committed >= 20` (`mechanism_status == "ACTIVE"`); (b) `e05-*-motion-recovery` improves `AssA_HUMAN` or `IDF1_HUMAN` over its Kalman twin with 95% CI $> 0$; (c) For conditional calibration: coverage improves **while mean ellipse area ratio vs global $\le 1.25$** (explicit anti-inflation cap!). | `FP_ALL_CLASSES` increase $\le +3\%$; `HOTA_VEHICLE` drop $\le 0.003$; false-revival check via FP/IDSW delta. | **FAIL**: Keep calibrated motion in shadow/soft-cost mode only; do not rely on auxiliary recovery gates for Phase 1 headline claims. |
+| **G6: Road Semantics Schema Confirmation** | **E01A (`verify_road_masks_readonly.py`)** | `verdict.schema_decision != "ABSTAIN"` AND `verdict.evidence_grade == "A_CONFIRMED"` (primary manifest/palette evidence agrees with spatial evidence without conflict). | Read-only check; never auto-decided from top-row pixels alone. | **ABSTAIN / FAIL**: Keep road semantics strictly disabled in online tracking until archive provenance is manually audited. |
 
-- **KITTI MOT strengths**: Real driving scenes, calibrated camera ego-motion, standard TrackEval HOTA support (`Car` & `Pedestrian`), small enough for fast A6000 iteration.
-- **KITTI MOT caveats**:
-  1. Only 21 training sequences (tiny sample size for splitting train/dev/final without high variance; sequence-level k-fold or zero-shot transfer from BDD100K is far more honest than splitting 21 videos into 3 tiny partitions).
-  2. Higher frame rate (10 Hz vs BDD100K 5 Hz) and sparser pedestrian density than urban BDD100K.
-  3. No native BDD-style `direct`/`alternative` drivable-area masks — reinforcing why Option C's core contribution should center on **calibrated uncertainty-driven perception** (Pillars A–D) rather than depending on BDD-specific drivable masks.
-- **Authorization boundary**: No secondary dataset downloads or adapters are started in Phase 0A/0B; KITTI zero-shot transfer is gated on Option C winning BDD100K Phase 1.
+---
+
+## 3. Phase 1 Testable Hypotheses on Uncertainty vs Crop Value (No Premature Axioms)
+
+Global monotonicity between motion uncertainty and appearance crop value is **NOT** assumed as an axiom. Once Gates `G1–G5` clear, Phase 1 will benchmark three explicit causal candidates at identical crop budgets:
+
+1. **Candidate A (Geometry + Motion Uncertainty Rule)**: Causal `scheduler="uncertainty"` baseline.
+2. **Candidate B (Calibrated Identity-Risk Rule)**: Ranks candidates by competitive identity entropy/margin computed from **calibrated** association posteriors + calibrated motion-ellipse overlap between competing tracks.
+3. **Candidate C (Compact Counterfactual Risk Estimator)**: Lightweight regularized model trained on calibrated risk features — promoted **only** if it dominates both Candidate A and Candidate B on `frontier_causal_online` with 95% sequence-level bootstrap CI $> 0$.
+
+---
+
+## 4. External Validity Roadmap (KITTI MOT / Secondary Benchmark)
+
+Deferred to **Phase 2** (strictly after Option C passes BDD100K Phase 1). KITTI MOT (`Car` & `Pedestrian`, 10 Hz, 21 training sequences) is suitable for **zero-shot transfer or sequence-level k-fold evaluation** (never splitting 21 videos into tiny train/dev/final shards), reinforcing that Option C's core contribution must not depend on BDD-specific drivable masks.

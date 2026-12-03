@@ -1,325 +1,309 @@
 {
   "version": 1,
   "protocol": "drivesense-v2-research-v1",
-  "note": "Phase 0B development-only diagnostic matrix. Road-wait, beam/factorized search, rollout value, and road-semantics feedback are disabled by default. Never run on final split without explicit Phase 0B Go-gate approval.",
+  "note": "Phase 0B development-only matrix template. Resolve via scripts/phase0b/resolve_server_assets.py before execution. Road-wait, beam/factorized search, rollout value, and road-semantics feedback are disabled by default.",
+  "strict_ab_pairs": [
+    {"id": "e03_d1_bce_full", "raw": "e03-d1-bce-full-raw", "treatment": "e03-d1-bce-full-corrected", "allowed_diff_keys": ["association_calibration"]},
+    {"id": "e03_d1_bce_selective", "raw": "e03-d1-bce-selective-raw", "treatment": "e03-d1-bce-selective-corrected", "allowed_diff_keys": ["association_calibration"]},
+    {"id": "e03_d1_rank_full", "raw": "e03-d1-rank-full-raw", "treatment": "e03-d1-rank-full-corrected", "allowed_diff_keys": ["association_calibration"]},
+    {"id": "e03_d1_rank_selective", "raw": "e03-d1-rank-selective-raw", "treatment": "e03-d1-rank-selective-corrected", "allowed_diff_keys": ["association_calibration"]},
+    {"id": "e04_v2_window_full", "raw": "e04-v2-window-full-raw", "treatment": "e04-v2-window-full-corrected", "allowed_diff_keys": ["v2.temporal_calibration", "v2.temporal_calibration_sidecar"]},
+    {"id": "e04_v2_window_selective", "raw": "e04-v2-window-selective-raw", "treatment": "e04-v2-window-selective-corrected", "allowed_diff_keys": ["v2.temporal_calibration", "v2.temporal_calibration_sidecar"]},
+    {"id": "e05_ambiguity_motion", "raw": "e05-ambiguity-kalman", "treatment": "e05-ambiguity-motion-recovery", "allowed_diff_keys": ["v2.motion", "v2.motion_checkpoint"]},
+    {"id": "e05_uncertainty_motion", "raw": "e05-uncertainty-kalman", "treatment": "e05-uncertainty-motion-recovery", "allowed_diff_keys": ["v2.motion", "v2.motion_checkpoint"]}
+  ],
   "cases": {
     "e02-no-appearance-iou": {
-      "label": "E02 zero-appearance IoU baseline (no encoder, no association model)",
+      "label": "E02 0% crops: zero-appearance IoU floor",
       "cache": true,
-      "expect": {
-        "association": "iou",
-        "require_zero_appearance": true
-      },
+      "expect": {"association": "iou", "require_zero_appearance": true},
       "overrides": {
         "run_profile": "no-appearance",
         "encoder_checkpoint": null,
         "association_checkpoint": null,
-        "tracker": {
-          "association": "iou",
-          "scheduler": "ambiguity",
-          "max_features": 0
-        }
+        "tracker": {"association": "iou", "scheduler": "ambiguity", "max_features": 0}
       }
     },
     "e02-no-appearance-heuristic": {
-      "label": "E02 zero-appearance geometry+motion heuristic baseline",
+      "label": "E02 0% crops: zero-appearance geometry+Kalman heuristic floor",
       "cache": true,
-      "expect": {
-        "association": "heuristic",
-        "require_zero_appearance": true
-      },
+      "expect": {"association": "heuristic", "require_zero_appearance": true},
       "overrides": {
         "run_profile": "no-appearance",
         "encoder_checkpoint": null,
         "association_checkpoint": null,
-        "tracker": {
-          "association": "heuristic",
-          "scheduler": "ambiguity",
-          "max_features": 0
-        }
+        "tracker": {"association": "heuristic", "scheduler": "ambiguity", "max_features": 0}
       }
     },
-    "e02-selective-heuristic": {
-      "label": "E02 causal selective-ambiguity heuristic baseline",
+    "e02-budget-25pct-uncertainty": {
+      "label": "E02 causal 25% tier (max_features=2) uncertainty heuristic",
       "cache": true,
-      "expect": {
-        "association": "heuristic",
-        "scheduler": "ambiguity"
-      },
-      "overrides": {
-        "tracker": {
-          "association": "heuristic",
-          "scheduler": "ambiguity"
-        }
-      }
+      "expect": {"association": "heuristic", "scheduler": "uncertainty"},
+      "overrides": {"tracker": {"association": "heuristic", "scheduler": "uncertainty", "max_features": 2}}
+    },
+    "e02-budget-40pct-uncertainty": {
+      "label": "E02 causal 40% tier (max_features=4) uncertainty heuristic",
+      "cache": true,
+      "expect": {"association": "heuristic", "scheduler": "uncertainty"},
+      "overrides": {"tracker": {"association": "heuristic", "scheduler": "uncertainty", "max_features": 4}}
+    },
+    "e02-budget-60pct-uncertainty": {
+      "label": "E02 causal 60% tier (max_features=6) uncertainty heuristic",
+      "cache": true,
+      "expect": {"association": "heuristic", "scheduler": "uncertainty"},
+      "overrides": {"tracker": {"association": "heuristic", "scheduler": "uncertainty", "max_features": 6}}
+    },
+    "e02-budget-80pct-uncertainty": {
+      "label": "E02 causal 80% tier (max_features=12) uncertainty heuristic",
+      "cache": true,
+      "expect": {"association": "heuristic", "scheduler": "uncertainty"},
+      "overrides": {"tracker": {"association": "heuristic", "scheduler": "uncertainty", "max_features": 12}}
+    },
+    "e02-selective-ambiguity-heuristic": {
+      "label": "E02 causal original selective-ambiguity heuristic (cap 32)",
+      "cache": true,
+      "expect": {"association": "heuristic", "scheduler": "ambiguity"},
+      "overrides": {"tracker": {"association": "heuristic", "scheduler": "ambiguity", "max_features": 32}}
     },
     "e02-uncertainty-heuristic": {
-      "label": "E02 causal uncertainty-driven heuristic baseline",
+      "label": "E02 causal uncertainty heuristic (cap 32)",
       "cache": true,
-      "expect": {
-        "association": "heuristic",
-        "scheduler": "uncertainty"
-      },
-      "overrides": {
-        "tracker": {
-          "association": "heuristic",
-          "scheduler": "uncertainty"
-        }
-      }
+      "expect": {"association": "heuristic", "scheduler": "uncertainty"},
+      "overrides": {"tracker": {"association": "heuristic", "scheduler": "uncertainty", "max_features": 32}}
     },
     "e02-full-heuristic": {
-      "label": "E02 full-appearance heuristic upper control",
+      "label": "E02 100% full-appearance heuristic upper control",
       "cache": true,
-      "expect": {
-        "association": "heuristic",
-        "scheduler": "full"
-      },
+      "expect": {"association": "heuristic", "scheduler": "full"},
+      "overrides": {"tracker": {"association": "heuristic", "scheduler": "full", "max_features": null}}
+    },
+    "e02-historical-value": {
+      "label": "E02 historical learned crop-value policy control (causal online)",
+      "cache": true,
+      "expect": {"v2_crops": "value", "v2_value_applied": true},
       "overrides": {
-        "tracker": {
-          "association": "heuristic",
-          "scheduler": "full",
-          "max_features": null
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "value",
+          "value_checkpoint": "${ASSET:value_checkpoint}",
+          "cost_profile": "${ASSET:cost_profile}",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
         }
       }
     },
-    "e03-d1-bce-legacy-raw": {
-      "label": "E03 D1 BCE association (legacy raw sigmoid, full scheduler)",
+    "e02-offline-equal-count-random": {
+      "label": "E02 OFFLINE_DIAGNOSTIC_REPLAY seeded equal-count random control (4 crops/frame)",
       "cache": true,
-      "expect": {
-        "association": "learned",
-        "association_calibration_mode": "legacy_raw"
-      },
+      "expect": {"v2_crops": "random", "v2_random_applied": true},
       "overrides": {
-        "run_profile": "learned-association",
-        "tracker": {
-          "association": "learned",
-          "scheduler": "full",
-          "max_features": null
-        },
-        "association_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-bce/last.pt",
-        "association_calibration": {
-          "mode": "legacy_raw"
+        "v2": {
+          "protocol": "drivesense-v2-research-v1",
+          "crop_policy": "random",
+          "crop_random_count": 4,
+          "cost_profile": "${ASSET:cost_profile}",
+          "crop_budget_ms": 60,
+          "reserve_ms": 8
         }
       }
     },
-    "e03-d1-bce-prior-corrected": {
-      "label": "E03 D1 BCE association (exact weighted-BCE prior correction, full scheduler)",
+    "e03-d1-bce-full-raw": {
+      "label": "E03 D1 BCE full scheduler — legacy_raw",
       "cache": true,
-      "expect": {
-        "association": "learned",
-        "association_calibration_mode": "weighted_bce_prior_correction"
-      },
+      "expect": {"association": "learned", "scheduler": "full", "association_calibration_mode": "legacy_raw"},
       "overrides": {
         "run_profile": "learned-association",
-        "tracker": {
-          "association": "learned",
-          "scheduler": "full",
-          "max_features": null
-        },
-        "association_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-bce/last.pt",
-        "association_calibration": {
-          "mode": "weighted_bce_prior_correction"
-        }
+        "tracker": {"association": "learned", "scheduler": "full", "max_features": null},
+        "association_checkpoint": "${ASSET:d1_bce_checkpoint}",
+        "association_calibration": {"mode": "legacy_raw"}
       }
     },
-    "e03-d1-rank-legacy-raw": {
-      "label": "E03 D1 Rank+BCE association (legacy raw sigmoid, full scheduler)",
+    "e03-d1-bce-full-corrected": {
+      "label": "E03 D1 BCE full scheduler — weighted_bce_prior_correction",
       "cache": true,
-      "expect": {
-        "association": "learned",
-        "association_calibration_mode": "legacy_raw"
-      },
+      "expect": {"association": "learned", "scheduler": "full", "association_calibration_mode": "weighted_bce_prior_correction"},
       "overrides": {
         "run_profile": "learned-association",
-        "tracker": {
-          "association": "learned",
-          "scheduler": "full",
-          "max_features": null
-        },
-        "association_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt",
-        "association_calibration": {
-          "mode": "legacy_raw"
-        }
+        "tracker": {"association": "learned", "scheduler": "full", "max_features": null},
+        "association_checkpoint": "${ASSET:d1_bce_checkpoint}",
+        "association_calibration": {"mode": "weighted_bce_prior_correction", "sidecar": "${ASSET:d1_bce_sidecar}"}
       }
     },
-    "e03-d1-rank-prior-corrected": {
-      "label": "E03 D1 Rank+BCE association (weighted-BCE prior correction, full scheduler)",
+    "e03-d1-bce-selective-raw": {
+      "label": "E03 D1 BCE selective ambiguity — legacy_raw",
       "cache": true,
-      "expect": {
-        "association": "learned",
-        "association_calibration_mode": "weighted_bce_prior_correction"
-      },
+      "expect": {"association": "learned", "scheduler": "ambiguity", "association_calibration_mode": "legacy_raw"},
       "overrides": {
         "run_profile": "learned-association",
-        "tracker": {
-          "association": "learned",
-          "scheduler": "full",
-          "max_features": null
-        },
-        "association_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt",
-        "association_calibration": {
-          "mode": "weighted_bce_prior_correction"
-        }
+        "tracker": {"association": "learned", "scheduler": "ambiguity", "max_features": 32},
+        "association_checkpoint": "${ASSET:d1_bce_checkpoint}",
+        "association_calibration": {"mode": "legacy_raw"}
       }
     },
-    "e03-d1-rank-selective-prior-corrected": {
-      "label": "E03 D1 Rank+BCE association (weighted-BCE prior correction, selective ambiguity)",
+    "e03-d1-bce-selective-corrected": {
+      "label": "E03 D1 BCE selective ambiguity — weighted_bce_prior_correction",
       "cache": true,
-      "expect": {
-        "association": "learned",
-        "scheduler": "ambiguity",
-        "association_calibration_mode": "weighted_bce_prior_correction"
-      },
+      "expect": {"association": "learned", "scheduler": "ambiguity", "association_calibration_mode": "weighted_bce_prior_correction"},
       "overrides": {
         "run_profile": "learned-association",
-        "tracker": {
-          "association": "learned",
-          "scheduler": "ambiguity"
-        },
-        "association_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt",
-        "association_calibration": {
-          "mode": "weighted_bce_prior_correction"
-        }
+        "tracker": {"association": "learned", "scheduler": "ambiguity", "max_features": 32},
+        "association_checkpoint": "${ASSET:d1_bce_checkpoint}",
+        "association_calibration": {"mode": "weighted_bce_prior_correction", "sidecar": "${ASSET:d1_bce_sidecar}"}
       }
     },
-    "e04-v2-full-legacy-raw": {
-      "label": "E04 V2 temporal-window under full scheduler (legacy raw control, 0 missing queries expected)",
+    "e03-d1-rank-full-raw": {
+      "label": "E03 D1 Rank full scheduler — legacy_raw",
       "cache": true,
-      "expect": {
-        "v2_temporal": "independent-mask",
-        "v2_relations": true,
-        "v2_temporal_calibration": "legacy_raw"
-      },
+      "expect": {"association": "learned", "scheduler": "full", "association_calibration_mode": "legacy_raw"},
       "overrides": {
         "run_profile": "learned-association",
-        "tracker": {
-          "association": "learned",
-          "scheduler": "full",
-          "max_features": null
-        },
+        "tracker": {"association": "learned", "scheduler": "full", "max_features": null},
+        "association_checkpoint": "${ASSET:d1_rank_checkpoint}",
+        "association_calibration": {"mode": "legacy_raw"}
+      }
+    },
+    "e03-d1-rank-full-corrected": {
+      "label": "E03 D1 Rank full scheduler — weighted_bce_prior_correction",
+      "cache": true,
+      "expect": {"association": "learned", "scheduler": "full", "association_calibration_mode": "weighted_bce_prior_correction"},
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {"association": "learned", "scheduler": "full", "max_features": null},
+        "association_checkpoint": "${ASSET:d1_rank_checkpoint}",
+        "association_calibration": {"mode": "weighted_bce_prior_correction", "sidecar": "${ASSET:d1_rank_sidecar}"}
+      }
+    },
+    "e03-d1-rank-selective-raw": {
+      "label": "E03 D1 Rank selective ambiguity — legacy_raw",
+      "cache": true,
+      "expect": {"association": "learned", "scheduler": "ambiguity", "association_calibration_mode": "legacy_raw"},
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {"association": "learned", "scheduler": "ambiguity", "max_features": 32},
+        "association_checkpoint": "${ASSET:d1_rank_checkpoint}",
+        "association_calibration": {"mode": "legacy_raw"}
+      }
+    },
+    "e03-d1-rank-selective-corrected": {
+      "label": "E03 D1 Rank selective ambiguity — weighted_bce_prior_correction",
+      "cache": true,
+      "expect": {"association": "learned", "scheduler": "ambiguity", "association_calibration_mode": "weighted_bce_prior_correction"},
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {"association": "learned", "scheduler": "ambiguity", "max_features": 32},
+        "association_checkpoint": "${ASSET:d1_rank_checkpoint}",
+        "association_calibration": {"mode": "weighted_bce_prior_correction", "sidecar": "${ASSET:d1_rank_sidecar}"}
+      }
+    },
+    "e04-v2-window-full-raw": {
+      "label": "E04 V2 Temporal Window full scheduler — legacy_raw",
+      "cache": true,
+      "expect": {"scheduler": "full", "v2_temporal": "independent-mask", "v2_relations": true, "v2_temporal_calibration": "legacy_raw"},
+      "overrides": {
+        "run_profile": "learned-association",
+        "tracker": {"association": "learned", "scheduler": "full", "max_features": null},
         "v2": {
           "protocol": "drivesense-v2-research-v1",
           "temporal": "independent-mask",
-          "temporal_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-window/last.pt",
+          "temporal_checkpoint": "${ASSET:v2_window_checkpoint}",
           "temporal_calibration": "legacy_raw",
           "relations": true
         }
       }
     },
-    "e04-v2-full-prior-corrected": {
-      "label": "E04 V2 temporal-window under full scheduler (prior-corrected sidecar)",
+    "e04-v2-window-full-corrected": {
+      "label": "E04 V2 Temporal Window full scheduler — weighted_bce_prior_correction",
       "cache": true,
-      "expect": {
-        "v2_temporal": "independent-mask",
-        "v2_relations": true,
-        "v2_temporal_calibration": "weighted_bce_prior_correction"
-      },
+      "expect": {"scheduler": "full", "v2_temporal": "independent-mask", "v2_relations": true, "v2_temporal_calibration": "weighted_bce_prior_correction"},
       "overrides": {
         "run_profile": "learned-association",
-        "tracker": {
-          "association": "learned",
-          "scheduler": "full",
-          "max_features": null
-        },
+        "tracker": {"association": "learned", "scheduler": "full", "max_features": null},
         "v2": {
           "protocol": "drivesense-v2-research-v1",
           "temporal": "independent-mask",
-          "temporal_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-window/last.pt",
+          "temporal_checkpoint": "${ASSET:v2_window_checkpoint}",
           "temporal_calibration": "weighted_bce_prior_correction",
-          "temporal_calibration_sidecar": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/sidecars/temporal-window.prior.cal.json",
+          "temporal_calibration_sidecar": "${ASSET:v2_window_sidecar}",
           "relations": true
         }
       }
     },
-    "e04-v2-selective-legacy-raw": {
-      "label": "E04 V2 temporal-window under real selective scheduler (legacy raw, missing queries required)",
+    "e04-v2-window-selective-raw": {
+      "label": "E04 V2 Temporal Window selective ambiguity — legacy_raw (missing queries required)",
       "cache": true,
-      "expect": {
-        "scheduler": "ambiguity",
-        "v2_temporal": "independent-mask",
-        "v2_relations": true,
-        "v2_temporal_calibration": "legacy_raw",
-        "v2_missing_query_activated": true
-      },
+      "expect": {"scheduler": "ambiguity", "v2_temporal": "independent-mask", "v2_relations": true, "v2_temporal_calibration": "legacy_raw", "v2_missing_query_activated": true},
       "overrides": {
         "run_profile": "learned-association",
-        "tracker": {
-          "association": "learned",
-          "scheduler": "ambiguity"
-        },
+        "tracker": {"association": "learned", "scheduler": "ambiguity", "max_features": 32},
         "v2": {
           "protocol": "drivesense-v2-research-v1",
           "temporal": "independent-mask",
-          "temporal_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-window/last.pt",
+          "temporal_checkpoint": "${ASSET:v2_window_checkpoint}",
           "temporal_calibration": "legacy_raw",
           "relations": true
         }
       }
     },
-    "e04-v2-selective-prior-corrected": {
-      "label": "E04 V2 temporal-window under real selective scheduler (prior-corrected sidecar, missing queries required)",
+    "e04-v2-window-selective-corrected": {
+      "label": "E04 V2 Temporal Window selective ambiguity — weighted_bce_prior_correction (missing queries required)",
       "cache": true,
-      "expect": {
-        "scheduler": "ambiguity",
-        "v2_temporal": "independent-mask",
-        "v2_relations": true,
-        "v2_temporal_calibration": "weighted_bce_prior_correction",
-        "v2_missing_query_activated": true
-      },
+      "expect": {"scheduler": "ambiguity", "v2_temporal": "independent-mask", "v2_relations": true, "v2_temporal_calibration": "weighted_bce_prior_correction", "v2_missing_query_activated": true},
       "overrides": {
         "run_profile": "learned-association",
-        "tracker": {
-          "association": "learned",
-          "scheduler": "ambiguity"
-        },
+        "tracker": {"association": "learned", "scheduler": "ambiguity", "max_features": 32},
         "v2": {
           "protocol": "drivesense-v2-research-v1",
           "temporal": "independent-mask",
-          "temporal_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-window/last.pt",
+          "temporal_checkpoint": "${ASSET:v2_window_checkpoint}",
           "temporal_calibration": "weighted_bce_prior_correction",
-          "temporal_calibration_sidecar": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/sidecars/temporal-window.prior.cal.json",
+          "temporal_calibration_sidecar": "${ASSET:v2_window_sidecar}",
           "relations": true
         }
       }
     },
-    "e05-selective-heuristic-motion-recovery": {
-      "label": "E05 selective-ambiguity heuristic + calibrated probabilistic motion recovery",
+    "e05-ambiguity-kalman": {
+      "label": "E05 ambiguity heuristic + Kalman motion baseline",
       "cache": true,
-      "expect": {
-        "association": "heuristic",
-        "scheduler": "ambiguity",
-        "v2_motion": "recovery"
-      },
+      "expect": {"association": "heuristic", "scheduler": "ambiguity", "v2_motion": "off"},
       "overrides": {
-        "tracker": {
-          "association": "heuristic",
-          "scheduler": "ambiguity"
-        },
-        "v2": {
-          "protocol": "drivesense-v2-research-v1",
-          "motion": "recovery",
-          "motion_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/motion.json"
-        }
+        "tracker": {"association": "heuristic", "scheduler": "ambiguity", "max_features": 32},
+        "v2": {"protocol": "drivesense-v2-research-v1", "motion": "off"}
       }
     },
-    "e05-uncertainty-heuristic-motion-recovery": {
-      "label": "E05 causal uncertainty scheduler + heuristic + calibrated probabilistic motion recovery",
+    "e05-ambiguity-motion-recovery": {
+      "label": "E05 ambiguity heuristic + calibrated probabilistic motion recovery",
       "cache": true,
-      "expect": {
-        "association": "heuristic",
-        "scheduler": "uncertainty",
-        "v2_motion": "recovery"
-      },
+      "expect": {"association": "heuristic", "scheduler": "ambiguity", "v2_motion": "recovery"},
       "overrides": {
-        "tracker": {
-          "association": "heuristic",
-          "scheduler": "uncertainty"
-        },
-        "v2": {
-          "protocol": "drivesense-v2-research-v1",
-          "motion": "recovery",
-          "motion_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/motion.json"
-        }
+        "tracker": {"association": "heuristic", "scheduler": "ambiguity", "max_features": 32},
+        "v2": {"protocol": "drivesense-v2-research-v1", "motion": "recovery", "motion_checkpoint": "${ASSET:motion_checkpoint}"}
+      }
+    },
+    "e05-uncertainty-kalman": {
+      "label": "E05 uncertainty heuristic + Kalman motion baseline",
+      "cache": true,
+      "expect": {"association": "heuristic", "scheduler": "uncertainty", "v2_motion": "off"},
+      "overrides": {
+        "tracker": {"association": "heuristic", "scheduler": "uncertainty", "max_features": 32},
+        "v2": {"protocol": "drivesense-v2-research-v1", "motion": "off"}
+      }
+    },
+    "e05-uncertainty-motion-recovery": {
+      "label": "E05 uncertainty heuristic + calibrated probabilistic motion recovery",
+      "cache": true,
+      "expect": {"association": "heuristic", "scheduler": "uncertainty", "v2_motion": "recovery"},
+      "overrides": {
+        "tracker": {"association": "heuristic", "scheduler": "uncertainty", "max_features": 32},
+        "v2": {"protocol": "drivesense-v2-research-v1", "motion": "recovery", "motion_checkpoint": "${ASSET:motion_checkpoint}"}
+      }
+    },
+    "e05-full-motion-recovery": {
+      "label": "E05 full-appearance heuristic + motion recovery historical reference",
+      "cache": true,
+      "expect": {"association": "heuristic", "scheduler": "full", "v2_motion": "recovery"},
+      "overrides": {
+        "tracker": {"association": "heuristic", "scheduler": "full", "max_features": null},
+        "v2": {"protocol": "drivesense-v2-research-v1", "motion": "recovery", "motion_checkpoint": "${ASSET:motion_checkpoint}"}
       }
     }
   }
