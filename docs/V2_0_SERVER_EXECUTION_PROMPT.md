@@ -219,7 +219,8 @@ python -m drivesense.v2.road_wait_effect --plan "$WAIT_EFFECT_PLAN" --plan-sha25
   --split-policy "$POLICY" --report "$RUN/wait-identity-dev.json" --frame-witness "$RUN/wait-identity-dev.jsonl" \
   --ground-truth "$MOT_LABELS" --detection-cache "$VAL_CACHE" --appearance-index "$PREP/reid-dev.jsonl" \
   --output "$RUN/wait-effect-dev.json" --markdown "$RUN/wait-effect-dev.md" \
-  --casebook-dir "$RUN/wait-effect-dev-cases" --case-endpoint 0 --cases-per-group 2
+  --casebook-dir "$RUN/wait-effect-dev-cases" --case-endpoint 0 --cases-per-group 2 \
+  --path-audit-dir "$RUN/wait-effect-dev-paths" --path-endpoint all
 ~~~
 
 `--effect-plan` 在进入逐帧回放前校验计划的分区、资源、身份判定阈值和工件摘要，并将摘要写入报告和见证。分析结果通过 `plan_bound_before_replay` 标明这项门禁。历史报告可供离线诊断，实验日志继续提供实际登记时间。
@@ -230,7 +231,9 @@ python -m drivesense.v2.road_wait_effect --plan "$WAIT_EFFECT_PLAN" --plan-sha25
 
 案例目录同时生成中文 `casebook.md` 和可独立核对的 `casebook.json`。编号 `0` 使用预登记主终点，`1` 起按计划中 `diagnostics` 的顺序选择。对骑行者或重叠行人重复调用离线分析时，指定对应编号及一组新的输出路径，复用同一见证和原始输入。案例按固定摘要优先选不同序列，每组均保存抽样前的完整分母。归档时同时保留聚合结果、案例、计划摘要及见证。缺少可信检测关联、缺少可核对前驱、待确认和接回不同 ID 分别解读。如果检测缓存声明使用 COCO 映射，单列 rider 不在该映射中的覆盖限制。逐帧来源时间可用于定位视频，真实服务延迟和资源开销仍使用有节拍对照。
 
-独立复核时检出生成案例的同一代码提交。复用原命令的输入与选择参数，将 `--casebook-dir` 换为 `--check-casebook-dir`，省去 `--output` 和 `--markdown`。命令重新核验原始数据并比对现有 JSON 内容与 Markdown 字节，成功返回 `casebook_status=VERIFIED`。此操作只读。
+独立复核时检出生成案例的同一代码提交。复用原命令的输入与选择参数，将 `--casebook-dir` 换为 `--check-casebook-dir`，将 `--path-audit-dir` 换为 `--check-path-audit-dir`，省去 `--output` 和 `--markdown`。只复核一项时保留对应的复核参数与终点设置。命令重新核验原始数据并比对现有 JSON 内容与 Markdown 字节，成功时案例返回 `casebook_status=VERIFIED`。此操作只读。
+
+全量身份轨迹统计使用 `--path-audit-dir`。选择 `--path-endpoint all` 时，同一次读取与核对生成全部登记终点的子报告，并在 `index.md` 列出入口。每个终点单独使用自己的配对分母。只需主终点时可用 `--path-endpoint 0`，只需一个诊断时用登记编号。复核原报告时保留相同编号或 `all`，将输出选项换为 `--check-path-audit-dir` 并省去聚合输出路径。成功返回 `path_audit_status=VERIFIED`。建议在核对整体方向和支持量后先比较途中确认及再次确认，再查看首次编码变化与身份差异的先后，最后回到个例检查实际动作。统计使用原生帧偏移。真实处理时延、GPU 开销及部署结论由有节拍对照验证。
 
 等待策略若在少数序列获益而在其他序列退化，汇总和序列均权会提供不同的解释。优先查看主终点各序列的净增减、删取序列后的方向和剩余支持，同时保留逐目标实际提取、未知身份分母和原始反例。如果证据不足或对序列取舍敏感，记录当前诊断状态，原始配对实验证据和候选停止规则继续适用。
 

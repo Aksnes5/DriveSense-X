@@ -14,6 +14,8 @@ Run `python -B -m drivesense.v2.road_wait_lab --evidence-dir artifacts/road-wait
 
 The same bundle includes a shared-state replay showing how reallocating one appearance crop can help or hurt a returning pedestrian's identity two frames later. `road_wait_effect` separates visible annotations, trusted detector links, and eligible identity pairs for dense traffic, overlapping and small objects, and explicitly annotated reappearance. Its optional casebook links those counts to frame-level appearance decisions, memory updates, and track outcomes. The synthetic bundle includes [three walkthroughs](docs/V2_ROAD_RESEARCH_GUIDE.md#从场景分母读到逐帧证据) covering reappearance, overlap, and rider coverage. Real BDD100K and paced validation remain `SERVER_VALIDATION_PENDING`. [Server execution plan](docs/V2_0_SERVER_EXECUTION_PROMPT.md)
 
+The optional path audit covers every eligible pair at a registered endpoint. It distinguishes a later new ID from an earlier disruption followed by reconnection, and reports where the shared input has no trustworthy identity observation. [Read the path census](docs/V2_ROAD_RESEARCH_GUIDE.md#看完整配对的身份过程)
+
 ## Architecture
 
 ~~~mermaid

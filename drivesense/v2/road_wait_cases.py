@@ -20,6 +20,13 @@ def identity_case_group(static, wait):
     return _PAIR_GROUP[static == "same_id", wait == "same_id"]
 
 
+def identity_state(pair, policy):
+    state = pair[policy]
+    if state == "different_id":
+        return "confirmed_new_id" if pair["tracker_outcomes"][policy]["assignment"] == "new" else "different_existing_id"
+    return state
+
+
 @dataclass(frozen=True)
 class CaseCandidate:
     group: str

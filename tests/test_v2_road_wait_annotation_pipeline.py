@@ -85,7 +85,13 @@ def test_native_annotation_population_is_invariant_to_no_action_change(tmp_path)
     control_report = tmp_path / "unchanged-report.json"
     write_json(control_report, report)
     plan = tmp_path / "wait-effect-plan.json"
-    unchanged = audit_road_wait_effect(plan, digest_file(plan)["sha256"], control_report, control, ground_truth=tmp_path / "labels")
+    paths = tmp_path / "unchanged-paths"
+    unchanged = audit_road_wait_effect(plan, digest_file(plan)["sha256"], control_report, control, ground_truth=tmp_path / "labels",
+                                       path_audit_dir=paths)
+    census = read_json(paths / "path-audit.json")
+    assert census["overall"]["pairs"] == 0
+    assert census["annotation_support"]["observed_common"] == original["primary"]["annotation_support"]["observed_common"]
+    assert census["origins"]["no_effective_intervention"] == census["origins"]["all"]
     left, right = [(item["primary"], *item["diagnostics"]) for item in (original, unchanged)]
     for before, after in zip(left, right, strict=True):
         assert before["annotation_support"]["observed_common"] == after["annotation_support"]["observed_common"]

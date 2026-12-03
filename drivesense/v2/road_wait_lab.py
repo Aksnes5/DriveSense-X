@@ -141,23 +141,30 @@ def _walker_left(frame, person, missing_person):
     return (5, 85)[person] + (8 if person == missing_person and frame == 4 else 0)
 
 
-def _identity_fixture(sequence, missing_person, *, image_shape=(48, 175)):
-    for frame in range(5):
+def _walker_box(frame, person, missing_person):
+    if frame == 5 and person == 0:
+        return 6, 5, 24, 31
+    left = _walker_left(frame, person, missing_person)
+    return left, 5, left + 15, 31
+
+
+def _identity_fixture(sequence, missing_person, *, image_shape=(48, 175), rejoining=False):
+    for frame in range(6 if rejoining else 5):
         image = np.zeros((*image_shape, 3), dtype=np.uint8)
         detections, identities = [], []
         for person in range(2):
             if person == missing_person and frame == 3:
                 continue
-            left = _walker_left(frame, person, missing_person)
-            image[6, left + 1, person] = 255
-            detections.append(Detection((left, 5, left + 15, 31), .97 - .04 * person,
+            box = _walker_box(frame, person, missing_person)
+            image[6, box[0] + 1, person] = 255
+            detections.append(Detection(box, .97 - .04 * person,
                                         TRACK_CLASSES.index("pedestrian"), quality=.2 if frame < 2 else .95))
             identities.append(PEOPLE[person])
         yield ReplayObservation(sequence, frame, frame / 5, image, tuple(detections),
                                 tuple(identities), ("matched",) * len(detections))
 
 
-def run_wait_identity_lab(*, annotation_context=None, image_shapes=None):
+def run_wait_identity_lab(*, annotation_context=None, image_shapes=None, rejoining=False):
     from .road_wait_intervention import PROTOCOL as INTERVENTION_PROTOCOL, InterventionTotals, RoadWaitIntervention
 
     cost = CostProfile(IDENTITY, "synthetic", ((1, 2.), (2, 4.)), ((1, 1), (2, 1)))
@@ -170,6 +177,9 @@ def run_wait_identity_lab(*, annotation_context=None, image_shapes=None):
         "new-overlap": (None, (steady,)),
         "dispatch-contraction": (1, shrinking),
     }
+    if rejoining:
+        cases = {"synthetic-rejoining": (0, (steady,))}
+    horizon = 3 if rejoining else 2
     comparisons = {}
     for name, (missing_person, budgets) in cases.items():
         if annotation_context is not None and name not in annotation_context.manifest["annotation_sha256"]:
@@ -179,10 +189,10 @@ def run_wait_identity_lab(*, annotation_context=None, image_shapes=None):
                             capture_training=True, trace=True)
         tracker = V2Tracker(TrackerConfig(max_features=2), options=options, value=value, cost=cost, capture_static_wait=True)
         tracker.expected_value_signature = tracker.expected_cost_signature = IDENTITY
-        engine = RoadWaitIntervention(tracker, _encode_marker, budgets=budgets)
+        engine = RoadWaitIntervention(tracker, _encode_marker, budgets=budgets, horizon=horizon)
         total = InterventionTotals()
         shape = (image_shapes or {}).get(name, (48, 175))
-        observations = list(_identity_fixture(name, missing_person, image_shape=shape))
+        observations = list(_identity_fixture(name, missing_person, image_shape=shape, rejoining=rejoining))
         if annotation_context is not None:
             observations = [replace(row, identities=tuple((name, identity) for identity in row.identities),
                                     annotation_context=annotation_context.frame(name, row.frame_index, shape[1], shape[0],
@@ -190,7 +200,7 @@ def run_wait_identity_lab(*, annotation_context=None, image_shapes=None):
                             for row in observations]
         records = []
         for index, observation in enumerate(observations):
-            record = engine.step(observation, observations[index + 1:index + 3])
+            record = engine.step(observation, observations[index + 1:index + horizon + 1])
             records.append(record)
             total.add(record)
         comparisons[name] = {"summary": total.report(), "origins": records}
@@ -226,8 +236,8 @@ def render_identity_walkthrough(result):
     return "\n".join(lines)
 
 
-def export_wait_effect(identity, directory, *, annotation_context=None, ground_truth=None):
-    """Run the registered diagnosis on the three examples with the same declared budget."""
+def export_wait_effect(identity, directory, *, annotation_context=None, ground_truth=None, rejoining=False):
+    """Run the registered diagnosis on synthetic examples with the same declared budget."""
     from .road_wait_effect import PLAN_PROTOCOL, audit_road_wait_effect
     from .road_wait_intervention import InterventionTotals
     from .road_wait_witness import SYNTHETIC, comparison_contract
@@ -235,6 +245,7 @@ def export_wait_effect(identity, directory, *, annotation_context=None, ground_t
     directory = Path(directory)
     cases = identity["cases"]
     sequences = sorted(name for name in cases if name != "dispatch-contraction")
+    horizon = cases[sequences[0]]["origins"][0]["requested_future_frames"]
     scope = {"role": "synthetic", "sequences": sequences, "policy_sha256": IDENTITY}
     fixture_digests = {key: sha256(("synthetic:" + key).encode()).hexdigest()
                        for key in ("detection_cache_sha256", "cache_pin_sha256", "index_sha256", "appearance_sha256",
@@ -244,7 +255,7 @@ def export_wait_effect(identity, directory, *, annotation_context=None, ground_t
                 "common_continuation_policy": "static",
                 "budget_mode": "declared_remaining_ms_by_native_index_modulo_schedule",
                 "appearance_mode": "memoized_fixed_rgb_single_crop_no_latency_measurement",
-                "controls": {"budgets": [{"planning_ms": 3., "dispatch_ms": 3.}], "rollout_frames": 2, "reserve_ms": 0.,
+                "controls": {"budgets": [{"planning_ms": 3., "dispatch_ms": 3.}], "rollout_frames": horizon, "reserve_ms": 0.,
                              "vru_reserve": 1, "vru_wait_cap": 3, "vru_wait_max_gap_seconds": .25, "seed": 19,
                              "optimizer": "factorized", "expansion_limit": 4096, "tracker": {"max_features": 2}},
                 "checkpoint": {"sha256": fixture_digests["checkpoint_sha256"]},
@@ -264,6 +275,9 @@ def export_wait_effect(identity, directory, *, annotation_context=None, ground_t
             {"offset": 1, "annotation_slice": "same_class_overlap"},
             {"annotation_slice": "timeofday:night"}, {"category": "rider", "annotation_slice": "all"},
         )]
+    if rejoining:
+        endpoint = endpoint | {"offset": horizon, "cohort": "all", "annotation_slice": "all"}
+        diagnostics = []
     plan, report, witness = (directory / name for name in ("wait-effect-plan.json", "wait-effect-input.json", "wait-effect-input.jsonl"))
     write_json(plan, {"protocol": PLAN_PROTOCOL, "scope": scope, "comparison": comparison_contract(manifest),
                       "primary": endpoint, "diagnostics": diagnostics,
@@ -280,15 +294,19 @@ def export_wait_effect(identity, directory, *, annotation_context=None, ground_t
                         "by_sequence": {name: cases[name]["summary"] for name in sequences},
                         "frame_witness_sha256": digest_file(witness)["sha256"]})
     arguments = plan, digest_file(plan)["sha256"], report, witness
-    primary_book = {"casebook_dir": directory / "casebook", "ground_truth": ground_truth} if annotation_context is not None else {}
-    effect = audit_road_wait_effect(*arguments, directory / "wait-effect.json", markdown=directory / "wait-effect.md", **primary_book)
+    primary_reports = {"casebook_dir": directory / "casebook", "path_audit_dir": directory / "path-audit",
+                       "ground_truth": ground_truth} if annotation_context is not None else {}
+    if rejoining:
+        primary_reports["cases_per_group"] = 2
+    effect = audit_road_wait_effect(*arguments, directory / "wait-effect.json", markdown=directory / "wait-effect.md", **primary_reports)
     if annotation_context is not None:
-        teaching_slices = {("pedestrian", "same_class_overlap"): "overlap-casebook", ("rider", "all"): "rider-casebook"}
+        teaching_slices = {("pedestrian", "same_class_overlap"): "overlap", ("rider", "all"): "rider"}
         for index, diagnostic in enumerate(diagnostics, start=1):
-            book = teaching_slices.get((diagnostic["category"], diagnostic["annotation_slice"]))
-            if book is not None:
+            topic = teaching_slices.get((diagnostic["category"], diagnostic["annotation_slice"]))
+            if topic is not None:
                 audit_road_wait_effect(*arguments, ground_truth=ground_truth, case_endpoint=index,
-                                       casebook_dir=directory / book)
+                                       casebook_dir=directory / f"{topic}-casebook", path_endpoint=index,
+                                       path_audit_dir=directory / f"{topic}-path-audit")
     return effect
 
 
@@ -328,6 +346,28 @@ def export_annotation_wait_lab(directory):
     effect = export_wait_effect(result, directory, annotation_context=context, ground_truth=truth)
     write_synthetic_case_sheet(directory, image_shapes=shapes)
     return effect
+
+
+def export_transient_wait_lab(directory):
+    """Show a genuine tracker ID disruption hidden by agreement at the endpoint."""
+    from .road_wait_context import AnnotationContext
+
+    directory = Path(directory)
+    name, truth = "synthetic-rejoining", directory / "labels"
+    labels = []
+    for frame in range(6):
+        objects = []
+        for person, identity in enumerate(PEOPLE[:2]):
+            left, top, right, bottom = _walker_box(frame, person, missing_person=0)
+            objects.append({"category": "pedestrian", "id": identity, "attributes": {"occluded": person == 0 and frame == 3},
+                            "box2d": {"x1": left, "y1": top, "x2": right - 1, "y2": bottom - 1}})
+        labels.append({"name": f"{frame:04d}.png", "frameIndex": frame + 1, "labels": objects,
+                       "attributes": {"scene": "city intersection", "timeofday": "daytime"}})
+    path = truth / f"{name}.json"
+    write_json(path, labels)
+    context = AnnotationContext({name: path})
+    result = run_wait_identity_lab(annotation_context=context, rejoining=True)
+    return export_wait_effect(result, directory, annotation_context=context, ground_truth=truth, rejoining=True)
 
 
 def export_evidence(result, directory):
@@ -382,6 +422,7 @@ def export_reports(directory):
     _write_walkthrough(directory / "wait-identity-walkthrough.md", render_identity_walkthrough(identity))
     export_wait_effect(identity, directory)
     export_annotation_wait_lab(directory / "annotation-scenes")
+    export_transient_wait_lab(directory / "transient-identity")
 
 
 def _write_walkthrough(path, body):

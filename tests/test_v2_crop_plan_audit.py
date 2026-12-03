@@ -349,16 +349,19 @@ def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tm
     annotated = read_json(context_outputs["output"])
     assert annotated["annotation_context"] == manifest["annotation_context"]
     assert annotated["summary"] == report["summary"]  # Report diagnostics do not enter the tracker.
-    casebook = tmp_path / "checked-context-cases"
+    casebook, path_audit = tmp_path / "checked-context-cases", tmp_path / "checked-context-paths"
     result = audit_road_wait_effect(context_plan, context_digest, context_outputs["output"], context_outputs["frame-witness"],
                                     split_policy=policy, ground_truth=labels, detection_cache=cache["val"][0],
-                                    appearance_index=development_index, casebook_dir=casebook)
+                                    appearance_index=development_index, casebook_dir=casebook, path_audit_dir=path_audit)
     assert result["plan_bound_before_replay"] and result["primary"]["annotation_support"]["observed_common"]["visible_gt_object_frames"] > 0
     assert result["primary"]["status"] == "insufficient_support" and result["cache_proposal_supervision_reverified"]
     case_evidence = read_json(casebook / "casebook.json")
     assert case_evidence["detector_class_space"] == "bdd"
     assert case_evidence["bindings"]["plan_bound_before_replay"] and case_evidence["bindings"]["cache_proposal_supervision_reverified"]
     assert case_evidence["annotation_support"] == result["primary"]["annotation_support"]
+    path_evidence = read_json(path_audit / "path-audit.json")
+    assert path_evidence["bindings"] == case_evidence["bindings"]
+    assert path_evidence["overall"]["pairs"] == result["primary"]["identity"]["pairs"]
     with pytest.raises(ValueError, match="original --appearance-index"):
         audit_road_wait_effect(context_plan, context_digest, context_outputs["output"], context_outputs["frame-witness"],
                                split_policy=policy, ground_truth=labels, detection_cache=cache["val"][0])
@@ -386,11 +389,12 @@ def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tm
     write_json(swapped_report, annotated | {"frame_witness_sha256": digest_file(swapped_witness)["sha256"]})
     rejected_json, rejected_markdown = tmp_path / "rejected-audit.json", tmp_path / "rejected-audit.md"
     rejected_book = tmp_path / "rejected-audit-cases"
+    rejected_paths = tmp_path / "rejected-audit-paths"
     with pytest.raises(ValueError, match="independently matched cache proposals"):
         audit_road_wait_effect(context_plan, context_digest, swapped_report, swapped_witness, rejected_json, split_policy=policy,
                                ground_truth=labels, detection_cache=cache["val"][0], appearance_index=development_index,
-                               markdown=rejected_markdown, casebook_dir=rejected_book)
-    assert not any(path.exists() for path in (rejected_json, rejected_markdown, rejected_book))
+                               markdown=rejected_markdown, casebook_dir=rejected_book, path_audit_dir=rejected_paths)
+    assert not any(path.exists() for path in (rejected_json, rejected_markdown, rejected_book, rejected_paths))
 
     # A class-space claim from a header with unchanged detection rows still
     # requires the exact originally registered detection-cache bytes.
@@ -402,8 +406,9 @@ def test_cli_from_pinned_raw_native_cache_through_fitting_and_heldout_scoring(tm
     with pytest.raises(ValueError, match="cache bytes differ"):
         audit_road_wait_effect(context_plan, context_digest, context_outputs["output"], context_outputs["frame-witness"],
                                rejected_json, split_policy=policy, ground_truth=labels, detection_cache=wrong_cache,
-                               appearance_index=development_index, markdown=rejected_markdown, casebook_dir=rejected_book)
-    assert not any(path.exists() for path in (rejected_json, rejected_markdown, rejected_book))
+                               appearance_index=development_index, markdown=rejected_markdown, casebook_dir=rejected_book,
+                               path_audit_dir=rejected_paths)
+    assert not any(path.exists() for path in (rejected_json, rejected_markdown, rejected_book, rejected_paths))
 
     changed_index = tmp_path / "changed-index.jsonl"
     lines = development_index.read_bytes().splitlines()
