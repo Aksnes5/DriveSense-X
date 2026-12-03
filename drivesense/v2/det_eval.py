@@ -9,13 +9,76 @@ from typing import Any
 import numpy as np
 
 from ..core import read_lines
-from ..datasets.bdd100k import ALIASES, DET_CLASSES, attributes, flag, frames, pixel_box
+from ..datasets.bdd100k import ALIASES, DET_CLASSES, TRACK_CLASSES, attributes, flag, frames, pixel_box
 from ..datasets.common import digest_file, write_json
 from ..detectors import COCO_TO_BDD
 from ..tracking.association import pairwise_iou
 
 
-DET_EVAL_PROTOCOL = "drivesense-v2_1-bdd-det-eval-v1"
+DET_EVAL_PROTOCOL = "drivesense-v2_1-bdd-det-eval-v2"
+
+
+def build_class_index_audit(class_space: str, classes: tuple[str, ...]) -> dict[str, Any]:
+    """Explicitly document DET_CLASSES vs TRACK_CLASSES vs COCO_TO_BDD mappings (never assume identical indices)."""
+    supported = set(COCO_TO_BDD.values()) if class_space == "coco" else set(DET_CLASSES)
+    return {
+        "class_space": class_space,
+        "det_class_indices": {name: idx for idx, name in enumerate(DET_CLASSES)},
+        "track_class_indices": {name: idx for idx, name in enumerate(TRACK_CLASSES)},
+        "det_vs_track_index_aligned": list(DET_CLASSES[:len(TRACK_CLASSES)]) == list(TRACK_CLASSES),
+        "coco_to_bdd_supported": sorted(supported & set(classes)),
+        "unsupported_classes_in_class_space": sorted(set(classes) - supported),
+        "distractor_mappings": dict(DISTRACTORS),
+    }
+
+
+def _evaluate_with_pycocotools(images: list[dict[str, Any]], *, classes: tuple[str, ...]) -> dict[str, Any] | None:
+    """Run official pycocotools.cocoeval.COCOeval when installed; return None if unavailable."""
+    try:
+        from pycocotools.coco import COCO
+        from pycocotools.cocoeval import COCOeval
+    except ImportError:
+        return None
+    cat_list = [{"id": i + 1, "name": name} for i, name in enumerate(classes)]
+    cat_to_id = {name: i + 1 for i, name in enumerate(classes)}
+    gt_dict = {"info": {}, "images": [], "annotations": [], "categories": cat_list}
+    preds = []
+    ann_id = 1
+    for img_id, img in enumerate(images, start=1):
+        gt_dict["images"].append({"id": img_id, "file_name": img["name"], "width": 1280, "height": 720})
+        for g in img["gt"]:
+            if g["category"] not in cat_to_id:
+                continue
+            x1, y1, x2, y2 = g["bbox"]
+            w, h = max(0.0, x2 - x1), max(0.0, y2 - y1)
+            gt_dict["annotations"].append({
+                "id": ann_id, "image_id": img_id, "category_id": cat_to_id[g["category"]],
+                "bbox": [x1, y1, w, h], "area": w * h, "iscrowd": int(bool(g.get("crowd"))),
+            })
+            ann_id += 1
+        for p in img["predictions"]:
+            if p["category"] not in cat_to_id:
+                continue
+            x1, y1, x2, y2 = p["bbox"]
+            preds.append({
+                "image_id": img_id, "category_id": cat_to_id[p["category"]],
+                "bbox": [x1, y1, max(0.0, x2 - x1), max(0.0, y2 - y1)], "score": float(p["score"]),
+            })
+    coco_gt = COCO()
+    coco_gt.dataset = gt_dict
+    coco_gt.createIndex()
+    if preds:
+        coco_dt = coco_gt.loadRes(preds)
+    else:
+        coco_dt = COCO()
+        coco_dt.dataset = {"images": gt_dict["images"], "categories": cat_list, "annotations": []}
+        coco_dt.createIndex()
+    ev = COCOeval(coco_gt, coco_dt, "bbox")
+    ev.evaluate()
+    ev.accumulate()
+    ev.summarize()
+    stat_names = ("mAP50_95", "AP50", "AP75", "AP_small", "AP_medium", "AP_large", "AR1", "AR10", "AR100")
+    return {name: (float(val) if val >= 0 else None) for name, val in zip(stat_names, ev.stats[:9])}
 DISTRACTORS = {"other person": "pedestrian", "other vehicle": "car", "trailer": "truck"}
 COCO_IOU_THRESHOLDS = tuple(round(0.50 + 0.05 * i, 2) for i in range(10))
 RECALL_POINTS = np.linspace(0.0, 1.0, 101)
@@ -179,18 +242,33 @@ def evaluate_coco_protocol_numpy(images: list[dict[str, Any]], *, classes: tuple
         conf_curve.append({"confidence_threshold": thr, "predictions": preds, "tp_at_operating_iou": hits,
                            "precision": float(hits / preds) if preds else None,
                            "recall": float(hits / total_gt_all) if total_gt_all else None})
+    official = _evaluate_with_pycocotools(images, classes=tuple(classes))
+    engine_label = "pycocotools_official" if official is not None else "coco_style_numpy_proxy_pycocotools_unavailable"
+    numpy_overall = {
+        "mAP50_95": _mean("AP50_95", "all"), "AP50": _mean("AP50", "all"), "AP75": _mean("AP75", "all"),
+        "AR100": _mean("AR100", "all"), "AP_small": _mean("AP50_95", "small"),
+        "AP_medium": _mean("AP50_95", "medium"), "AP_large": _mean("AP50_95", "large"),
+        "precision_at_operating_point": _mean("precision_at_operating_point", "all"),
+        "recall_at_operating_point": _mean("recall_at_operating_point", "all"),
+        "evaluated_classes": [c for c in classes if per_class[c]["all"]["gt_count"] > 0],
+    }
+    primary_overall = dict(numpy_overall)
+    cross_check = None
+    if official is not None:
+        diffs = {}
+        for key in ("mAP50_95", "AP50", "AP75", "AR100", "AP_small", "AP_medium", "AP_large"):
+            if official.get(key) is not None:
+                primary_overall[key] = official[key]
+                if numpy_overall.get(key) is not None:
+                    diffs[key] = abs(float(official[key]) - float(numpy_overall[key]))
+        cross_check = {"pycocotools_official": official, "numpy_proxy": numpy_overall, "max_abs_diff": max(diffs.values(), default=0.0), "abs_diffs": diffs}
     return {
         "protocol": DET_EVAL_PROTOCOL,
-        "evaluation_engine": "coco_101pt_exact_numpy",
+        "evaluation_engine": engine_label,
+        "official_pycocotools_used": official is not None,
         "operating_point": {"iou": operating_iou, "confidence": operating_conf},
-        "overall": {
-            "mAP50_95": _mean("AP50_95", "all"), "AP50": _mean("AP50", "all"), "AP75": _mean("AP75", "all"),
-            "AR100": _mean("AR100", "all"), "AP_small": _mean("AP50_95", "small"),
-            "AP_medium": _mean("AP50_95", "medium"), "AP_large": _mean("AP50_95", "large"),
-            "precision_at_operating_point": _mean("precision_at_operating_point", "all"),
-            "recall_at_operating_point": _mean("recall_at_operating_point", "all"),
-            "evaluated_classes": [c for c in classes if per_class[c]["all"]["gt_count"] > 0],
-        },
+        "overall": primary_overall,
+        "pycocotools_cross_check": cross_check,
         "per_class": per_class,
         "confidence_curve": conf_curve,
         "class_confusion_at_operating_point": {f"{g}->{p}": int(c) for (g, p), c in sorted(confusion.items())},
@@ -254,6 +332,7 @@ def evaluate_bdd_det_file(*, ground_truth: Path, predictions: Path, cache_pin: P
         "FILTERED_CACHE_NOT_STANDARD_AP": bool(is_filtered),
         "detector_cache_confidence": det_conf,
         "class_space": class_space,
+        "class_index_audit": build_class_index_audit(class_space, tuple(classes)),
         "supported_classes": sorted(supported & set(classes)),
         "unsupported_classes": sorted(set(classes) - supported),
         "frames_evaluated": len(images),

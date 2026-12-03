@@ -35,26 +35,26 @@
         "tracker": {"association": "heuristic", "scheduler": "ambiguity", "max_features": 0}
       }
     },
-    "e02-budget-25pct-uncertainty": {
-      "label": "E02 causal 25% tier (max_features=2) uncertainty heuristic",
+    "e02-cap2-uncertainty": {
+      "label": "E02 Protocol-A fixed-cap sweep (max_features=2) uncertainty heuristic (report empirical crop ratio)",
       "cache": true,
       "expect": {"association": "heuristic", "scheduler": "uncertainty"},
       "overrides": {"tracker": {"association": "heuristic", "scheduler": "uncertainty", "max_features": 2}}
     },
-    "e02-budget-40pct-uncertainty": {
-      "label": "E02 causal 40% tier (max_features=4) uncertainty heuristic",
+    "e02-cap4-uncertainty": {
+      "label": "E02 Protocol-A fixed-cap sweep (max_features=4) uncertainty heuristic (report empirical crop ratio)",
       "cache": true,
       "expect": {"association": "heuristic", "scheduler": "uncertainty"},
       "overrides": {"tracker": {"association": "heuristic", "scheduler": "uncertainty", "max_features": 4}}
     },
-    "e02-budget-60pct-uncertainty": {
-      "label": "E02 causal 60% tier (max_features=6) uncertainty heuristic",
+    "e02-cap6-uncertainty": {
+      "label": "E02 Protocol-A fixed-cap sweep (max_features=6) uncertainty heuristic (report empirical crop ratio)",
       "cache": true,
       "expect": {"association": "heuristic", "scheduler": "uncertainty"},
       "overrides": {"tracker": {"association": "heuristic", "scheduler": "uncertainty", "max_features": 6}}
     },
-    "e02-budget-80pct-uncertainty": {
-      "label": "E02 causal 80% tier (max_features=12) uncertainty heuristic",
+    "e02-cap12-uncertainty": {
+      "label": "E02 Protocol-A fixed-cap sweep (max_features=12) uncertainty heuristic (report empirical crop ratio)",
       "cache": true,
       "expect": {"association": "heuristic", "scheduler": "uncertainty"},
       "overrides": {"tracker": {"association": "heuristic", "scheduler": "uncertainty", "max_features": 12}}
@@ -72,13 +72,13 @@
       "overrides": {"tracker": {"association": "heuristic", "scheduler": "uncertainty", "max_features": 32}}
     },
     "e02-full-heuristic": {
-      "label": "E02 100% full-appearance heuristic upper control",
+      "label": "E02 full-appearance heuristic upper control (uncapped)",
       "cache": true,
       "expect": {"association": "heuristic", "scheduler": "full"},
       "overrides": {"tracker": {"association": "heuristic", "scheduler": "full", "max_features": null}}
     },
     "e02-historical-value": {
-      "label": "E02 historical learned crop-value policy control (causal online)",
+      "label": "E02 historical learned crop-value policy control (causal online, strictly runs/v2/value.json)",
       "cache": true,
       "expect": {"v2_crops": "value", "v2_value_applied": true},
       "overrides": {
@@ -92,8 +92,8 @@
         }
       }
     },
-    "e02-offline-equal-count-random": {
-      "label": "E02 OFFLINE_DIAGNOSTIC_REPLAY seeded equal-count random control (4 crops/frame)",
+    "e02-fixed-count4-random": {
+      "label": "E02 FIXED_COUNT_RANDOM_CONTROL (4 crops/frame; NOT claimed equal-count — see equal_count_random.py for reference-matched diagnostic)",
       "cache": true,
       "expect": {"v2_crops": "random", "v2_random_applied": true},
       "overrides": {

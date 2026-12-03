@@ -1,27 +1,35 @@
 {
-  "protocol": "drivesense-v2_1-execution-readiness-v1",
-  "generated_at": "2026-12-03T17:07:35.988541+00:00",
+  "protocol": "drivesense-v2_1-execution-readiness-v2",
+  "generated_at": "2026-12-03T17:55:00+00:00",
   "status": "LOCAL_ENGINEERING_COMPLETE_SERVER_EXECUTION_READY",
   "branch": "research/v2.1-phase0-recovery",
   "base_commit": "454f8a4bbf1275e0fa6af3874a6c264409747136",
+  "supersedes_rejected_commit": "33b138bf7067ac65634e5d7cb821cfc76e5a0635",
   "server_requires_ad_hoc_code_development": false,
-  "server_entrypoint": "python3 scripts/phase0b/run_phase0b.py --asset-root <ASSET_ROOT> --output-dir <PHASE0B_OUT> --device cuda:0",
-  "server_linux_launcher": "bash scripts/phase0b/launch_phase0b_linux.sh <ASSET_ROOT> <PHASE0B_OUT> --device cuda:0",
-  "checks": {
-    "all_legacy_cli_removed_and_real_argparse_verified": true,
-    "unified_asset_resolver_with_sha_and_ambiguity_blocking": true,
-    "all_3_historical_model_sidecars_supported": true,
-    "strict_ab_final_merged_config_audit_8_of_8": true,
-    "calibration_diagnostics_and_posthoc_fitting_cli": true,
-    "oracle_A_B_C1_keep_fp_C2_drop_fp_with_real_tracker": true,
-    "standard_bdd_det_ap_with_filtered_cache_refusal": true,
-    "cache_audit_uses_bound_config_thresholds_and_pin": true,
-    "matched_resource_budget_tiers_and_multi_obj_pareto": true,
-    "motion_recovery_activation_stats_and_conditional_cli": true,
-    "road_schema_manifest_palette_and_abstain_logic": true,
-    "historical_crowd_id_policy_and_reeval_step": true,
-    "frozen_statistical_gates_with_bootstrap_ci_and_guardrails": true,
-    "watchdog_1800s_300s_non_destructive_with_fault_isolation": true,
-    "end_to_end_synthetic_rehearsal_15_of_15_passed": true
-  }
+  "server_entrypoint": "python3 scripts/phase0b/run_phase0b.py --asset-root <ASSET_ROOT> --output-dir <PHASE0B_OUT> --device cuda:0 --gpu-index 0 --min-free-mib 4096 --health-check-seconds 300 --full-inspection-seconds 1800 --external-recheck-seconds 1800",
+  "server_linux_launcher": "bash scripts/phase0b/launch_phase0b_linux.sh <ASSET_ROOT> <PHASE0B_OUT> --device cuda:0 --gpu-index 0 --min-free-mib 4096 --health-check-seconds 300 --full-inspection-seconds 1800 --external-recheck-seconds 1800",
+  "blocking_defects_closed": {
+    "section_01_gpu_process_and_vram_guard_7_scenarios": true,
+    "section_02_single_lifecycle_unattended_gpu_recovery": true,
+    "section_03_multi_signal_stall_teardown_and_live_quiet_cpu_protection": true,
+    "section_04_content_addressed_receipts_and_downstream_invalidation": true,
+    "section_05_single_instance_lock_orphan_guard_and_deterministic_launcher": true,
+    "section_06_pinned_historical_digests_strict_value_json_and_per_task_gating": true,
+    "section_07_honest_protocol_a_cap_naming_and_empirical_crop_ratio": true,
+    "section_08_true_reference_matched_equal_count_random_diagnostic": true,
+    "section_09_pycocotools_official_det_eval_and_class_index_audit": true,
+    "section_10_pre_inference_det_dev_subset_and_e00b_dev_only_gate": true,
+    "section_11_e06_oracle_official_trackeval_4_arms_closure": true,
+    "section_12_semantic_task_acceptance_and_scientific_vs_engineering_separation": true,
+    "section_13_e08_complete_scientific_synthesis_bootstrap_ci_and_g1_g6": true,
+    "section_14_atomic_handoff_packager_summary_first_and_secret_scan": true,
+    "section_15_per_arm_dag_granularity_and_45_cli_argparse_audit": true,
+    "section_16_all_18_adversarial_counterexamples_passed": true
+  },
+  "server_validation_pending": [
+    "PyTorch .pt checkpoint loading and CUDA inference on Ubuntu RTX A6000 (3 skipped torch tests in E00 + E01C/E02-E05/E07A)",
+    "Official TrackEval and pycocotools execution on Ubuntu server (1 skipped trackeval test in E00 + E00B/E02-E05/E06/E07B)",
+    "Live nvidia-smi compute-apps protection and Linux systemd-run/setsid+flock SSH persistence verification",
+    "Verification of server historical assets against the 13 pinned SHA-256 digests and real BDD100K dev quantitative adjudication against frozen Gates G1-G6"
+  ]
 }

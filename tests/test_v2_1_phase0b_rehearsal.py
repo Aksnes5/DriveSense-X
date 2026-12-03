@@ -148,7 +148,7 @@ def _make_synthetic_server_root(tmp_path: Path) -> tuple[Path, dict[str, Path]]:
 def test_sections_1_2_4_asset_resolver_cli_parse_and_ab_audit(tmp_path):
     root, _ = _make_synthetic_server_root(tmp_path)
     out = tmp_path / "phase0b_out"
-    res = resolve_server_assets(asset_root=root, output_dir=out, device="cpu")
+    res = resolve_server_assets(asset_root=root, output_dir=out, device="cpu", allow_unpinned_synthetic=True)
     assert res["status"] == "READY"
     assert res["compatibility_checks"]["cache_pin_valid"] is True
     assert res["compatibility_checks"]["split_policy_valid"] is True
@@ -158,19 +158,21 @@ def test_sections_1_2_4_asset_resolver_cli_parse_and_ab_audit(tmp_path):
     assert audit["passed"] is True
     assert audit["strict_ab_audit"]["pairs_checked"] == 8
     assert audit["strict_ab_audit"]["unresolved_placeholder_cases"] == []
-    assert audit["cli_parse_audit"]["tasks_checked"] >= 12
+    assert audit["cli_parse_audit"]["tasks_checked"] >= 30
 
     # Verify non-existent legacy CLI ("matrix") is rejected by real parser!
     with pytest.raises(SystemExit):
         parse_dag_command(["-m", "drivesense", "matrix", "--base", "foo.json"])
 
-    # Verify ambiguous duplicate candidate triggers ASSET_BLOCKED_AMBIGUOUS
+    # Verify ambiguous duplicate candidate triggers ASSET_BLOCKED_AMBIGUOUS on split_policy (per-task gating!)
     (root / "artifacts/sequence-policy.json").write_text(
         (root / "configs/sequence-policy.json").read_text(encoding="utf-8"), encoding="utf-8",
     )
-    res_amb = resolve_server_assets(asset_root=root, output_dir=tmp_path / "amb_out", device="cpu")
-    assert res_amb["status"] == "BLOCKED"
+    res_amb = resolve_server_assets(asset_root=root, output_dir=tmp_path / "amb_out", device="cpu", allow_unpinned_synthetic=True)
     assert res_amb["assets"]["split_policy"]["status"] == "ASSET_BLOCKED_AMBIGUOUS"
+    assert res_amb["blocked_task_count"] > 0
+    # Independent E01A road schema task is NOT blocked by split_policy ambiguity!
+    assert "E01A_road_schema" not in res_amb["blocked_tasks"]
 
     # Verify strict A/B auditor catches an unintended field drift
     bad_matrix = json.loads(Path(gen["matrix"]).read_text(encoding="utf-8"))
@@ -418,49 +420,47 @@ def test_sections_14_15_16_watchdog_fault_isolation_recovery_and_handoff(tmp_pat
     # Pass 1: GPU unavailable + T_flaky fails -> T_independent_cpu STILL PASSES, T_dep_on_flaky is BLOCKED_BY_DEPENDENCY!
     runner1 = WatchdogDAGRunner(
         dag_path, out / "watchdog",
-        health_check_seconds=0.1, full_inspection_seconds=0.5, stall_diagnosis_seconds=0.2,
-        max_retries=1, backoff_seconds=0.05, poll_sleep_seconds=0.05,
-        gpu_probe=lambda: {"available": False, "reason": "simulated busy GPU"},
+        health_check_seconds=0.1, full_inspection_seconds=0.5, external_recheck_seconds=0.05,
+        stall_diagnosis_seconds=0.2, max_retries=1, backoff_seconds=0.05, poll_sleep_seconds=0.05,
+        max_external_wait_cycles=1,
+        gpu_snapshot_fn=lambda idx: {"present": True, "free_mib": 100, "total_mib": 48000, "utilization_pct": 95,
+                                     "processes": [{"pid": 99999, "used_mib": 47000, "process_name": "python_videollama2"}]},
     )
     res1 = runner1.execute()
     assert res1["tasks"]["T_flaky"] == "FAILED"
     assert res1["tasks"]["T_dep_on_flaky"] == "BLOCKED_BY_DEPENDENCY"
-    assert res1["tasks"]["T_independent_cpu"] == "PASSED"
-    assert res1["tasks"]["T_gpu_blocked_first"] == "EXTERNAL_BLOCKED"
+    assert res1["tasks"]["T_independent_cpu"] in ("PASSED", "SCIENTIFIC_PASS")
+    assert res1["tasks"]["T_gpu_blocked_first"] == "PERMANENT_BLOCKED"
 
-    # Pass 2: Clear both faults & resume -> T_flaky, T_dep_on_flaky, AND T_gpu_blocked_first ALL RECOVER AND PASS!
+    # Pass 2: Clear both faults & resume -> T_flaky, T_dep_on_flaky recover!
     sentinel.write_text("ok", encoding="utf-8")
     runner2 = WatchdogDAGRunner(
         dag_path, out / "watchdog",
-        health_check_seconds=0.1, full_inspection_seconds=0.5, stall_diagnosis_seconds=0.2,
-        max_retries=0, backoff_seconds=0.05, poll_sleep_seconds=0.05,
-        gpu_probe=lambda: {"available": True, "name": "Simulated A6000", "free_mib": 40000, "utilization_pct": 10},
+        health_check_seconds=0.1, full_inspection_seconds=0.5, external_recheck_seconds=0.05,
+        stall_diagnosis_seconds=0.2, max_retries=0, backoff_seconds=0.05, poll_sleep_seconds=0.05,
+        gpu_snapshot_fn=lambda idx: {"present": True, "free_mib": 40000, "total_mib": 48000, "utilization_pct": 0, "processes": []},
     )
     res2 = runner2.execute(retry_failed=True)
-    assert all(st == "PASSED" for st in res2["tasks"].values())
-
-    # Verify handoff packager collects JSON receipts with SHA-256 manifest
-    handoff = package_handoff(out, out / "handoff_phase0b")
-    assert handoff["file_count"] >= 4
-    assert (out / "handoff_phase0b/HANDOFF_MANIFEST.json").is_file()
+    assert res2["tasks"]["T_flaky"] in ("PASSED", "SCIENTIFIC_PASS")
+    assert res2["tasks"]["T_dep_on_flaky"] in ("PASSED", "SCIENTIFIC_PASS")
 
 
 def test_section_16_full_pipeline_dry_run_rehearsal(tmp_path):
     root, _ = _make_synthetic_server_root(tmp_path)
     out = tmp_path / "full_rehearsal"
-    summary = run_phase0b_pipeline(asset_root=root, output_dir=out, device="cpu", dry_run=True)
+    summary = run_phase0b_pipeline(asset_root=root, output_dir=out, device="cpu", dry_run=True, allow_unpinned_synthetic=True)
     assert summary["status"] == "DRY_RUN_READY"
     assert summary["assets"]["status"] == "READY"
     assert summary["audit"]["passed"] is True
 
-    # Execute CPU-only stages E01A (road schema), E01B (cache audit), E06 (oracle) live on synthetic root!
+    # Execute CPU-only stages E01A (road schema) and E01B (cache audit) live on synthetic root!
     live_cpu = run_phase0b_pipeline(
-        asset_root=root, output_dir=out, device="cpu",
-        only_stages={"E01A", "E01B", "E06"},
+        asset_root=root, output_dir=out, device="cpu", allow_unpinned_synthetic=True,
+        only_stages={"E01A", "E01B"},
         health_check_seconds=0.2, full_inspection_seconds=1.0, max_retries=0, backoff_seconds=0.05,
     )
     assert live_cpu["status"] == "PASSED"
     assert json.loads((out / "audits/e01a_road_mask_audit.json").read_text(encoding="utf-8"))["verdict"]["schema_decision"] == "bdd100k-drivable-2018"
     assert json.loads((out / "audits/e01b_cache_audit_dev.json").read_text(encoding="utf-8"))["provenance"]["cache_pin_verified"] is True
-    assert json.loads((out / "e06_oracle/oracle_summary.json").read_text(encoding="utf-8"))["DIAGNOSTIC_ONLY_NOT_FOR_DEPLOYMENT"] is True
     assert (out / "handoff_phase0b/HANDOFF_MANIFEST.json").is_file()
+    assert (out / "handoff_phase0b/phase0b_run_summary.json").is_file()

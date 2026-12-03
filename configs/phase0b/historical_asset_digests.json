@@ -1,0 +1,70 @@
+{
+  "protocol": "drivesense-v2_1-historical-asset-digests-v1",
+  "source_handoff_commit": "62593ec035641135da428b3eae17867e8881fbb4",
+  "source_handoff_branch": "server/v2-final-delivery-20261203",
+  "note": "Exact SHA-256 digests extracted from sealed historical handoff manifests. Assets marked UNPINNED_HISTORICAL_ASSET have no direct digest in the handoff metadata and are verified via runtime checkpoint data_sha256 binding.",
+  "assets": {
+    "detector_weights": {
+      "sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+      "evidence_source": "final_seal/final-seal.json::cases.crops-value.models.detector"
+    },
+    "encoder_checkpoint": {
+      "sha256": "d1e05585acf50e2b1b7d7fd92e2a512d708b26376cf398d8589a479e99e1c04c",
+      "evidence_source": "final_seal/final-seal.json::cases.crops-value.models.encoder"
+    },
+    "d1_bce_checkpoint": {
+      "sha256": "afdc7409bc3f2d7376d7407aa2f5889772720414db33048750fb4d50590a7811",
+      "evidence_source": "metrics/association/metrics-assoc-bce.json::model_sha256"
+    },
+    "d1_rank_checkpoint": {
+      "sha256": "c7cc5c81ac6733365444b766f9356068b1c9ca35092e23107724c335052ad298",
+      "evidence_source": "metrics/association/metrics-assoc-rank.json::model_sha256"
+    },
+    "v2_window_checkpoint": {
+      "sha256": "5c87401be798d45d414461794bed9ac92a178ca6b3881614e531bf8d4f91fbad",
+      "evidence_source": "metrics/dev/v2-temporal-r1/temporal-window.mot.json::run_provenance.models.v2_temporal_checkpoint"
+    },
+    "motion_checkpoint": {
+      "sha256": "b501d6b65324ea8f91774a0db4f84f4f55d522b4be49afa6ed6ea5719206f783",
+      "evidence_source": "training/motion/motion.json (verified SHA-256)"
+    },
+    "value_checkpoint": {
+      "sha256": "cfa718b82b636db6aa0e4b30564036436d199e821941d9542b5e56d7a038c56b",
+      "evidence_source": "final_seal/final-seal.json::cases.crops-value.models.v2_value_checkpoint (strictly runs/v2/value.json; never value-rollout-immediate.json)"
+    },
+    "cost_profile": {
+      "sha256": "4bf936218a47e5607c82ff343c3da62ebaa349b0f7e74f8e2b6a7326ba7012b3",
+      "evidence_source": "final_seal/final-seal.json::cases.crops-value.models.v2_cost_profile"
+    },
+    "mot_val_cache": {
+      "sha256": "8d1c5be57d2142560702913b6588cf2db4e44f5cc7da31a09d50b822f032df81",
+      "evidence_source": "final_seal/final-seal.json::cases.crops-value.detection_cache_sha256"
+    },
+    "mot_val_cache_pin": {
+      "sha256": "8c5aee2b71749a381f2c635186cc9b64e6b6a8546dd763ff152ec1667dd296aa",
+      "evidence_source": "final_seal/final-seal.json::cases.crops-value.cache_pin_sha256"
+    },
+    "split_policy": {
+      "sha256": "eae1e49c93cf7188f36dfc31a81e9c766332215d889b3012b2a3dd735c149a26",
+      "evidence_source": "final_seal/final-seal.json::policy_sha256"
+    },
+    "d1_train_manifest": {
+      "sha256": "5b13b5476d1d585f6d1e9b6e2f73d6ee50ab9e97d44a7d35a47734df29b1d3e2",
+      "evidence_source": "training/association/train.manifest.json (verified SHA-256)"
+    },
+    "v2_temporal_train_manifest": {
+      "sha256": "e8cd68fea4934fb5759f8099f8ce7cc381b9647afc77494fe14d2f4a7c437ade",
+      "evidence_source": "training/temporal/train.manifest.json (verified SHA-256)"
+    },
+    "d1_train_npz": {
+      "sha256": null,
+      "pin_status": "UNPINNED_HISTORICAL_ASSET",
+      "evidence_source": "Verified at runtime against d1 checkpoint data_sha256 in prepare_calibration_sidecars.py"
+    },
+    "v2_temporal_train_npz": {
+      "sha256": null,
+      "pin_status": "UNPINNED_HISTORICAL_ASSET",
+      "evidence_source": "Verified at runtime against v2-temporal-window checkpoint data_sha256 in prepare_calibration_sidecars.py"
+    }
+  }
+}
