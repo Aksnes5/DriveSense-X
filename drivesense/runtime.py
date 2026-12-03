@@ -365,8 +365,13 @@ def create_tracker(cfg: ExperimentConfig, *, args=None):
         if cfg.association_checkpoint:
             from .learning import load_association_scorer
 
-            scorer = load_association_scorer(cfg.association_checkpoint, device=cfg.device,
-                                             allow_legacy=cfg.run_profile == "demo")
+            cal_cfg = cfg.association_calibration or {}
+            scorer = load_association_scorer(
+                cfg.association_checkpoint, device=cfg.device,
+                allow_legacy=cfg.run_profile == "demo",
+                calibration_mode=cal_cfg.get("mode", "legacy_raw"),
+                calibration_sidecar=cal_cfg.get("sidecar"),
+            )
             expected = getattr(scorer, "appearance_sha256", None)
             if cfg.run_profile != "demo" and cfg.tracker.get("association") == "learned" and (
                 not expected or getattr(scorer, "completed_epochs", 0) < 1
@@ -613,6 +618,7 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
     encoder_calls, encoder_crops, throttled_frames = 0, 0, 0
     cache_hits, cache_misses = 0, 0
     learned_pairs = temporal_visual_pairs = 0
+    online_stats = Counter()
     refresh_frames = refresh_crops = 0
     active_encoder = encoder
     source_identity = sha256()
@@ -692,6 +698,7 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                         cache_misses += getattr(metrics, "cache_misses", 0)
                         learned_pairs += getattr(tracker, "learned_pairs", 0)
                         temporal_visual_pairs += getattr(tracker, "temporal_visual_pairs", 0)
+                        online_stats.update(getattr(tracker, "online_stats", {}))
                     tracker.reset()
                     last_refresh = -1
                     camera = PhaseMotion(cfg.camera_motion)
@@ -811,6 +818,9 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                 cache.finish()
             learned_pairs += getattr(tracker, "learned_pairs", 0)
             temporal_visual_pairs += getattr(tracker, "temporal_visual_pairs", 0)
+            online_stats.update(getattr(tracker, "online_stats", {}))
+            if cfg.run_profile == "no-appearance" and (encoder_crops != 0 or encoder_calls != 0):
+                raise ValueError("no-appearance run executed nonzero appearance work")
             if required_appearance and encoder_crops == 0:
                 raise ValueError(f"Formal visual run produced no embeddings; check detections and feature budget "
                                  f"(processed={len(per_frame_ms)}, dropped={frame_statuses['dropped']})")
@@ -822,9 +832,41 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                 raise ValueError("Formal active refresh produced no new embeddings")
             if getattr(args, "expected_switches", False) and (not policy.router or not policy.switches or len(policy.model_calls) < 2):
                 raise ValueError("Formal routing case did not execute both detector architectures and switch models")
+            scored = online_stats["scored_pairs"]
+            slices = {
+                "missing_with_history": online_stats["missing_with_history_pairs"],
+                "missing_without_history": online_stats["missing_without_history_pairs"],
+                "present_with_history": online_stats["present_with_history_pairs"],
+                "present_without_history": online_stats["present_without_history_pairs"],
+            }
+            low_support = sorted(name for name, count in slices.items() if 0 < count < 30)
+            missing_mode = bool(v2 and v2.options.temporal != "off")
+            temporal_diagnostics = {
+                "scored_pairs": scored,
+                "accepted_pairs": online_stats["accepted_pairs"],
+                "rejected_pairs": online_stats["rejected_pairs"],
+                "accept_rate": online_stats["accepted_pairs"] / scored if scored else None,
+                "reject_rate": online_stats["rejected_pairs"] / scored if scored else None,
+                "new_tracks": online_stats["new_tracks"],
+                "new_track_rate_per_frame": online_stats["new_tracks"] / len(per_frame_ms) if per_frame_ms else None,
+                "missing_query_pairs": online_stats["missing_query_pairs"],
+                "present_query_pairs": online_stats["present_query_pairs"],
+                "history_present_pairs": online_stats["history_present_pairs"],
+                "missing_query_fraction": online_stats["missing_query_pairs"] / scored if scored else None,
+                "history_present_fraction": online_stats["history_present_pairs"] / scored if scored else None,
+                "slice_counts": slices,
+                "low_support_slices": low_support,
+                "low_support_threshold": 30,
+                "mechanism_status": (
+                    "MECHANISM_NOT_ACTIVATED" if missing_mode and online_stats["missing_query_pairs"] == 0
+                    else "ACTIVATED" if missing_mode else "NOT_APPLICABLE"
+                ),
+            }
             validate_modules(expected_modules, {
                 "effective_modules": modules, "model_switches": policy.switches,
                 "foundation_detector_calls": policy.model_calls["rfdetr"], "appearance_refresh_crops": refresh_crops,
+                "encoded_crops": encoder_crops, "feature_extraction_calls": encoder_calls,
+                "temporal_diagnostics": temporal_diagnostics,
                 **(v2.summary() if v2 else {}),
             })
     finally:
@@ -856,6 +898,11 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                          "timeouts": late + dropped if replay else None},
         "run_profile": cfg.run_profile, "effective_modules": modules, "learned_pairs": learned_pairs,
         "temporal_visual_pairs": temporal_visual_pairs,
+        "temporal_diagnostics": temporal_diagnostics if adaptive else None,
+        "association_calibration": (
+            getattr(getattr(tracker, "scorer", None), "calibration_spec", None).to_dict()
+            if getattr(getattr(tracker, "scorer", None), "calibration_spec", None) is not None else None
+        ),
         "appearance_refresh_frames": refresh_frames, "appearance_refresh_crops": refresh_crops,
         "evaluation_scope": scope,
         "source_contract": ({"frames_sha256": source_identity.hexdigest(), "frame_stride": cfg.frame_stride,

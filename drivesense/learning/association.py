@@ -27,16 +27,27 @@ def build_scorer(torch, dimension, hidden):
     )
 
 
-def load_association_scorer(checkpoint, device="cpu", *, allow_legacy=False):
+def load_association_scorer(
+    checkpoint, device="cpu", *, allow_legacy=False,
+    calibration_mode: str = "legacy_raw", calibration_sidecar: str | Path | None = None,
+):
     from ..tracking import ASSOCIATION_FEATURE_NAMES
+    from .calibration import resolve_calibration_spec
 
     torch = torch_module()
-    state = load_checkpoint(Path(checkpoint), "association")
+    checkpoint_path = Path(checkpoint)
+    state = load_checkpoint(checkpoint_path, "association")
     if state.get("input_contract") or not allow_legacy:
         validate_checkpoint_contract(state)
     names = tuple(state["features"])
     if names != tuple(ASSOCIATION_FEATURE_NAMES):
         raise ValueError(f"Association feature schema mismatch: {names}")
+    calibration = resolve_calibration_spec(
+        mode=calibration_mode,
+        checkpoint_path=checkpoint_path,
+        checkpoint_state=state,
+        sidecar_path=Path(calibration_sidecar) if calibration_sidecar else None,
+    )
     device = torch.device(device)
     architecture = state.get("architecture", "mlp")
     if architecture in ("temporal-cross-attention", "temporal-transformer"):
@@ -59,7 +70,8 @@ def load_association_scorer(checkpoint, device="cpu", *, allow_legacy=False):
             raise ValueError("Expected a finite association feature matrix using checkpoint feature order")
         with torch.inference_mode():
             inputs = (torch.from_numpy(item).to(device) for item in (vectors, *tokens))
-            return model(*inputs).sigmoid().cpu().numpy()
+            logits = model(*inputs).float().cpu().numpy()
+            return calibration.transform_probabilities_from_logits(logits)
 
     score.architecture = architecture
     score.feature_schema = state.get("feature_schema")
@@ -71,6 +83,9 @@ def load_association_scorer(checkpoint, device="cpu", *, allow_legacy=False):
     score.completed_epochs = state.get("epoch", 0)
     score.input_contract = state.get("input_contract")
     score.training_objective = state.get("training_objective")
+    score.calibration_spec = calibration
+    score.calibration_mode = calibration.mode
+    score._calibration_applied = True
     return score
 
 
@@ -380,10 +395,24 @@ def train_association(args):
             bce = bce + args.ranking_weight * (1.0 + negative.max() - positive.min()).clamp_min(0)
         return bce
 
+    positives = int(np.count_nonzero(labels == 1))
+    negatives = int(len(labels) - positives)
+    data_sha = digest_file(args.input)["sha256"]
+    has_aux = bool(args.ranking_weight)
     return run_epochs(torch, model, args, {
         "kind": "association", "schema_version": 1, "hidden": args.hidden,
         "training_objective": "weighted-bce-batch-margin-v1",
-        "data_sha256": digest_file(args.input)["sha256"], **metadata,
+        "data_sha256": data_sha, **metadata,
+        "calibration_metadata": {
+            "positive_weight": float(positive_weight),
+            "positive_pairs": positives,
+            "negative_pairs": negatives,
+            "training_objective": "weighted-bce-batch-margin-v1",
+            "training_data_sha256": data_sha,
+            "has_auxiliary_losses": has_aux,
+            "exact_posterior_guarantee": not has_aux,
+            "source": "checkpoint_metadata",
+        },
         "training_protocol": {
             "seed": args.seed, "ranking_weight": args.ranking_weight,
             "lr": args.lr, "deterministic": args.deterministic,

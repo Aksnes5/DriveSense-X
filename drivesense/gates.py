@@ -25,7 +25,7 @@ def require_tracking_inputs(cfg):
         local_file(cfg.refresh_encoder_checkpoint, "refresh encoder")
     if appearance_required and cfg.tracker_kind != "adaptive":
         raise ValueError(f"{cfg.run_profile} requires the adaptive tracker")
-    if cfg.run_profile in ("geometry-smoke", "detector-control") and (
+    if cfg.run_profile in ("geometry-smoke", "detector-control", "no-appearance") and (
         cfg.encoder_checkpoint or cfg.association_checkpoint or cfg.baseline_weights
     ):
         raise ValueError(f"{cfg.run_profile} cannot load appearance or association weights")
@@ -35,6 +35,8 @@ def require_tracking_inputs(cfg):
         raise ValueError("learned-association requires tracker.association=learned")
     if cfg.run_profile in ("geometry-smoke", "detector-control") and association != "iou":
         raise ValueError(f"{cfg.run_profile} requires the explicit IoU geometry control")
+    if cfg.run_profile == "no-appearance" and (cfg.tracker_kind != "adaptive" or association not in ("iou", "heuristic")):
+        raise ValueError("no-appearance requires adaptive tracker with heuristic or iou association")
     if cfg.run_profile == "baseline" and cfg.tracker_kind == "adaptive":
         raise ValueError("baseline requires an explicitly selected upstream tracker")
     if cfg.run_profile == "full-system" and (
@@ -66,6 +68,7 @@ def tracking_modules(cfg, tracker, encoder, forecast):
         "tracker": cfg.tracker_kind, "association": association,
         "association_architecture": getattr(scorer, "architecture", None),
         "association_training_objective": getattr(scorer, "training_objective", None),
+        "association_calibration_mode": getattr(scorer, "calibration_mode", None),
         "appearance_encoder": type(encoder).__name__ if encoder is not None else None,
         "baseline_reid_weights": Path(cfg.baseline_weights).suffix if cfg.baseline_weights else None,
         "memory_policy": getattr(tracking, "memory_policy", None) if encoder is not None else None,
@@ -85,19 +88,27 @@ def validate_modules(expect, result, *, metadata_only=False):
         "appearance_mode": appearance.get("mode"),
         "association_architecture": effective.get("association_architecture"),
         "association_training_objective": effective.get("association_training_objective"),
+        "association_calibration_mode": effective.get("association_calibration_mode"),
         "routing": effective.get("routing"),
         "scheduler": effective.get("scheduler"),
         "memory_write": effective.get("memory_write"),
         "memory_capacity": effective.get("memory_capacity"),
         "association": effective.get("association"),
     }
+    diagnostics = result.get("temporal_diagnostics") or {}
     measured = {
         "require_switches": bool(result.get("model_switches")),
         "rf_calls": bool(result.get("foundation_detector_calls")),
         "refresh": bool(result.get("appearance_refresh_crops")),
+        "require_missing_queries": bool(diagnostics.get("missing_query_pairs", 0) > 0),
+        "v2_missing_query_activated": bool(diagnostics.get("missing_query_pairs", 0) > 0),
+        "require_zero_appearance": (
+            result.get("encoded_crops", 0) == 0 and result.get("feature_extraction_calls", 0) == 0
+        ),
     }
-    for name in ("v2_protocol", "v2_temporal", "v2_relations", "v2_motion", "v2_crops", "v2_events", "v2_road_feedback",
-                 "v2_vru_reserve", "v2_vru_reserve_policy", "v2_crop_optimizer", "v2_value_target"):
+    for name in ("v2_protocol", "v2_temporal", "v2_temporal_calibration", "v2_relations", "v2_motion", "v2_crops",
+                 "v2_events", "v2_road_feedback", "v2_vru_reserve", "v2_vru_reserve_policy", "v2_crop_optimizer",
+                 "v2_value_target"):
         actual[name] = effective.get(name)
     measured["v2_value_applied"] = bool(result.get("v2_crop_plans", {}).get("value"))
     measured["v2_random_applied"] = bool(result.get("v2_crop_plans", {}).get("random"))
@@ -111,5 +122,10 @@ def validate_modules(expect, result, *, metadata_only=False):
     for key, value in expect.items():
         if metadata_only and key in measured:
             continue
+        if key in ("require_missing_queries", "v2_missing_query_activated") and value is True and not actual.get(key):
+            raise ValueError(
+                f"MECHANISM_NOT_ACTIVATED: missing-appearance experiment observed 0 missing-query pairs "
+                f"(scheduler={effective.get('scheduler')!r}, scored_pairs={diagnostics.get('scored_pairs', 0)})"
+            )
         if key not in actual or actual[key] != value:
             raise ValueError(f"Required effective experiment module {key}={value!r}, observed {actual.get(key)!r}")

@@ -38,7 +38,9 @@ def mot_ground_truth(row: dict, index: int, identities: dict) -> dict:
         crowd = flag(attrs, "crowd") or flag(attrs, "ignore") or flag(attrs, "iscrowd")
         if not crowd and category not in DISTRACTORS and entry.get("id") is None:
             raise ValueError(f"Missing ground-truth identity in {row['name']}")
-        identity = identities.setdefault(str(entry.get("id")), len(identities) + 1)
+        raw_id = entry.get("id")
+        id_key = str(raw_id) if raw_id is not None else f"__anon_{index}_{len(labels)}"
+        identity = identities.setdefault(id_key, len(identities) + 1)
         labels.append({"id": identity, "category": category, "box2d": box, "attributes": {"Crowd": crowd}})
     return {"name": row["name"], "index": index, "labels": labels}
 
@@ -203,24 +205,157 @@ def evaluate_mot(args) -> dict:
     except metadata.PackageNotFoundError:
         pass
 
-    def stats(entry):
-        return {
-            "HOTA": float(np.mean(entry["HOTA"]["HOTA"])),
-            "DetA": float(np.mean(entry["HOTA"]["DetA"])),
-            "AssA": float(np.mean(entry["HOTA"]["AssA"])),
-            "MOTA": float(entry["CLEAR"]["MOTA"]),
-            "IDSW": int(entry["CLEAR"]["IDSW"]),
-            "IDF1": float(entry["Identity"]["IDF1"]),
-        }
-
+    tracker_results = results[dataset.get_name()]["drivesense"]
+    metrics = {category: extract_trackeval_stats(entry) for category, entry in combined.items()}
+    per_sequence = {
+        seq_name: {category: extract_trackeval_stats(entry) for category, entry in seq_metrics.items()}
+        for seq_name, seq_metrics in tracker_results.items()
+        if seq_name != "COMBINED_SEQ" and isinstance(seq_metrics, dict)
+    }
     result = {
         "method": "TrackEval BDD100K validation", "frame_stride": stride, "frames_per_sequence": counts,
         "predictions_sha256": prediction_digests, "run_provenance": method, "evaluator": installation,
         "annotation_sha256": annotation_digests,
-        "metrics": {category: stats(entry) for category, entry in combined.items()},
+        "metrics": metrics,
+        "summary": build_mot_summary(metrics),
+        "per_sequence": per_sequence,
     }
     write_json(args.output, result)
     return result
+
+
+_GROUP_CATEGORIES = frozenset({"HUMAN", "VEHICLE", "BIKE", "COMBINED", "CLS_AVERAGED", "DET_AVERAGED"})
+
+
+def _opt_float(mapping, key):
+    if not isinstance(mapping, dict) or key not in mapping or mapping[key] is None:
+        return None
+    val = mapping[key]
+    return float(np.mean(val)) if isinstance(val, (list, tuple, np.ndarray)) else float(val)
+
+
+def _opt_int(mapping, key):
+    if not isinstance(mapping, dict) or key not in mapping or mapping[key] is None:
+        return None
+    return int(mapping[key])
+
+
+def extract_trackeval_stats(entry: dict) -> dict:
+    """Extract official TrackEval HOTA, CLEAR, and Identity metrics without fabricating missing counts."""
+    hota = entry.get("HOTA") or {}
+    clear = entry.get("CLEAR") or {}
+    identity = entry.get("Identity") or {}
+    gt_dets = _opt_int(clear, "Dets")
+    if gt_dets is None:
+        tp = _opt_int(clear, "CLR_TP")
+        fn = _opt_int(clear, "CLR_FN")
+        if tp is not None and fn is not None:
+            gt_dets = tp + fn
+    return {
+        "HOTA": float(np.mean(hota["HOTA"])),
+        "DetA": float(np.mean(hota["DetA"])),
+        "AssA": float(np.mean(hota["AssA"])),
+        "LocA": _opt_float(hota, "LocA"),
+        "MOTA": float(clear["MOTA"]),
+        "IDSW": int(clear["IDSW"]),
+        "IDF1": float(identity["IDF1"]),
+        "TP": _opt_int(clear, "CLR_TP"),
+        "FP": _opt_int(clear, "CLR_FP"),
+        "FN": _opt_int(clear, "CLR_FN"),
+        "Frag": _opt_int(clear, "Frag"),
+        "GT_Dets": gt_dets,
+        "IDTP": _opt_int(identity, "IDTP"),
+        "IDFP": _opt_int(identity, "IDFP"),
+        "IDFN": _opt_int(identity, "IDFN"),
+    }
+
+
+def build_mot_summary(metrics_by_category: dict) -> dict:
+    """Build explicit group, macro-class, and detection-weighted MOT metrics without conflating HUMAN with overall."""
+    if not isinstance(metrics_by_category, dict):
+        return {}
+    per_class = {
+        name: values for name, values in metrics_by_category.items()
+        if isinstance(values, dict) and name not in _GROUP_CATEGORIES
+    }
+
+    def _mean(key):
+        vals = [float(v[key]) for v in per_class.values() if v.get(key) is not None]
+        return float(sum(vals) / len(vals)) if vals else None
+
+    def _weighted(key):
+        # Use TrackEval's DET_AVERAGED when supplied; otherwise compute exact GT_Dets-weighted mean across classes.
+        det_avg = metrics_by_category.get("DET_AVERAGED")
+        if isinstance(det_avg, dict) and det_avg.get(key) is not None:
+            return float(det_avg[key])
+        pairs = [
+            (float(v[key]), int(v["GT_Dets"]))
+            for v in per_class.values()
+            if v.get(key) is not None and v.get("GT_Dets") is not None and int(v["GT_Dets"]) > 0
+        ]
+        total_w = sum(w for _, w in pairs)
+        if total_w <= 0:
+            return None
+        return float(sum(val * w for val, w in pairs) / total_w)
+
+    def _sum_int(key):
+        vals = [int(v[key]) for v in per_class.values() if v.get(key) is not None]
+        return int(sum(vals)) if len(vals) == len(per_class) and vals else None
+
+    cls_avg = metrics_by_category.get("CLS_AVERAGED") or {}
+    human = metrics_by_category.get("HUMAN") or {}
+    vehicle = metrics_by_category.get("VEHICLE") or {}
+    bike = metrics_by_category.get("BIKE") or {}
+
+    summary = {
+        "schema": "drivesense-mot-summary-v1",
+        "evaluated_classes": sorted(per_class),
+        "HOTA_HUMAN": human.get("HOTA"),
+        "HOTA_VEHICLE": vehicle.get("HOTA"),
+        "HOTA_BIKE": bike.get("HOTA"),
+        "HOTA_CLASS_MACRO": cls_avg.get("HOTA") if cls_avg.get("HOTA") is not None else _mean("HOTA"),
+        "HOTA_DETECTION_WEIGHTED": _weighted("HOTA"),
+        "DetA_HUMAN": human.get("DetA"),
+        "DetA_VEHICLE": vehicle.get("DetA"),
+        "DetA_BIKE": bike.get("DetA"),
+        "DetA_CLASS_MACRO": cls_avg.get("DetA") if cls_avg.get("DetA") is not None else _mean("DetA"),
+        "DetA_DETECTION_WEIGHTED": _weighted("DetA"),
+        "AssA_HUMAN": human.get("AssA"),
+        "AssA_VEHICLE": vehicle.get("AssA"),
+        "AssA_BIKE": bike.get("AssA"),
+        "AssA_CLASS_MACRO": cls_avg.get("AssA") if cls_avg.get("AssA") is not None else _mean("AssA"),
+        "AssA_DETECTION_WEIGHTED": _weighted("AssA"),
+        "IDF1_HUMAN": human.get("IDF1"),
+        "IDF1_VEHICLE": vehicle.get("IDF1"),
+        "IDF1_BIKE": bike.get("IDF1"),
+        "IDF1_CLASS_MACRO": cls_avg.get("IDF1") if cls_avg.get("IDF1") is not None else _mean("IDF1"),
+        "IDF1_DETECTION_WEIGHTED": _weighted("IDF1"),
+        "MOTA_HUMAN": human.get("MOTA"),
+        "MOTA_VEHICLE": vehicle.get("MOTA"),
+        "MOTA_BIKE": bike.get("MOTA"),
+        "MOTA_CLASS_MACRO": cls_avg.get("MOTA") if cls_avg.get("MOTA") is not None else _mean("MOTA"),
+        "MOTA_DETECTION_WEIGHTED": _weighted("MOTA"),
+        "IDSW_HUMAN": human.get("IDSW"),
+        "IDSW_VEHICLE": vehicle.get("IDSW"),
+        "IDSW_BIKE": bike.get("IDSW"),
+        "IDSW_ALL_CLASSES": _sum_int("IDSW"),
+        "TP_HUMAN": human.get("TP"),
+        "FP_HUMAN": human.get("FP"),
+        "FN_HUMAN": human.get("FN"),
+        "Frag_HUMAN": human.get("Frag"),
+        "GT_Dets_HUMAN": human.get("GT_Dets"),
+        "TP_VEHICLE": vehicle.get("TP"),
+        "FP_VEHICLE": vehicle.get("FP"),
+        "FN_VEHICLE": vehicle.get("FN"),
+        "Frag_VEHICLE": vehicle.get("Frag"),
+        "GT_Dets_VEHICLE": vehicle.get("GT_Dets"),
+        "TP_ALL_CLASSES": _sum_int("TP"),
+        "FP_ALL_CLASSES": _sum_int("FP"),
+        "FN_ALL_CLASSES": _sum_int("FN"),
+        "Frag_ALL_CLASSES": _sum_int("Frag"),
+        "GT_Dets_ALL_CLASSES": _sum_int("GT_Dets"),
+    }
+    return summary
 
 
 def coco_objects(annotation: Path, rows, groups: tuple[str, ...], excluded=frozenset(), classes=DET_CLASSES):

@@ -12,8 +12,8 @@ from scipy.ndimage import distance_transform_edt
 from ..datasets.bdd100k import attributes, det_annotation, frames
 from ..datasets.common import file_name, json_line, read_json, write_json
 from .road import (
-    CLASSES, KEYFRAME_IDENTITY, PATCH_PROTOCOL, ROAD_SPATIAL_CONTRACT, RoadHead,
-    _backbone_training_scope, _digest, _path, _sha, read_native_road_mask, verified_road_index,
+    CLASSES, KEYFRAME_IDENTITY, PATCH_PROTOCOL, ROAD_SPATIAL_CONTRACT, SOURCE_LABEL_SCHEMAS, RoadHead,
+    _backbone_training_scope, _digest, _path, _sha, read_native_road_mask, road_schema_contract, verified_road_index,
 )
 
 
@@ -243,7 +243,7 @@ def _registered_artifacts(index, root, policy, feature_path, head_path, video_ma
     return development, head, artifacts["videos"], provenance
 
 
-def _read_keyframe(row, root, entry, feature_root, seen):
+def _read_keyframe(row, root, entry, feature_root, seen, *, source_label_schema="bdd100k-drivable-2020"):
     image_path = _path(root, row["image"])
     mask_path = _path(root, row["mask"])
     with Image.open(image_path) as image:
@@ -263,7 +263,7 @@ def _read_keyframe(row, root, entry, feature_root, seen):
         raise ValueError("road semantic audit expects one frozen patch array per keyframe")
     if feature.ndim != 3 or min(feature.shape) < 1 or not np.issubdtype(feature.dtype, np.floating):
         raise ValueError("road semantic audit expects nonempty floating-point frozen patches")
-    return read_native_road_mask(mask_path, size), feature
+    return read_native_road_mask(mask_path, size, source_label_schema=source_label_schema), feature
 
 
 def _official_conditions(root, rows):
@@ -296,8 +296,9 @@ def _official_conditions(root, rows):
 
 def audit_road_semantics(dataset_root, index, policy, feature_manifest, head, output=None, *, video_map=None,
                          extra_roles=None, with_conditions=False, boundary_tolerance_px=3,
-                         confidence_thresholds=DEFAULT_THRESHOLDS):
+                         confidence_thresholds=DEFAULT_THRESHOLDS, source_label_schema="bdd100k-drivable-2020"):
     """Evaluate the known fixed head at original keyframe resolution without loading a backbone."""
+    schema_contract = road_schema_contract(source_label_schema)
     if type(boundary_tolerance_px) is not int or boundary_tolerance_px < 0:
         raise ValueError("road boundary tolerance must be a nonnegative integer pixel radius")
     thresholds = tuple(confidence_thresholds)
@@ -320,7 +321,10 @@ def audit_road_semantics(dataset_root, index, policy, feature_manifest, head, ou
     for sample in samples:
         key = sample["video"]
         artifact = patches[key]
-        mask, features = _read_keyframe(sample, root, artifact, feature_path.parent, seen_features)
+        mask, features = _read_keyframe(
+            sample, root, artifact, feature_path.parent, seen_features,
+            source_label_schema=source_label_schema,
+        )
         probabilities = road_head.predict(features)
         if not np.isfinite(probabilities).all():
             raise ValueError("fixed road head produced nonfinite probabilities")
@@ -342,6 +346,8 @@ def audit_road_semantics(dataset_root, index, policy, feature_manifest, head, ou
         "statistical_unit": "native annotated keyframe pixels, pooled counts",
         "status": "scored" if totals.labeled_keyframes else "no_valid_annotations",
         "settings": {"road_spatial_contract": ROAD_SPATIAL_CONTRACT, "void_label": 255,
+                     "label_schema": schema_contract,
+                     "head_label_schema": road_head.label_schema,
                      "boundary_match_tolerance_native_px": boundary_tolerance_px,
                      "confidence_thresholds": list(thresholds), "calibration_bins": CALIBRATION_BINS},
         "provenance": provenance, "metrics": totals.report(),
@@ -359,6 +365,7 @@ def main(argv=None):
     parser = ArgumentParser(description=__doc__)
     for name in ("root", "index", "policy", "feature-manifest", "head", "output"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--source-label-schema", required=True, choices=tuple(sorted(SOURCE_LABEL_SCHEMAS)))
     parser.add_argument("--video-map", type=Path)
     parser.add_argument("--extra-video-roles", type=Path)
     parser.add_argument("--with-conditions", action="store_true", help="Use exact native BDD detection keyframe attributes")
@@ -369,10 +376,12 @@ def main(argv=None):
         report = audit_road_semantics(args.root, args.index, args.policy, args.feature_manifest, args.head, args.output,
                                       video_map=args.video_map, extra_roles=args.extra_video_roles,
                                       with_conditions=args.with_conditions, boundary_tolerance_px=args.boundary_tolerance_px,
-                                      confidence_thresholds=args.confidence_threshold or DEFAULT_THRESHOLDS)
+                                      confidence_thresholds=args.confidence_threshold or DEFAULT_THRESHOLDS,
+                                      source_label_schema=args.source_label_schema)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.error(str(exc))
     print(json_line({"protocol": report["protocol"], "status": report["status"],
+                     "source_label_schema": args.source_label_schema,
                      "keyframes": report["metrics"]["keyframes"], "output": str(args.output)}))
 
 

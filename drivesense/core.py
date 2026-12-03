@@ -97,6 +97,7 @@ class ExperimentConfig:
     replay_deadline_ms: float | None = None
     event_audit: bool = False
     association_memory_probe: bool = False
+    association_calibration: dict = field(default_factory=dict)
     v2: dict = field(default_factory=dict)
 
 
@@ -153,6 +154,21 @@ def load_config(path: Path) -> ExperimentConfig:
     forecast = data.get("forecast", {})
     if isinstance(forecast, dict) and forecast.get("checkpoint"):
         forecast["checkpoint"] = str((path.parent / forecast["checkpoint"]).resolve())
+    calibration = data.get("association_calibration", {})
+    if not isinstance(calibration, dict):
+        raise ConfigurationError("association_calibration must be an object")
+    if calibration:
+        from .learning.calibration import CALIBRATION_MODES
+
+        unknown_cal = set(calibration) - {"mode", "sidecar"}
+        if unknown_cal:
+            raise ConfigurationError(f"Unknown association_calibration fields: {', '.join(sorted(unknown_cal))}")
+        mode = calibration.get("mode", "legacy_raw")
+        if mode not in CALIBRATION_MODES:
+            raise ConfigurationError(f"Unknown association_calibration mode: {mode!r}")
+        if calibration.get("sidecar"):
+            calibration = {**calibration, "sidecar": str((path.parent / calibration["sidecar"]).resolve())}
+        data["association_calibration"] = calibration
     if "v2" in data:
         from .v2.config import parse_options
 
@@ -160,7 +176,7 @@ def load_config(path: Path) -> ExperimentConfig:
         data["v2"] = asdict(options) if options is not None else {}
     cfg = ExperimentConfig(detector=DetectorConfig(**detector_values), **data)
     settings = cfg.detector
-    if cfg.run_profile not in ("demo", "geometry-smoke", "detector-control", "baseline",
+    if cfg.run_profile not in ("demo", "geometry-smoke", "detector-control", "no-appearance", "baseline",
                                "trained-appearance", "learned-association", "full-system"):
         raise ConfigurationError("Unknown run_profile")
     validate_detector_config(settings)
@@ -256,6 +272,11 @@ def runtime_manifest(cfg: ExperimentConfig, *, include_models: bool = True, incl
                 artifact = local_file(value, key)
                 files[key] = {"path": str(artifact), "sha256": digest_file(artifact)["sha256"]}
     config_record = asdict(cfg)
+    if not cfg.association_calibration:
+        config_record.pop("association_calibration", None)
+    elif include_tracking_models and cfg.association_calibration.get("sidecar"):
+        sidecar = local_file(cfg.association_calibration["sidecar"], "association calibration sidecar")
+        files["association_calibration_sidecar"] = {"path": str(sidecar), "sha256": digest_file(sidecar)["sha256"]}
     if not cfg.v2:
         config_record.pop("v2", None)
     elif include_tracking_models:

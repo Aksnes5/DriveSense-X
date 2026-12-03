@@ -152,6 +152,12 @@ class AdaptiveTracker:
         self.learned_pairs = 0
         self.temporal_visual_pairs = 0
         self.last_temporal = {}
+        self.online_stats = {
+            "scored_pairs": 0, "accepted_pairs": 0, "rejected_pairs": 0, "new_tracks": 0,
+            "missing_query_pairs": 0, "present_query_pairs": 0, "history_present_pairs": 0,
+            "missing_with_history_pairs": 0, "missing_without_history_pairs": 0,
+            "present_with_history_pairs": 0, "present_without_history_pairs": 0,
+        }
         self._routing_ambiguity = 0.
 
     def routing_observation(self):
@@ -223,6 +229,7 @@ class AdaptiveTracker:
         previous_candidates = self.last_candidates
         previous_learned_pairs = self.learned_pairs
         previous_temporal = self.temporal_visual_pairs, self.last_temporal
+        previous_online_stats = dict(self.online_stats)
         self.last_temporal = {}
         self.last_debug = []
         self.last_candidates = []
@@ -235,6 +242,7 @@ class AdaptiveTracker:
             self.last_candidates = previous_candidates
             self.learned_pairs = previous_learned_pairs
             self.temporal_visual_pairs, self.last_temporal = previous_temporal
+            self.online_stats = previous_online_stats
             raise
 
         (high, selected, geometry, ambiguity, planned, features, feature_calls, qualities, high_matches, low_matches,
@@ -559,6 +567,27 @@ class AdaptiveTracker:
                 costs[key] = self._pair_cost(1 - probability, track_id, index, detections[index], stage)
         limit = self.config.max_cost if stage == "high" else self.config.low_max_cost
         matched = assign(costs, limit)
+        if stage == "high":
+            matched_keys = set(matched)
+            for row, col in eligible if mode == "learned" else (
+                (r, c) for r in range(len(track_ids)) for c in range(len(indices)) if isfinite(costs[r, c])
+            ):
+                track_id, det_idx = track_ids[row], indices[col]
+                has_q = det_idx in embeddings
+                has_h = bool(self._tracks[track_id].memory.items)
+                self.online_stats["scored_pairs"] += 1
+                self.online_stats["accepted_pairs"] += int((row, col) in matched_keys)
+                self.online_stats["rejected_pairs"] += int((row, col) not in matched_keys)
+                self.online_stats["present_query_pairs" if has_q else "missing_query_pairs"] += 1
+                self.online_stats["history_present_pairs"] += int(has_h)
+                if has_q and has_h:
+                    self.online_stats["present_with_history_pairs"] += 1
+                elif has_q:
+                    self.online_stats["present_without_history_pairs"] += 1
+                elif has_h:
+                    self.online_stats["missing_with_history_pairs"] += 1
+                else:
+                    self.online_stats["missing_without_history_pairs"] += 1
         if write_margins is not None:
             for row, col in matched:
                 if indices[col] not in embeddings:
@@ -664,6 +693,7 @@ class AdaptiveTracker:
     def _create_track(self, index, detection, timestamp, embedding, quality):
         track_id = self._next_id
         self._next_id += 1
+        self.online_stats["new_tracks"] += 1
         track = _TrackState(track_id, detection, timestamp, self.config)
         if embedding is not None and track.memory.admit(embedding, quality, timestamp, detection.confidence):
             self._memory_event(track, "initial_write", index)

@@ -319,6 +319,7 @@ class V2Tracker(AdaptiveTracker):
             expected_model_signature=getattr(self, "expected_value_signature", None),
             expected_cost_signature=getattr(self, "expected_cost_signature", None),
             allow_synthetic=options.allow_synthetic_cost,
+            random_count=options.crop_random_count,
             vru_reserve=options.vru_reserve, dispatch_clock=clock, search_clock=search_clock,
             optimizer=options.crop_optimizer, beam_width=options.crop_beam_width,
             expansion_limit=options.crop_expansion_limit,

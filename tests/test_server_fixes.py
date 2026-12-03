@@ -14,4 +14,4 @@ def test_v2_cli_printable_handles_paths():
     from drivesense.v2.__main__ import printable
 
     assert printable({"output": P("/tmp/x"), "items": [P("/tmp/y")]}) == {
-        "output": "/tmp/x", "items": ["/tmp/y"]}
+        "output": str(P("/tmp/x")), "items": [str(P("/tmp/y"))]}

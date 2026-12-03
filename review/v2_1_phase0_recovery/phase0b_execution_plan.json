@@ -1,0 +1,177 @@
+{
+  "protocol": "drivesense-v2_1-phase0b-plan-v1",
+  "branch": "research/v2.1-phase0-recovery",
+  "base_commit": "454f8a4bbf1275e0fa6af3874a6c264409747136",
+  "target_hardware": "Ubuntu RTX A6000",
+  "allowed_split_roles": ["development"],
+  "locked_split_roles": ["final"],
+  "disabled_by_default": [
+    "road_wait_bounded_wait",
+    "crop_optimizer_beam",
+    "crop_optimizer_factorized",
+    "crop_value_rollout",
+    "road_semantics_runtime_feedback"
+  ],
+  "watchdog": {
+    "hard_timeout_seconds": 1800,
+    "heartbeat_poll_seconds": 300,
+    "stall_escalation_action": "capture nvidia-smi + process state + log tail, abort cleanly, write failure receipt"
+  },
+  "steps": [
+    {
+      "id": "E00",
+      "name": "Server Environment & Full Pytest Verification",
+      "compute": "cpu_and_gpu",
+      "requires_gpu": true,
+      "depends_on": [],
+      "cli": "pytest -q --junitxml=\"$OUT/e00_pytest.xml\"",
+      "inputs": ["branch:research/v2.1-phase0-recovery"],
+      "outputs": ["$OUT/e00_pytest.xml", "$OUT/e00_env.json"],
+      "metrics": ["tests_passed", "tests_failed", "tests_skipped"],
+      "gate": {
+        "max_failures": 0,
+        "require_torch_and_trackeval_tests_passed": true
+      }
+    },
+    {
+      "id": "E01A",
+      "name": "Read-Only Native BDD100K Drivable Mask Schema Audit",
+      "compute": "cpu",
+      "requires_gpu": false,
+      "depends_on": ["E00"],
+      "cli": "python scripts/phase0b/verify_road_masks_readonly.py --bdd-root \"$DS_ROOT/data/raw/bdd100k\" --output \"$OUT/audits/e01a_road_mask_audit.json\" --sample-limit 100",
+      "inputs": ["$DS_ROOT/data/raw/bdd100k/labels/drivable/masks/train", "$DS_ROOT/data/raw/bdd100k/labels/drivable/masks/val"],
+      "outputs": ["$OUT/audits/e01a_road_mask_audit.json"],
+      "metrics": ["image_modes", "palette_first_4_rgb", "top_20pct_dominant_id", "inferred_schema_from_sky_pixels"],
+      "gate": {
+        "require_unambiguous_schema": true,
+        "read_only": true
+      }
+    },
+    {
+      "id": "E01B",
+      "name": "Development Split MOT Detection Cache Audit",
+      "compute": "cpu",
+      "requires_gpu": false,
+      "depends_on": ["E00"],
+      "cli": "python scripts/phase0b/run_cache_audit.py --cache \"$DS_ROOT/artifacts/cache/mot-val.cache.jsonl\" --ground-truth \"$DS_ROOT/data/raw/bdd100k/labels/box_track_20/val\" --split-policy \"$DS_ROOT/configs/sequence-policy.json\" --role development --output \"$OUT/audits/e01b_cache_audit_dev.json\"",
+      "inputs": ["$DS_ROOT/artifacts/cache/mot-val.cache.jsonl", "$DS_ROOT/data/raw/bdd100k/labels/box_track_20/val", "$DS_ROOT/configs/sequence-policy.json"],
+      "outputs": ["$OUT/audits/e01b_cache_audit_dev.json"],
+      "metrics": [
+        "standard_detector_recall_at_iou",
+        "high_conf_true_recall",
+        "low_conf_recovered_recall_gain",
+        "proposal_matching_coverage_all",
+        "high_conf_count_to_gt_ratio_NOT_RECALL",
+        "consecutive_miss_streaks"
+      ],
+      "gate": {
+        "require_positive_frames_audited": true
+      }
+    },
+    {
+      "id": "E01C",
+      "name": "Prepare SHA-Bound Prior Calibration Sidecar for V2 Temporal",
+      "compute": "cpu",
+      "requires_gpu": false,
+      "depends_on": ["E00"],
+      "cli": "python scripts/phase0b/prepare_calibration_sidecars.py --checkpoint \"$DS_ROOT/runs/v2/temporal-window/last.pt\" --train-npz \"$TEMPORAL_TRAIN_NPZ\" --train-manifest \"$TEMPORAL_TRAIN_MANIFEST\" --training-objective weighted_bce_plus_ranking_window --has-auxiliary-losses --output \"$OUT/sidecars/temporal-window.prior.cal.json\"",
+      "inputs": ["$DS_ROOT/runs/v2/temporal-window/last.pt", "$TEMPORAL_TRAIN_NPZ"],
+      "checkpoints": ["$DS_ROOT/runs/v2/temporal-window/last.pt"],
+      "outputs": ["$OUT/sidecars/temporal-window.prior.cal.json"],
+      "metrics": ["checkpoint_sha256", "positive_pairs", "negative_pairs", "positive_weight", "exact_posterior_guarantee"],
+      "gate": {
+        "checkpoint_file_unmodified": true,
+        "require_exact_counts_not_guessed": true
+      }
+    },
+    {
+      "id": "E02",
+      "name": "Matched-Resource Causal Baselines (No-Appearance, Selective, Uncertainty, Full)",
+      "compute": "gpu",
+      "requires_gpu": true,
+      "depends_on": ["E00"],
+      "cli": "python -m drivesense matrix --matrix configs/phase0b/matrix.phase0b.json --base configs/phase0b/mot.phase0b.base.json --cases e02-no-appearance-iou e02-no-appearance-heuristic e02-selective-heuristic e02-uncertainty-heuristic e02-full-heuristic --cache \"$DS_ROOT/artifacts/cache/mot-val.cache.jsonl\" --cache-pin \"$DS_ROOT/artifacts/cache/mot-val.cache.jsonl.pin.json\" --split-policy \"$DS_ROOT/configs/sequence-policy.json\" --role development --output \"$OUT/matrix\"",
+      "inputs": ["configs/phase0b/matrix.phase0b.json", "configs/phase0b/mot.phase0b.base.json", "$DS_ROOT/artifacts/cache/mot-val.cache.jsonl"],
+      "checkpoints": ["$DS_ROOT/runs/appearance-dinov2-proj/last.pt"],
+      "outputs": ["$OUT/matrix/e02-*.runtime.json", "$OUT/matrix/e02-*.mot.json"],
+      "metrics": [
+        "HOTA_HUMAN", "HOTA_VEHICLE", "HOTA_BIKE", "HOTA_CLASS_MACRO", "HOTA_DETECTION_WEIGHTED",
+        "DetA_HUMAN", "AssA_HUMAN", "IDF1_HUMAN", "IDSW_HUMAN", "TP_HUMAN", "FP_HUMAN", "FN_HUMAN", "Frag_HUMAN",
+        "encoded_crops", "encoder_calls"
+      ],
+      "gate": {
+        "no_appearance_encoded_crops": 0,
+        "no_appearance_encoder_calls": 0
+      }
+    },
+    {
+      "id": "E03",
+      "name": "D1 Association Weighted-BCE Prior-Correction A/B",
+      "compute": "gpu",
+      "requires_gpu": true,
+      "depends_on": ["E02"],
+      "cli": "python -m drivesense matrix --matrix configs/phase0b/matrix.phase0b.json --base configs/phase0b/mot.phase0b.base.json --cases e03-d1-bce-legacy-raw e03-d1-bce-prior-corrected e03-d1-rank-legacy-raw e03-d1-rank-prior-corrected e03-d1-rank-selective-prior-corrected --cache \"$DS_ROOT/artifacts/cache/mot-val.cache.jsonl\" --cache-pin \"$DS_ROOT/artifacts/cache/mot-val.cache.jsonl.pin.json\" --split-policy \"$DS_ROOT/configs/sequence-policy.json\" --role development --output \"$OUT/matrix\"",
+      "inputs": ["configs/phase0b/matrix.phase0b.json", "$DS_ROOT/artifacts/cache/mot-val.cache.jsonl"],
+      "checkpoints": ["$DS_ROOT/runs/assoc-bce/last.pt", "$DS_ROOT/runs/assoc-rank/last.pt"],
+      "outputs": ["$OUT/matrix/e03-*.runtime.json", "$OUT/matrix/e03-*.mot.json"],
+      "metrics": [
+        "HOTA_HUMAN", "HOTA_VEHICLE", "HOTA_DETECTION_WEIGHTED", "AssA_HUMAN", "IDF1_HUMAN", "IDSW_HUMAN",
+        "temporal_diagnostics.accepted_pairs", "temporal_diagnostics.rejected_pairs", "temporal_diagnostics.new_tracks"
+      ],
+      "gate": {
+        "verify_calibration_mode_logged": true
+      }
+    },
+    {
+      "id": "E04",
+      "name": "V2 Temporal-Window 2x2 Matrix (Full vs Selective x Raw vs Prior-Corrected)",
+      "compute": "gpu",
+      "requires_gpu": true,
+      "depends_on": ["E01C", "E02"],
+      "cli": "python -m drivesense matrix --matrix configs/phase0b/matrix.phase0b.json --base configs/phase0b/mot.phase0b.base.json --cases e04-v2-full-legacy-raw e04-v2-full-prior-corrected e04-v2-selective-legacy-raw e04-v2-selective-prior-corrected --cache \"$DS_ROOT/artifacts/cache/mot-val.cache.jsonl\" --cache-pin \"$DS_ROOT/artifacts/cache/mot-val.cache.jsonl.pin.json\" --split-policy \"$DS_ROOT/configs/sequence-policy.json\" --role development --output \"$OUT/matrix\"",
+      "inputs": ["configs/phase0b/matrix.phase0b.json", "$OUT/sidecars/temporal-window.prior.cal.json"],
+      "checkpoints": ["$DS_ROOT/runs/v2/temporal-window/last.pt"],
+      "outputs": ["$OUT/matrix/e04-*.runtime.json", "$OUT/matrix/e04-*.mot.json"],
+      "metrics": [
+        "HOTA_HUMAN", "HOTA_VEHICLE", "HOTA_DETECTION_WEIGHTED", "AssA_HUMAN", "IDF1_HUMAN", "IDSW_HUMAN",
+        "temporal_diagnostics.missing_query_pairs", "temporal_diagnostics.missing_with_history_pairs",
+        "temporal_diagnostics.mechanism_status", "encoded_crops"
+      ],
+      "gate": {
+        "selective_arms_require_missing_query_pairs_gt_0": true,
+        "fail_on_MECHANISM_NOT_ACTIVATED": true
+      }
+    },
+    {
+      "id": "E05",
+      "name": "Calibrated Probabilistic Motion Recovery + Selective/Uncertainty Heuristic",
+      "compute": "gpu",
+      "requires_gpu": true,
+      "depends_on": ["E02"],
+      "cli": "python -m drivesense matrix --matrix configs/phase0b/matrix.phase0b.json --base configs/phase0b/mot.phase0b.base.json --cases e05-selective-heuristic-motion-recovery e05-uncertainty-heuristic-motion-recovery --cache \"$DS_ROOT/artifacts/cache/mot-val.cache.jsonl\" --cache-pin \"$DS_ROOT/artifacts/cache/mot-val.cache.jsonl.pin.json\" --split-policy \"$DS_ROOT/configs/sequence-policy.json\" --role development --output \"$OUT/matrix\"",
+      "inputs": ["configs/phase0b/matrix.phase0b.json", "$DS_ROOT/runs/v2/motion.json"],
+      "checkpoints": ["$DS_ROOT/runs/v2/motion.json"],
+      "outputs": ["$OUT/matrix/e05-*.runtime.json", "$OUT/matrix/e05-*.mot.json"],
+      "metrics": ["HOTA_HUMAN", "HOTA_VEHICLE", "AssA_HUMAN", "IDF1_HUMAN", "IDSW_HUMAN", "encoded_crops"],
+      "gate": {
+        "verify_motion_recovery_active": true
+      }
+    },
+    {
+      "id": "E06",
+      "name": "Automated Pareto Frontier Synthesis",
+      "compute": "cpu",
+      "requires_gpu": false,
+      "depends_on": ["E02", "E03", "E04", "E05"],
+      "cli": "python scripts/phase0b/run_pareto_summary.py --run-dir \"$OUT/matrix\" --output-json \"$OUT/audits/pareto_frontier.json\" --output-csv \"$OUT/audits/pareto_frontier.csv\"",
+      "inputs": ["$OUT/matrix/*.runtime.json", "$OUT/matrix/*.mot.json"],
+      "outputs": ["$OUT/audits/pareto_frontier.json", "$OUT/audits/pareto_frontier.csv"],
+      "metrics": ["frontier_causal_online", "frontier_all", "pareto_status", "causal_pareto_status"],
+      "gate": {
+        "require_lf_line_endings_csv": true,
+        "require_causal_offline_separation": true
+      }
+    }
+  ]
+}

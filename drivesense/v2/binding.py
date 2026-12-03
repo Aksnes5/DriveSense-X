@@ -98,7 +98,13 @@ def make_tracker(cfg, *, args=None, inputs=None, legacy_scorer=None):
     if options.temporal != "off":
         from .temporal import load_temporal_scorer
 
-        scorer = load_temporal_scorer(options.temporal_checkpoint, expected_contract=inputs, device=cfg.device)
+        scorer = load_temporal_scorer(
+            options.temporal_checkpoint,
+            expected_contract=inputs,
+            device=cfg.device,
+            calibration_mode=options.temporal_calibration,
+            calibration_sidecar=options.temporal_calibration_sidecar,
+        )
         if scorer.appearance_sha256 != inputs["appearance_sha256"] or (
             scorer.mask_mode != options.temporal.split("-")[0] or scorer.local_relations != options.relations
         ):

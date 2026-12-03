@@ -84,6 +84,7 @@ def resolve(matrix: Path, base_config: Path, selected: list[str] | None) -> list
         paths = {
             "detector": ("weights", "strong_weights"),
             "forecast": ("checkpoint",),
+            "association_calibration": ("sidecar",),
             "v2": ARTIFACT_FIELDS,
         }
         for group, keys in paths.items():
@@ -141,8 +142,20 @@ def case_identity(case, cfg, args):
                          ("replay_fps", None), ("replay_deadline_ms", None)):
         if config.get(key, default) == default:
             config.pop(key, None)
+    if not config.get("association_calibration"):
+        config.pop("association_calibration", None)
     if not config.get("v2"):
         config.pop("v2", None)
+    else:
+        v2_clean = dict(config["v2"])
+        for key, default in (
+            ("temporal_calibration", "legacy_raw"),
+            ("temporal_calibration_sidecar", None),
+            ("crop_random_count", None),
+        ):
+            if v2_clean.get(key, default) == default:
+                v2_clean.pop(key, None)
+        config["v2"] = v2_clean
     canonical["config"] = config
     return {
         "case_sha256": sha256(json_line(canonical).encode()).hexdigest(),

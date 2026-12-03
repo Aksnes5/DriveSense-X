@@ -91,21 +91,36 @@ def train_temporal(args):
     torch = seed_training(args.seed, args.deterministic)
     slots, dimension = arrays[2].shape[1], arrays[1].shape[-1]
     architecture = "temporal-transformer" if args.contextual else "temporal-cross-attention"
+    positives = int(np.count_nonzero(arrays[-1] == 1))
+    negatives = int(len(arrays[-1]) - positives)
+    positive_weight = negatives / positives
+    data_sha = digest_file(args.input)["sha256"]
+    has_aux = bool(args.ranking_weight)
+    objective_name = "bidirectional-competition-v1" if args.ranking_weight else "weighted-bce-v1"
     state = {"kind": "association", "schema_version": 1, "architecture": architecture,
              "hidden": args.hidden, "heads": args.heads, "slots": slots, "embedding_dimension": dimension,
-              "data_sha256": digest_file(args.input)["sha256"], **meta,
-              "training_objective": "bidirectional-competition-v1" if args.ranking_weight else "weighted-bce-v1",
-              "training_protocol": {
-                  "seed": args.seed, "lr": args.lr, "deterministic": args.deterministic,
-                  "batch_size": args.batch_size, "accumulate": args.accumulate,
-                  "nominal_effective_batch": args.batch_size * args.accumulate,
-                  "sampling": GROUP_FORMAT, "ranking_weight": args.ranking_weight,
-                  "ranking_margin": args.ranking_margin, "ranking_temperature": args.ranking_temperature,
-              }}
+             "data_sha256": data_sha, **meta,
+             "training_objective": objective_name,
+             "calibration_metadata": {
+                 "positive_weight": float(positive_weight),
+                 "positive_pairs": positives,
+                 "negative_pairs": negatives,
+                 "training_objective": objective_name,
+                 "training_data_sha256": data_sha,
+                 "has_auxiliary_losses": has_aux,
+                 "exact_posterior_guarantee": not has_aux,
+                 "source": "checkpoint_metadata",
+             },
+             "training_protocol": {
+                 "seed": args.seed, "lr": args.lr, "deterministic": args.deterministic,
+                 "batch_size": args.batch_size, "accumulate": args.accumulate,
+                 "nominal_effective_batch": args.batch_size * args.accumulate,
+                 "sampling": GROUP_FORMAT, "ranking_weight": args.ranking_weight,
+                 "ranking_margin": args.ranking_margin, "ranking_temperature": args.ranking_temperature,
+             }}
     model = build_temporal(torch, len(ASSOCIATION_FEATURE_NAMES), dimension, args.hidden, args.heads,
                            contextual=args.contextual)
     tensors = torch.utils.data.TensorDataset(torch.arange(len(keys)), *(torch.from_numpy(array) for array in arrays))
-    positive_weight = (len(arrays[-1]) - arrays[-1].sum()) / arrays[-1].sum()
 
     def batches(epoch, device):
         batches_by_component = component_batches(components, args.batch_size, args.seed + epoch)

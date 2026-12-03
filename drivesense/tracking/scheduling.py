@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 
-SCHEDULER_POLICIES = ("full", "interval", "reuse", "ambiguity", "budget")
+SCHEDULER_POLICIES = ("full", "interval", "reuse", "ambiguity", "budget", "uncertainty")
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,17 @@ def plan_features(
         has_memory = track is not None and bool(track.memory.items)
         if policy == "full":
             priority = 1.0
+        elif policy == "uncertainty":
+            if not candidates:
+                priority = 1.20
+            elif not has_memory:
+                priority = 1.70
+            elif track.misses:
+                priority = 2.50 + geometry.ambiguity + track.motion.uncertainty
+            else:
+                # Simple causal risk score combining geometric ambiguity, motion uncertainty and low overlap.
+                risk = 1.20 * geometry.ambiguity + 1.00 * track.motion.uncertainty + 0.60 * max(0.0, 1.0 - geometry.iou)
+                priority = risk if risk > 0.25 else 0.0
         elif not candidates:
             priority = 1.0
         elif not has_memory:

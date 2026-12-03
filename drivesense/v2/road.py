@@ -22,7 +22,59 @@ HEAD_PROTOCOL = "drivesense-frozen-drivable-head-v1"
 PATCH_PROTOCOL = "drivesense-road-frozen-patches-v1"
 KEYFRAME_IDENTITY = "bdd100k-keyframe-10s"
 CLASSES = ("direct", "alternative", "background")
+CANONICAL_LABEL_SCHEMA = CLASSES
+IGNORE_INDEX = 255
+SOURCE_LABEL_SCHEMAS = {
+    "bdd100k-drivable-2020": {
+        "dataset_version": "bdd100k-2020",
+        "source_labels": {0: "direct", 1: "alternative", 2: "background"},
+        "label_remapping": {0: 0, 1: 1, 2: 2},
+        "ignore_index": IGNORE_INDEX,
+    },
+    "bdd100k-drivable-2018": {
+        "dataset_version": "bdd100k-2018",
+        "source_labels": {0: "background", 1: "direct", 2: "alternative"},
+        "label_remapping": {0: 2, 1: 0, 2: 1},
+        "ignore_index": IGNORE_INDEX,
+    },
+}
 ROLES = ("train", "development", "calibration", "final")
+
+
+def road_schema_contract(source_label_schema: str) -> dict:
+    """Return the explicit, auditable schema contract for a supported BDD drivable mask release."""
+    if not isinstance(source_label_schema, str) or source_label_schema not in SOURCE_LABEL_SCHEMAS:
+        supported = ", ".join(sorted(SOURCE_LABEL_SCHEMAS))
+        raise ValueError(
+            f"Unsupported or undeclared source_label_schema '{source_label_schema}'. "
+            f"Explicitly specify one of: {supported}"
+        )
+    spec = SOURCE_LABEL_SCHEMAS[source_label_schema]
+    return {
+        "dataset_version": spec["dataset_version"],
+        "source_label_schema": source_label_schema,
+        "canonical_label_schema": list(CANONICAL_LABEL_SCHEMA),
+        "source_labels": {str(k): v for k, v in spec["source_labels"].items()},
+        "label_remapping": {str(k): int(v) for k, v in spec["label_remapping"].items()},
+        "ignore_index": int(spec["ignore_index"]),
+    }
+
+
+def remap_road_mask(mask: np.ndarray, source_label_schema: str) -> np.ndarray:
+    """Remap raw BDD drivable mask IDs into canonical (direct=0, alternative=1, background=2, ignore=255)."""
+    road_schema_contract(source_label_schema)
+    arr = np.asarray(mask)
+    if arr.ndim != 2 or min(arr.shape) < 1:
+        raise ValueError("Road mask must be a nonempty 2D integer array")
+    if np.any(~np.isin(arr, (0, 1, 2, IGNORE_INDEX))):
+        raise ValueError("unexpected BDD drivable mask class ID")
+    mapping = SOURCE_LABEL_SCHEMAS[source_label_schema]["label_remapping"]
+    if mapping == {0: 0, 1: 1, 2: 2}:
+        return arr.astype(np.uint8, copy=True)
+    remapped = np.full(arr.shape, IGNORE_INDEX, dtype=np.uint8)
+    for src, dst in mapping.items():
+        remapped[arr == src] = dst
+    return remapped
 
 
 def _digest(path):
@@ -640,6 +692,7 @@ class RoadHead:
     fit_videos: tuple[str, ...]
     roles_sha256: str
     checkpoint_sha256: str | None = None
+    label_schema: dict | None = None
 
     def __post_init__(self):
         _sha(self.feature_model_sha256)
@@ -664,9 +717,14 @@ class RoadHead:
         return _softmax(data @ self.weights + self.bias).astype(np.float32)
 
     def save(self, output):
-        _write(output, {"protocol": HEAD_PROTOCOL, "weights": self.weights.tolist(), "bias": self.bias.tolist(),
-                        "feature_model_sha256": self.feature_model_sha256, "index_sha256": self.index_sha256,
-                        "fit_videos": self.fit_videos, "roles_sha256": self.roles_sha256})
+        payload = {
+            "protocol": HEAD_PROTOCOL, "weights": self.weights.tolist(), "bias": self.bias.tolist(),
+            "feature_model_sha256": self.feature_model_sha256, "index_sha256": self.index_sha256,
+            "fit_videos": self.fit_videos, "roles_sha256": self.roles_sha256,
+        }
+        if self.label_schema is not None:
+            payload["label_schema"] = self.label_schema
+        _write(output, payload)
 
     @classmethod
     def load(cls, path):
@@ -676,7 +734,85 @@ class RoadHead:
         return cls(**data, checkpoint_sha256=_digest(path))
 
 
-def _road_training_samples(index, dataset_root, feature_manifest):
+def permute_road_head(head: RoadHead, source_label_schema: str) -> RoadHead:
+    """Permute output channels of a head fitted on raw source IDs into canonical channel order.
+
+    Exact equivalence with retraining holds when the original fit used symmetric unweighted
+    three-way cross-entropy with zero-mean/symmetric initialization and no runtime feedback.
+    """
+    contract = road_schema_contract(source_label_schema)
+    mapping = SOURCE_LABEL_SCHEMAS[source_label_schema]["label_remapping"]
+    # canonical index dst gets source channel src where mapping[src] == dst
+    inverse = {dst: src for src, dst in mapping.items()}
+    order = [inverse[dst] for dst in range(len(CLASSES))]
+    weights = head.weights[:, order].copy()
+    bias = head.bias[order].copy()
+    provenance = {
+        **contract,
+        "channel_permutation_applied": True,
+        "source_channel_order_for_canonical": order,
+        "source_checkpoint_sha256": head.checkpoint_sha256,
+    }
+    return RoadHead(
+        weights=weights,
+        bias=bias,
+        feature_model_sha256=head.feature_model_sha256,
+        index_sha256=head.index_sha256,
+        fit_videos=head.fit_videos,
+        roles_sha256=head.roles_sha256,
+        checkpoint_sha256=None,
+        label_schema=provenance,
+    )
+
+
+def remap_confusion_matrix(confusion, source_label_schema: str) -> dict:
+    """Re-index a 3x3 raw-ID confusion matrix C[gt, pred] into canonical (direct, alternative, background) order."""
+    contract = road_schema_contract(source_label_schema)
+    raw = np.asarray(confusion, dtype=np.int64)
+    if raw.shape != (len(CLASSES), len(CLASSES)) or np.any(raw < 0):
+        raise ValueError("Expected a nonnegative 3x3 confusion matrix")
+    mapping = SOURCE_LABEL_SCHEMAS[source_label_schema]["label_remapping"]
+    inverse = {dst: src for src, dst in mapping.items()}
+    order = [inverse[dst] for dst in range(len(CLASSES))]
+    canonical = raw[np.ix_(order, order)]
+    total = int(canonical.sum())
+
+    def _ratio(num, den):
+        return float(num / den) if den else None
+
+    regions = {}
+    for index, name in enumerate((*CLASSES, "drivable")):
+        labels = [index] if index < len(CLASSES) else [0, 1]
+        inter = int(canonical[np.ix_(labels, labels)].sum())
+        gt_px = int(canonical[labels, :].sum())
+        pred_px = int(canonical[:, labels].sum())
+        union = gt_px + pred_px - inter
+        regions[name] = {
+            "annotation_pixels": gt_px,
+            "predicted_pixels": pred_px,
+            "intersection_pixels": inter,
+            "union_pixels": union,
+            "iou": _ratio(inter, union),
+        }
+    class_ious = [regions[name]["iou"] for name in CLASSES if regions[name]["iou"] is not None]
+    drivable_ious = [regions[name]["iou"] for name in CLASSES[:2] if regions[name]["iou"] is not None]
+    return {
+        "reinterpreted_from_source_schema": True,
+        "schema_contract": contract,
+        "source_channel_order_for_canonical": order,
+        "confusion_labels": list(CLASSES),
+        "confusion_ground_truth_by_prediction": canonical.tolist(),
+        "annotated_pixels": total,
+        "pixel_accuracy": _ratio(int(canonical.trace()), total),
+        "mean_all_labeled_class_iou": _ratio(sum(class_ious), len(class_ious)),
+        "mean_drivable_class_iou": _ratio(sum(drivable_ious), len(drivable_ious)),
+        "merged_drivable_iou": regions["drivable"]["iou"],
+        "regions": regions,
+    }
+
+
+def _road_training_samples(index, dataset_root, feature_manifest, *, source_label_schema="bdd100k-drivable-2020"):
+    road_schema_contract(source_label_schema)
     index_path, feature_path = Path(index), Path(feature_manifest).resolve()
     data = json.loads(index_path.read_text(encoding="utf-8"))
     artifacts = json.loads(feature_path.read_text(encoding="utf-8"))
@@ -709,34 +845,37 @@ def _road_training_samples(index, dataset_root, feature_manifest):
         if features.ndim != 3 or min(features.shape) < 1 or not np.isfinite(features).all():
             raise ValueError("expected nonempty, finite frozen HxWxD patches")
         with Image.open(image_path) as image:
-            native = read_native_road_mask(mask_path, image.size)
+            native = read_native_road_mask(mask_path, image.size, source_label_schema=source_label_schema)
         # Resize index values directly. Palette entries are semantic IDs, not RGB luminance.
         mask = np.asarray(Image.fromarray(native).resize((features.shape[1], features.shape[0]), Image.Resampling.NEAREST))
         yield video, feature_model_sha, _sha(data["split_policy_sha256"]), features, mask
 
 
-def read_native_road_mask(mask_path, image_size):
-    """Load class IDs in exactly the registered image geometry."""
+def read_native_road_mask(mask_path, image_size, *, source_label_schema="bdd100k-drivable-2020"):
+    """Load class IDs in registered image geometry and remap to canonical (direct, alternative, background)."""
+    road_schema_contract(source_label_schema)
     with Image.open(mask_path) as image:
         if image.mode not in ("L", "P"):
             raise ValueError("use BDD indexed drivable masks, not colorized overlays")
         if image.size != image_size:
             raise ValueError("native BDD drivable mask dimensions differ from its image")
         mask = np.array(image)
-    if np.any(~np.isin(mask, (0, 1, 2, 255))):
-        raise ValueError("unexpected BDD drivable mask class ID")
-    return mask
+    return remap_road_mask(mask, source_label_schema)
 
 
-def fit_road_head(index, dataset_root, feature_manifest, *, output, epochs=4, rate=.03, seed=19):
+def fit_road_head(index, dataset_root, feature_manifest, *, output, epochs=4, rate=.03, seed=19,
+                  source_label_schema="bdd100k-drivable-2020"):
     """Train a linear patch-area decoder with masked three-way cross entropy."""
+    schema_contract = road_schema_contract(source_label_schema)
     if epochs < 1 or not isfinite(rate) or rate <= 0:
         raise ValueError("road head requires positive training epochs and learning rate")
     weights = bias = None
     rng = np.random.default_rng(seed)
     fit_videos = set()
     for _ in range(epochs):
-        for video, model_sha, policy_sha, features, mask in _road_training_samples(index, dataset_root, feature_manifest):
+        for video, model_sha, policy_sha, features, mask in _road_training_samples(
+            index, dataset_root, feature_manifest, source_label_schema=source_label_schema,
+        ):
             valid = mask < len(CLASSES)
             labels = mask[valid]
             if not len(labels):
@@ -754,7 +893,8 @@ def fit_road_head(index, dataset_root, feature_manifest, *, output, epochs=4, ra
             fit_videos.add(video)
     if weights is None:
         raise ValueError("road data has no unmasked pixels")
-    head = RoadHead(weights, bias, model_sha, _digest(index), tuple(sorted(fit_videos)), policy_sha)
+    head = RoadHead(weights, bias, model_sha, _digest(index), tuple(sorted(fit_videos)), policy_sha,
+                    label_schema=schema_contract)
     head.save(output)
     return RoadHead.load(output)
 
@@ -775,9 +915,14 @@ def main():
     train.add_argument("--index", required=True, type=Path)
     train.add_argument("--feature-manifest", required=True, type=Path)
     train.add_argument("--output", required=True, type=Path)
+    train.add_argument("--source-label-schema", required=True, choices=tuple(sorted(SOURCE_LABEL_SCHEMAS)))
     train.add_argument("--epochs", default=4, type=int)
     train.add_argument("--rate", default=.03, type=float)
     train.add_argument("--seed", default=19, type=int)
+    permute = sub.add_parser("permute-head")
+    permute.add_argument("--head", required=True, type=Path)
+    permute.add_argument("--source-label-schema", required=True, choices=tuple(sorted(SOURCE_LABEL_SCHEMAS)))
+    permute.add_argument("--output", required=True, type=Path)
     patches = sub.add_parser("extract-patches")
     patches.add_argument("--root", required=True, type=Path)
     patches.add_argument("--index", required=True, type=Path)
@@ -807,10 +952,20 @@ def main():
         count = export_context(args.head, args.backbone_manifest, args.source, args.policy, args.output,
                                role=args.role, device=args.device)
         print(json.dumps({"frames": count, "output": str(args.output)}))
+    elif args.command == "permute-head":
+        source_head = RoadHead.load(args.head)
+        permuted = permute_road_head(source_head, args.source_label_schema)
+        permuted.save(args.output)
+        saved = RoadHead.load(args.output)
+        print(json.dumps({"source_sha256": source_head.checkpoint_sha256,
+                          "checkpoint_sha256": saved.checkpoint_sha256,
+                          "source_label_schema": args.source_label_schema}))
     else:
         head = fit_road_head(args.index, args.root, args.feature_manifest, output=args.output,
-                             epochs=args.epochs, rate=args.rate, seed=args.seed)
-        print(json.dumps({"fit_videos": len(head.fit_videos), "checkpoint_sha256": head.checkpoint_sha256}))
+                             epochs=args.epochs, rate=args.rate, seed=args.seed,
+                             source_label_schema=args.source_label_schema)
+        print(json.dumps({"fit_videos": len(head.fit_videos), "checkpoint_sha256": head.checkpoint_sha256,
+                          "source_label_schema": args.source_label_schema}))
 
 
 if __name__ == "__main__":

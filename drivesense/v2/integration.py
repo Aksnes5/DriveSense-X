@@ -58,6 +58,7 @@ class RuntimeV2:
         options = self.options
         return {
             "v2_protocol": PROTOCOL, "v2_temporal": options.temporal, "v2_relations": options.relations,
+            "v2_temporal_calibration": options.temporal_calibration,
             "v2_motion": options.motion, "v2_crops": options.crop_policy, "v2_events": options.events,
             "v2_road_feedback": options.road_feedback, "v2_vru_reserve": options.vru_reserve,
             "v2_vru_reserve_policy": options.vru_reserve_policy,

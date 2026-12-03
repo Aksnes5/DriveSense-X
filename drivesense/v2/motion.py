@@ -250,6 +250,201 @@ def calibrate_probability_motion(model, examples, target_centers, *, coverage=.9
     return ProbabilityMotion(model.weights, calibration_scale=high)
 
 
+CONDITIONAL_MOTION_PROTOCOL = "drivesense-v2_1-conditional-motion-calibration-v1"
+DEFAULT_AGE_EDGES = (0.0, 0.25, 0.65, float("inf"))
+DEFAULT_SCALE_EDGES = (0.0, 48.0, 128.0, float("inf"))
+
+
+def _stratum_key(example: MotionExample, age_edges=DEFAULT_AGE_EDGES, scale_edges=DEFAULT_SCALE_EDGES) -> str:
+    age = float(example.features[0])
+    scale_px = float(np.sqrt(float(example.scale[0]) * float(example.scale[1])))
+    age_idx = int(np.searchsorted(age_edges[1:], age, side="right"))
+    scale_idx = int(np.searchsorted(scale_edges[1:], scale_px, side="right"))
+    return f"age{age_idx}_scale{scale_idx}"
+
+
+def _ellipse_area(covariance: np.ndarray, gate: float) -> float:
+    det = float(np.linalg.det(covariance))
+    return float(np.pi * np.sqrt(max(det, 0.0)) * gate)
+
+
+@dataclass(frozen=True)
+class ConditionalCalibrationReport:
+    protocol: str
+    target_coverage: float
+    global_scale: float
+    stratum_scales: dict[str, float]
+    stratum_stats: dict[str, dict]
+    overall_coverage: float
+    global_only_coverage: float
+    mean_ellipse_area: float
+    global_only_mean_ellipse_area: float
+    min_stratum_samples: int
+    exchangeability_caveats: tuple[str, ...]
+
+
+class ConditionalProbabilityMotion:
+    """Stratum-conditioned conformal scale wrapper over a fixed ``ProbabilityMotion`` model."""
+
+    def __init__(self, base_model: ProbabilityMotion, *, global_scale: float,
+                 stratum_scales: dict[str, float],
+                 age_edges: tuple[float, ...] = DEFAULT_AGE_EDGES,
+                 scale_edges: tuple[float, ...] = DEFAULT_SCALE_EDGES):
+        if not isfinite(global_scale) or not 0.5 <= global_scale <= 4.0:
+            raise ValueError("Conditional motion global_scale must be finite in [0.5, 4.0]")
+        for name, scale in stratum_scales.items():
+            if not isfinite(scale) or not 0.5 <= scale <= 4.0:
+                raise ValueError(f"Invalid conditional scale for stratum {name}: {scale}")
+        self.base_model = base_model
+        self.global_scale = float(global_scale)
+        self.stratum_scales = {str(k): float(v) for k, v in stratum_scales.items()}
+        self.age_edges = tuple(age_edges)
+        self.scale_edges = tuple(scale_edges)
+
+    def scale_for(self, example: MotionExample) -> float:
+        key = _stratum_key(example, self.age_edges, self.scale_edges)
+        return self.stratum_scales.get(key, self.global_scale)
+
+    def predict(self, example: MotionExample) -> CenterDistribution:
+        scale = self.scale_for(example)
+        raw = np.tanh(self.base_model.weights @ np.r_[example.features, 1.])
+        delta = _RESIDUAL_LIMIT * example.scale * raw[:2]
+        spread = np.exp(_LOG_SCALE_LIMIT * raw[2:]) * scale
+        learned = example.covariance * np.outer(spread, spread) + np.diag(_VARIANCE_FLOOR * example.scale**2)
+        return CenterDistribution(example.center + delta, learned, example.scale)
+
+
+def _solve_scale(model: ProbabilityMotion, examples: list[MotionExample], centers: np.ndarray,
+                 *, coverage: float, min_scale: float = 0.5, max_scale: float = 4.0) -> tuple[float, bool]:
+    gate = -2. * log(1. - coverage)
+
+    def _eval(scale: float) -> float:
+        raw_hits = 0
+        for example, target in zip(examples, centers):
+            raw = np.tanh(model.weights @ np.r_[example.features, 1.])
+            delta = _RESIDUAL_LIMIT * example.scale * raw[:2]
+            spread = np.exp(_LOG_SCALE_LIMIT * raw[2:]) * scale
+            cov = example.covariance * np.outer(spread, spread) + np.diag(_VARIANCE_FLOOR * example.scale**2)
+            residual = target - (example.center + delta)
+            if float(residual @ np.linalg.solve(cov, residual)) <= gate:
+                raw_hits += 1
+        # Finite-sample conformal quantile ceiling: ceil((n+1)*coverage)/n clipped to 1.0
+        n = len(examples)
+        target_hits = min(n, int(np.ceil((n + 1) * coverage)))
+        return raw_hits >= target_hits
+
+    if not _eval(max_scale):
+        return float(max_scale), False
+    low, high = min_scale, max_scale
+    for _ in range(20):
+        mid = 0.5 * (low + high)
+        if _eval(mid):
+            high = mid
+        else:
+            low = mid
+    return float(high), True
+
+
+def calibrate_conditional_motion(
+    model: ProbabilityMotion,
+    examples: list[MotionExample],
+    target_centers,
+    *,
+    coverage: float = 0.90,
+    min_stratum_samples: int = 30,
+    max_scale: float = 4.0,
+    age_edges: tuple[float, ...] = DEFAULT_AGE_EDGES,
+    scale_edges: tuple[float, ...] = DEFAULT_SCALE_EDGES,
+) -> tuple[ConditionalProbabilityMotion, ConditionalCalibrationReport]:
+    """Fit stratum-conditioned finite-sample scales with fallback to global scale for low-support strata.
+
+    Note: Frame-level residuals within a video sequence are temporally correlated, so exact
+    exchangeability does not hold at the frame level. Confirm empirical coverage at the
+    sequence-block level on held-out development sequences before promoting to deployment.
+    """
+    if not examples or not 0 < coverage < 1 or min_stratum_samples < 1 or not 0.5 <= max_scale <= 4.0:
+        raise ValueError("Invalid conditional motion calibration arguments")
+    centers = _array(target_centers, (len(examples), 2), "calibration centers")
+    gate = -2. * log(1. - coverage)
+    global_scale, global_ok = _solve_scale(model, examples, centers, coverage=coverage, max_scale=max_scale)
+
+    grouped: dict[str, list[int]] = {}
+    for idx, ex in enumerate(examples):
+        grouped.setdefault(_stratum_key(ex, age_edges, scale_edges), []).append(idx)
+
+    stratum_scales: dict[str, float] = {}
+    stratum_stats: dict[str, dict] = {}
+    for key, indices in sorted(grouped.items()):
+        sub_ex = [examples[i] for i in indices]
+        sub_c = centers[indices]
+        if len(indices) >= min_stratum_samples:
+            scale, reached = _solve_scale(model, sub_ex, sub_c, coverage=coverage, max_scale=max_scale)
+            fallback = False
+        else:
+            scale, reached = global_scale, global_ok
+            fallback = True
+        stratum_scales[key] = scale
+        predictor = ConditionalProbabilityMotion(
+            model, global_scale=global_scale, stratum_scales={key: scale},
+            age_edges=age_edges, scale_edges=scale_edges,
+        )
+        hits = []
+        areas = []
+        for ex, target in zip(sub_ex, sub_c):
+            dist = predictor.predict(ex)
+            residual = target - dist.mean
+            d2 = float(residual @ np.linalg.solve(dist.covariance, residual))
+            hits.append(d2 <= gate)
+            areas.append(_ellipse_area(dist.covariance, gate))
+        stratum_stats[key] = {
+            "samples": len(indices),
+            "scale": scale,
+            "used_global_fallback": fallback,
+            "target_reached_within_bound": reached,
+            "empirical_coverage": float(np.mean(hits)),
+            "mean_ellipse_area_px2": float(np.mean(areas)),
+        }
+
+    conditional = ConditionalProbabilityMotion(
+        model, global_scale=global_scale, stratum_scales=stratum_scales,
+        age_edges=age_edges, scale_edges=scale_edges,
+    )
+    global_only = ConditionalProbabilityMotion(
+        model, global_scale=global_scale, stratum_scales={},
+        age_edges=age_edges, scale_edges=scale_edges,
+    )
+    cond_hits, cond_areas = [], []
+    glob_hits, glob_areas = [], []
+    for ex, target in zip(examples, centers):
+        cd = conditional.predict(ex)
+        gd = global_only.predict(ex)
+        cr = target - cd.mean
+        gr = target - gd.mean
+        cond_hits.append(float(cr @ np.linalg.solve(cd.covariance, cr)) <= gate)
+        glob_hits.append(float(gr @ np.linalg.solve(gd.covariance, gr)) <= gate)
+        cond_areas.append(_ellipse_area(cd.covariance, gate))
+        glob_areas.append(_ellipse_area(gd.covariance, gate))
+
+    report = ConditionalCalibrationReport(
+        protocol=CONDITIONAL_MOTION_PROTOCOL,
+        target_coverage=float(coverage),
+        global_scale=float(global_scale),
+        stratum_scales=stratum_scales,
+        stratum_stats=stratum_stats,
+        overall_coverage=float(np.mean(cond_hits)),
+        global_only_coverage=float(np.mean(glob_hits)),
+        mean_ellipse_area=float(np.mean(cond_areas)),
+        global_only_mean_ellipse_area=float(np.mean(glob_areas)),
+        min_stratum_samples=int(min_stratum_samples),
+        exchangeability_caveats=(
+            "Frame-level motion residuals within the same video sequence are temporally correlated.",
+            "Finite-sample split conformal guarantees assume exchangeability; confirm coverage by sequence block.",
+            "Coverage gains must be evaluated jointly with ellipse area (mean_ellipse_area_px2) to prevent gate inflation.",
+        ),
+    )
+    return conditional, report
+
+
 def auxiliary_candidates(tracks, detections, predictions, base_pairs, *, timestamp,
                          max_age=.8, top_k=2, gate=5.991, min_confidence=.45, radius=2.):
     """Return bounded proposals before crop, with no dependency on current appearance."""

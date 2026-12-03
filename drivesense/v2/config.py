@@ -6,8 +6,8 @@ from pathlib import Path
 from . import PROTOCOL
 
 ARTIFACT_FIELDS = (
-    "temporal_checkpoint", "motion_checkpoint", "value_checkpoint", "cost_profile", "road_replay",
-    "road_head", "road_backbone",
+    "temporal_checkpoint", "temporal_calibration_sidecar", "motion_checkpoint", "value_checkpoint", "cost_profile",
+    "road_replay", "road_head", "road_backbone",
 )
 
 
@@ -18,9 +18,12 @@ class V2Options:
     temporal: str = "off"
     relations: bool = False
     temporal_checkpoint: str | None = None
+    temporal_calibration: str = "legacy_raw"
+    temporal_calibration_sidecar: str | None = None
     motion: str = "off"
     motion_checkpoint: str | None = None
     crop_policy: str = "baseline"
+    crop_random_count: int | None = None
     crop_optimizer: str = "greedy"
     crop_beam_width: int = 8
     crop_expansion_limit: int = 4096
@@ -43,14 +46,27 @@ class V2Options:
     seed: int = 19
 
     def __post_init__(self):
+        from ..learning.calibration import CALIBRATION_MODES
+
         if self.protocol != PROTOCOL:
             raise ValueError("Unsupported V2 protocol")
         if self.temporal not in ("off", "legacy-mask", "independent-mask"):
             raise ValueError("Invalid V2 temporal mask")
+        if self.temporal_calibration not in CALIBRATION_MODES:
+            raise ValueError("Invalid V2 temporal calibration mode")
+        if self.temporal == "off" and (self.temporal_calibration != "legacy_raw" or self.temporal_calibration_sidecar):
+            raise ValueError("V2 temporal calibration requires an active V2 temporal head")
+        if self.temporal_calibration == "legacy_raw" and self.temporal_calibration_sidecar:
+            raise ValueError("V2 temporal calibration sidecar would be unused under legacy_raw")
         if self.motion not in ("off", "shadow", "soft", "recovery"):
             raise ValueError("Invalid V2 motion mode")
         if self.crop_policy not in ("baseline", "value", "random"):
             raise ValueError("Invalid V2 crop policy")
+        if self.crop_random_count is not None:
+            if type(self.crop_random_count) is not int or self.crop_random_count < 0:
+                raise ValueError("v2.crop_random_count must be a nonnegative integer")
+            if self.crop_policy != "random":
+                raise ValueError("v2.crop_random_count is only valid for crop_policy='random'")
         if (self.crop_optimizer not in ("greedy", "beam", "factorized")
                 or self.crop_optimizer != "greedy" and self.crop_policy != "value"):
             raise ValueError("V2 crop optimization requires the value policy")

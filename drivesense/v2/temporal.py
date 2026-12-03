@@ -304,10 +304,15 @@ def train_missing_temporal(args):
         raise ValueError("Visibility learning requires a positive and a negative uncensored track-frame")
     torch = seed_training(args.seed, args.deterministic)
     slots, dimension = manifest["slots"], manifest["embedding_dimension"]
+    positives = int(np.count_nonzero(labels == 1))
+    negatives = int(np.count_nonzero(labels == 0))
+    positive_weight = float(negatives / positives)
+    data_sha = digest_file(Path(args.input))["sha256"]
+    has_aux = bool(args.ranking_weight or args.window_weight)
     state = {
         "kind": "v2-temporal", "schema_version": 1, "protocol": TEMPORAL_PROTOCOL,
         "training_objective": "weighted-bce-d1-window-v1",
-        "input_contract": manifest["input_contract"], "data_sha256": digest_file(Path(args.input))["sha256"],
+        "input_contract": manifest["input_contract"], "data_sha256": data_sha,
         "appearance_sha256": manifest["appearance_sha256"], "split_policy_sha256": manifest["split_policy_sha256"],
         "training_sequences": manifest["sequences"], "window_target": WINDOW_TARGET,
         "window_horizon": manifest["window_horizon"], "observation_policy": manifest["observation_policy"],
@@ -316,6 +321,16 @@ def train_missing_temporal(args):
         "token_fields": list(TOKEN_FIELDS), "relation_fields": list(RELATION_FEATURES),
         "missing_reasons": list(MISSING_REASONS), "slots": slots, "embedding_dimension": dimension,
         "hidden": args.hidden, "heads": args.heads, "mask_mode": args.mask_mode, "local_relations": args.local_relations,
+        "calibration_metadata": {
+            "positive_weight": positive_weight,
+            "positive_pairs": positives,
+            "negative_pairs": negatives,
+            "training_objective": "weighted-bce-d1-window-v1",
+            "training_data_sha256": data_sha,
+            "has_auxiliary_losses": has_aux,
+            "exact_posterior_guarantee": not has_aux,
+            "source": "checkpoint_metadata",
+        },
         "training_protocol": {
             "seed": args.seed, "lr": args.lr, "batch_size": args.batch_size, "accumulate": args.accumulate,
             "deterministic": args.deterministic, "rank_weight": args.ranking_weight, "window_weight": args.window_weight,
@@ -325,7 +340,6 @@ def train_missing_temporal(args):
     model = build_missing_temporal(torch, len(ASSOCIATION_FEATURE_NAMES), dimension, args.hidden, args.heads,
                                    mask_mode=args.mask_mode, local_relations=args.local_relations)
     tensors = torch.utils.data.TensorDataset(torch.arange(len(keys)), *(torch.from_numpy(array) for array in (*inputs, labels)))
-    positive_weight = float(np.count_nonzero(labels == 0) / np.count_nonzero(labels == 1))
 
     def batches(epoch, device):
         return torch.utils.data.DataLoader(
@@ -351,10 +365,15 @@ def train_missing_temporal(args):
     return run_epochs(torch, model, args, state, batches, objective)
 
 
-def load_temporal_scorer(path, *, expected_contract, device="cpu"):
+def load_temporal_scorer(
+    path, *, expected_contract, device="cpu",
+    calibration_mode: str = "legacy_raw", calibration_sidecar: str | Path | None = None,
+):
     from ..learning.appearance import load_checkpoint, torch_module
+    from ..learning.calibration import resolve_calibration_spec
 
-    state = load_checkpoint(Path(path), "v2-temporal")
+    checkpoint_path = Path(path)
+    state = load_checkpoint(checkpoint_path, "v2-temporal")
     if (
         not isinstance(expected_contract, dict) or not expected_contract
         or state.get("input_contract") != expected_contract or state.get("protocol") != TEMPORAL_PROTOCOL
@@ -370,6 +389,14 @@ def load_temporal_scorer(path, *, expected_contract, device="cpu"):
         or len(set(state["training_sequences"])) != len(state["training_sequences"])
     ):
         raise ValueError("Missing-aware temporal checkpoint has an incompatible protocol, contract or provenance")
+    checkpoint_sha = digest_file(checkpoint_path)["sha256"]
+    calibration = resolve_calibration_spec(
+        mode=calibration_mode,
+        checkpoint_path=checkpoint_path,
+        checkpoint_state=state,
+        sidecar_path=Path(calibration_sidecar) if calibration_sidecar else None,
+        checkpoint_sha256=checkpoint_sha,
+    )
     torch = torch_module()
     device = torch.device(device)
     dimension, slots = state["embedding_dimension"], state["slots"]
@@ -393,7 +420,8 @@ def load_temporal_scorer(path, *, expected_contract, device="cpu"):
                 window_logits = model.window(states).squeeze(-1).float().cpu().numpy()
             else:
                 logits = model(*tensors)
-            return logits.sigmoid().cpu().numpy(), window_logits
+            probs = calibration.transform_probabilities_from_logits(logits.float().cpu().numpy())
+            return probs, window_logits
 
     def score(vectors, query, history, valid, present, reason, relations):
         return forward((vectors, query, history, valid, present, reason, relations))[0]
@@ -406,10 +434,13 @@ def load_temporal_scorer(path, *, expected_contract, device="cpu"):
     score.completed_epochs = state["epoch"]
     score.training_sequences = frozenset(state["training_sequences"])
     score.architecture = "v2-missing-cross-attention"
-    score.checkpoint_sha256 = digest_file(Path(path))["sha256"]
+    score.checkpoint_sha256 = checkpoint_sha
     score.audit_batch = forward
     score.training_data_sha256 = state["data_sha256"]
     score.training_cache_sha256 = state["detection_cache_sha256"]
     score.window_horizon = state.get("window_horizon")
     score.window_weight = state.get("training_protocol", {}).get("window_weight")
+    score.calibration_spec = calibration
+    score.calibration_mode = calibration.mode
+    score._calibration_applied = True
     return score
