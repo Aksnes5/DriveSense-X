@@ -1,0 +1,6 @@
+{
+  "split_policy": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+  "d1_train_manifest": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/refinement/association-train.manifest.json",
+  "d1_train_npz": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/refinement/association-train.npz",
+  "motion_audit_json": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/motion-audit.json"
+}

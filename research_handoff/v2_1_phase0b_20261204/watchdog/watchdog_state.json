@@ -1,0 +1,2004 @@
+{
+  "created_at": "2026-12-04T04:03:37.448611+00:00",
+  "dag_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/phase0b.dag.bound.json",
+  "inspections": [
+    {
+      "at": "2026-12-04T04:20:06.401825+00:00",
+      "cpu_delta_s": 379.69,
+      "io_delta_bytes": 172355584,
+      "kind": "health_check",
+      "pid": 3806997,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E02_arm_e02-cap4-uncertainty"
+    },
+    {
+      "at": "2026-12-04T04:25:16.799649+00:00",
+      "cpu_delta_s": 378.86,
+      "io_delta_bytes": 80977920,
+      "kind": "health_check",
+      "pid": 3810041,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E02_arm_e02-cap6-uncertainty"
+    },
+    {
+      "at": "2026-12-04T04:30:41.142033+00:00",
+      "cpu_delta_s": 376.25,
+      "io_delta_bytes": 86540288,
+      "kind": "health_check",
+      "pid": 3812955,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E02_arm_e02-cap12-uncertainty"
+    },
+    {
+      "at": "2026-12-04T04:36:02.492719+00:00",
+      "cpu_delta_s": 379.26,
+      "io_delta_bytes": 172318720,
+      "kind": "health_check",
+      "pid": 3815895,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E02_arm_e02-selective-ambiguity-heuristic"
+    },
+    {
+      "at": "2026-12-04T04:41:14.864329+00:00",
+      "cpu_delta_s": 379.24,
+      "io_delta_bytes": 80076800,
+      "kind": "health_check",
+      "pid": 3818870,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E02_arm_e02-uncertainty-heuristic"
+    },
+    {
+      "at": "2026-12-04T04:46:44.228852+00:00",
+      "cpu_delta_s": 356.01,
+      "io_delta_bytes": 54071296,
+      "kind": "health_check",
+      "pid": 3821916,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E02_arm_e02-full-heuristic"
+    },
+    {
+      "at": "2026-12-04T04:54:46.595058+00:00",
+      "cpu_delta_s": 370.57,
+      "io_delta_bytes": 68681728,
+      "kind": "health_check",
+      "pid": 3826409,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E02_arm_e02-historical-value"
+    },
+    {
+      "at": "2026-12-04T05:05:49.741471+00:00",
+      "cpu_delta_s": 363.96,
+      "io_delta_bytes": 60850176,
+      "kind": "health_check",
+      "pid": 3832644,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E02_arm_e02-fixed-count4-random"
+    },
+    {
+      "at": "2026-12-04T05:12:58.127083+00:00",
+      "cpu_delta_s": 354.81,
+      "io_delta_bytes": 59129856,
+      "kind": "health_check",
+      "pid": 3836388,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E03_arm_e03-d1-bce-full-raw"
+    },
+    {
+      "at": "2026-12-04T05:21:06.508038+00:00",
+      "cpu_delta_s": 355.75,
+      "io_delta_bytes": 52781056,
+      "kind": "health_check",
+      "pid": 3840532,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E03_arm_e03-d1-bce-full-corrected"
+    },
+    {
+      "at": "2026-12-04T05:29:20.894993+00:00",
+      "cpu_delta_s": 361.93,
+      "io_delta_bytes": 60936192,
+      "kind": "health_check",
+      "pid": 3845175,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E03_arm_e03-d1-bce-selective-raw"
+    },
+    {
+      "at": "2026-12-04T05:36:33.268175+00:00",
+      "cpu_delta_s": 375.96,
+      "io_delta_bytes": 121298944,
+      "kind": "health_check",
+      "pid": 3848983,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E03_arm_e03-d1-bce-selective-corrected"
+    },
+    {
+      "at": "2026-12-04T05:41:50.639889+00:00",
+      "cpu_delta_s": 354.56,
+      "io_delta_bytes": 53338112,
+      "kind": "health_check",
+      "pid": 3851796,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E03_arm_e03-d1-rank-full-raw"
+    },
+    {
+      "at": "2026-12-04T05:49:59.027982+00:00",
+      "cpu_delta_s": 353.38,
+      "io_delta_bytes": 53485568,
+      "kind": "health_check",
+      "pid": 3856065,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E03_arm_e03-d1-rank-full-corrected"
+    },
+    {
+      "at": "2026-12-04T05:58:06.403250+00:00",
+      "cpu_delta_s": 357.43,
+      "io_delta_bytes": 57729024,
+      "kind": "health_check",
+      "pid": 3860442,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E03_arm_e03-d1-rank-selective-raw"
+    },
+    {
+      "at": "2026-12-04T06:05:39.782682+00:00",
+      "cpu_delta_s": 368.73,
+      "io_delta_bytes": 71004160,
+      "kind": "health_check",
+      "pid": 3864620,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E03_arm_e03-d1-rank-selective-corrected"
+    },
+    {
+      "at": "2026-12-04T06:11:47.141818+00:00",
+      "cpu_delta_s": 352.51,
+      "io_delta_bytes": 52334592,
+      "kind": "health_check",
+      "pid": 3867973,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E04_arm_e04-v2-window-full-raw"
+    },
+    {
+      "at": "2026-12-04T06:20:18.510991+00:00",
+      "cpu_delta_s": 354.49,
+      "io_delta_bytes": 51740672,
+      "kind": "health_check",
+      "pid": 3872664,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E04_arm_e04-v2-window-full-corrected"
+    },
+    {
+      "at": "2026-12-04T06:51:57.638372+00:00",
+      "cpu_delta_s": 372.37,
+      "io_delta_bytes": 76476416,
+      "kind": "health_check",
+      "pid": 3912849,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E04_arm_e04-v2-window-selective-raw"
+    },
+    {
+      "at": "2026-12-04T06:57:43.014065+00:00",
+      "cpu_delta_s": 376.45,
+      "io_delta_bytes": 79544320,
+      "kind": "health_check",
+      "pid": 3917323,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E04_arm_e04-v2-window-selective-corrected"
+    },
+    {
+      "at": "2026-12-04T07:03:13.365196+00:00",
+      "cpu_delta_s": 375.53,
+      "io_delta_bytes": 173047808,
+      "kind": "health_check",
+      "pid": 3921718,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E05_arm_e05-ambiguity-kalman"
+    },
+    {
+      "at": "2026-12-04T07:08:17.703243+00:00",
+      "cpu_delta_s": 379.29,
+      "io_delta_bytes": 102846464,
+      "kind": "health_check",
+      "pid": 3924270,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E05_arm_e05-ambiguity-motion-recovery"
+    },
+    {
+      "at": "2026-12-04T07:13:43.061381+00:00",
+      "cpu_delta_s": 375.86,
+      "io_delta_bytes": 82722816,
+      "kind": "health_check",
+      "pid": 3927224,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E05_arm_e05-uncertainty-kalman"
+    },
+    {
+      "at": "2026-12-04T07:19:02.433126+00:00",
+      "cpu_delta_s": 375.25,
+      "io_delta_bytes": 98869248,
+      "kind": "health_check",
+      "pid": 3930078,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E05_arm_e05-uncertainty-motion-recovery"
+    },
+    {
+      "at": "2026-12-04T07:24:43.783608+00:00",
+      "cpu_delta_s": 352.92,
+      "io_delta_bytes": 67829760,
+      "kind": "health_check",
+      "pid": 3933299,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": true,
+      "task_id": "E05_arm_e05-full-motion-recovery"
+    },
+    {
+      "at": "2026-12-04T07:32:50.086734+00:00",
+      "cpu_delta_s": 303.72,
+      "io_delta_bytes": 20480,
+      "kind": "health_check",
+      "pid": 3937647,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": false,
+      "task_id": "E06_oracle_generate"
+    },
+    {
+      "at": "2026-12-04T07:37:50.134701+00:00",
+      "cpu_delta_s": 300.02,
+      "io_delta_bytes": 0,
+      "kind": "health_check",
+      "pid": 3937647,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": false,
+      "task_id": "E06_oracle_generate"
+    },
+    {
+      "at": "2026-12-04T07:42:50.183097+00:00",
+      "cpu_delta_s": 300.01,
+      "io_delta_bytes": 0,
+      "kind": "health_check",
+      "pid": 3937647,
+      "status": "HEALTHY_ACTIVE",
+      "task_gpu_active": false,
+      "task_id": "E06_oracle_generate"
+    },
+    {
+      "at": "2026-12-04T07:48:24.794733+00:00",
+      "counts": {
+        "BLOCKED_BY_DEPENDENCY": 2,
+        "FAILED": 1,
+        "INCONCLUSIVE": 1,
+        "SCIENTIFIC_FAIL": 1,
+        "SCIENTIFIC_PASS": 38
+      },
+      "kind": "run_complete"
+    },
+    {
+      "at": "2026-12-04T10:08:05.265983+00:00",
+      "counts": {
+        "INCONCLUSIVE": 1,
+        "SCIENTIFIC_FAIL": 1,
+        "SCIENTIFIC_PASS": 41
+      },
+      "kind": "run_complete"
+    }
+  ],
+  "protocol": "drivesense-v2_1-watchdog-v2",
+  "resumed_at": "2026-12-04T10:07:41.320777+00:00",
+  "run_identity": {
+    "asset_manifest_sha256": "b9fb5b4b31d9072b68ec953328b24efdeb529c38e2f7aacfb9d94bd3fb657548",
+    "bound_config_sha256": "d986467adcd5bcff68b33bd1fca1b1641069f86b08b53951f7934cb6e9b02cd3",
+    "code_sha256": "55849d1a50f747cb8811afd56672620a938bf6afd0b5e6dd68a687b7db441714",
+    "dag_sha256": "c94976dcd6cdd3cc101f8b5ba450d6b513a58102a8a21151e6c0041d3103c594",
+    "matrix_sha256": "94ab951e1a0902ccaea5ab0db2fdae7a26390cfc227ada4dcca1ba1c9e39a4ea",
+    "scientific_gate_sha256": "498e09603b10300accdb71349741273b3d553b9fd915c387f81762cc4348fefe"
+  },
+  "run_identity_current": {
+    "asset_manifest_sha256": "845bf7ad7111bd4d159619725df3c2abd2c1ffbdcc66ab1ca8bfa89373cd7e67",
+    "bound_config_sha256": "d986467adcd5bcff68b33bd1fca1b1641069f86b08b53951f7934cb6e9b02cd3",
+    "code_sha256": "55849d1a50f747cb8811afd56672620a938bf6afd0b5e6dd68a687b7db441714",
+    "dag_sha256": "c94976dcd6cdd3cc101f8b5ba450d6b513a58102a8a21151e6c0041d3103c594",
+    "matrix_sha256": "94ab951e1a0902ccaea5ab0db2fdae7a26390cfc227ada4dcca1ba1c9e39a4ea",
+    "scientific_gate_sha256": "498e09603b10300accdb71349741273b3d553b9fd915c387f81762cc4348fefe"
+  },
+  "tasks": {
+    "E00_env_pytest": {
+      "attempts": 3,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E00_env_pytest.attempt3.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:04:32.511163+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 4.0,
+          "exit_code": 2,
+          "finished_at": "2026-12-04T04:03:41.488871+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E00_env_pytest.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": false,
+            "engineering_status": "EXECUTION_FAILED",
+            "reasons": [
+              "Non-zero exit code 2"
+            ],
+            "scientific_status": "INCONCLUSIVE"
+          }
+        },
+        {
+          "attempt": 2,
+          "elapsed_seconds": 2.0,
+          "exit_code": 2,
+          "finished_at": "2026-12-04T04:03:53.495727+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E00_env_pytest.attempt2.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": false,
+            "engineering_status": "EXECUTION_FAILED",
+            "reasons": [
+              "Non-zero exit code 2"
+            ],
+            "scientific_status": "INCONCLUSIVE"
+          }
+        },
+        {
+          "attempt": 3,
+          "elapsed_seconds": 19.01,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:04:32.510105+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E00_env_pytest.attempt3.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "errors": 0,
+              "failures": 0,
+              "skipped": 0,
+              "tests": 601
+            },
+            "reasons": [
+              "JUnit XML parsed with 0 failures/errors and non-trivial execution"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "last_error": "Non-zero exit code 2",
+      "pid": 3800408,
+      "process_start_time": "linux:94172786",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E00_env_pytest.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:04:13.496626+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E01A_road_schema": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01A_road_schema.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:04:35.516094+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 3.0,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:04:35.515828+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01A_road_schema.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "evidence_grade": "ABSTAIN_AUXILIARY_ONLY_INSUFFICIENT",
+              "schema_decision": "ABSTAIN"
+            },
+            "reasons": [
+              "Road schema audit valid: decision=ABSTAIN, grade=ABSTAIN_AUXILIARY_ONLY_INSUFFICIENT"
+            ],
+            "scientific_status": "INCONCLUSIVE"
+          }
+        }
+      ],
+      "pid": 3800880,
+      "process_start_time": "linux:94174687",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E01A_road_schema.receipt.json",
+      "scientific_status": "INCONCLUSIVE",
+      "started_at": "2026-12-04T04:04:32.513035+00:00",
+      "status": "INCONCLUSIVE"
+    },
+    "E01B_cache_audit": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01B_cache_audit.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:04:40.567954+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 5.0,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:04:40.521535+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01B_cache_audit.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "frames_audited": 20030,
+              "high_conf_true_recall": 0.2664514549460913
+            },
+            "reasons": [
+              "Cache pin verified and stratified recall/count-ratio metrics present"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3800929,
+      "process_start_time": "linux:94174987",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E01B_cache_audit.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:04:35.516572+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E01C_sidecar_d1_bce": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01C_sidecar_d1_bce.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:04:41.655792+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 1.0,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:04:41.570147+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01C_sidecar_d1_bce.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "exact_posterior_guarantee": true,
+              "positive_weight": 0.06800523322564281
+            },
+            "reasons": [
+              "Calibration sidecar SHA-bound and valid"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3801093,
+      "process_start_time": "linux:94175493",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E01C_sidecar_d1_bce.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:04:40.568417+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E01C_sidecar_d1_rank": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01C_sidecar_d1_rank.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:04:42.742513+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 1.0,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:04:42.658058+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01C_sidecar_d1_rank.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "exact_posterior_guarantee": false,
+              "positive_weight": 0.06800523322564281
+            },
+            "reasons": [
+              "Calibration sidecar SHA-bound and valid"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3801159,
+      "process_start_time": "linux:94175601",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E01C_sidecar_d1_rank.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:04:41.656286+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E01C_sidecar_v2_window": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01C_sidecar_v2_window.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:04:43.797871+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 1.0,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:04:43.745362+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01C_sidecar_v2_window.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "exact_posterior_guarantee": false,
+              "positive_weight": 0.0608953957139826
+            },
+            "reasons": [
+              "Calibration sidecar SHA-bound and valid"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3801223,
+      "process_start_time": "linux:94175710",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E01C_sidecar_v2_window.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:04:42.743021+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E02_arm_e02-cap12-uncertainty": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-cap12-uncertainty.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:31:02.366770+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 321.09,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:31:02.162238+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-cap12-uncertainty.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.183854092184132,
+              "HOTA_VEHICLE": 0.3423786761062799,
+              "arm_id": "e02-cap12-uncertainty",
+              "encoded_crops": 31511,
+              "feature_extraction_calls": 12343
+            },
+            "reasons": [
+              "Arm e02-cap12-uncertainty passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3812955,
+      "process_start_time": "linux:94301541",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E02_arm_e02-cap12-uncertainty.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:25:41.053471+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E02_arm_e02-cap2-uncertainty": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-cap2-uncertainty.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:15:06.270469+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 284.05,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:15:06.069791+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-cap2-uncertainty.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.17915789180815064,
+              "HOTA_VEHICLE": 0.34190008170616276,
+              "arm_id": "e02-cap2-uncertainty",
+              "encoded_crops": 20315,
+              "feature_extraction_calls": 12370
+            },
+            "reasons": [
+              "Arm e02-cap2-uncertainty passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3804430,
+      "process_start_time": "linux:94209636",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E02_arm_e02-cap2-uncertainty.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:10:22.004084+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E02_arm_e02-cap4-uncertainty": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-cap4-uncertainty.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:20:16.640372+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 310.11,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:20:16.434593+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-cap4-uncertainty.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.18430126738944,
+              "HOTA_VEHICLE": 0.34220318195080607,
+              "arm_id": "e02-cap4-uncertainty",
+              "encoded_crops": 28066,
+              "feature_extraction_calls": 12354
+            },
+            "reasons": [
+              "Arm e02-cap4-uncertainty passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3806997,
+      "process_start_time": "linux:94238067",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E02_arm_e02-cap4-uncertainty.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:15:06.309355+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E02_arm_e02-cap6-uncertainty": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-cap6-uncertainty.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:25:41.009096+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 324.11,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:25:40.807718+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-cap6-uncertainty.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.18394737380027942,
+              "HOTA_VEHICLE": 0.3424634234953188,
+              "arm_id": "e02-cap6-uncertainty",
+              "encoded_crops": 30621,
+              "feature_extraction_calls": 12344
+            },
+            "reasons": [
+              "Arm e02-cap6-uncertainty passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3810041,
+      "process_start_time": "linux:94269105",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E02_arm_e02-cap6-uncertainty.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:20:16.690115+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E02_arm_e02-fixed-count4-random": {
+      "attempts": 2,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-fixed-count4-random.attempt2.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T05:07:57.994831+00:00",
+      "history": [
+        {
+          "attempt": 2,
+          "elapsed_seconds": 428.11,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T05:07:57.785711+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-fixed-count4-random.attempt2.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.17981149441966482,
+              "HOTA_VEHICLE": 0.3416548215557694,
+              "arm_id": "e02-fixed-count4-random",
+              "encoded_crops": 50812,
+              "feature_extraction_calls": 17117
+            },
+            "reasons": [
+              "Arm e02-fixed-count4-random passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3832644,
+      "process_start_time": "linux:94512401",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E02_arm_e02-fixed-count4-random.receipt.json",
+      "resume_note": "Prior RUNNING process no longer alive; queued for new attempt without overwriting logs",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T05:00:49.650699+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E02_arm_e02-full-heuristic": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-full-heuristic.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:49:46.470550+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 482.12,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:49:46.268237+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-full-heuristic.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.1843040659348341,
+              "HOTA_VEHICLE": 0.3432153200965744,
+              "arm_id": "e02-full-heuristic",
+              "encoded_crops": 63515,
+              "feature_extraction_calls": 17118
+            },
+            "reasons": [
+              "Arm e02-full-heuristic passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3821916,
+      "process_start_time": "linux:94397850",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E02_arm_e02-full-heuristic.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:41:44.140046+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E02_arm_e02-historical-value": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-historical-value.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:56:06.822824+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 380.1,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:56:06.619655+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-historical-value.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.18425980330336733,
+              "HOTA_VEHICLE": 0.3427474974470462,
+              "arm_id": "e02-historical-value",
+              "encoded_crops": 41019,
+              "feature_extraction_calls": 14234
+            },
+            "reasons": [
+              "Arm e02-historical-value passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3826409,
+      "process_start_time": "linux:94446086",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E02_arm_e02-historical-value.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:49:46.506263+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E02_arm_e02-no-appearance-heuristic": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-no-appearance-heuristic.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:10:21.955935+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 136.02,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:10:21.913624+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-no-appearance-heuristic.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.17128662235549838,
+              "HOTA_VEHICLE": 0.3354078170334551,
+              "arm_id": "e02-no-appearance-heuristic",
+              "encoded_crops": 0,
+              "feature_extraction_calls": 0
+            },
+            "reasons": [
+              "Arm e02-no-appearance-heuristic passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3803095,
+      "process_start_time": "linux:94196024",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E02_arm_e02-no-appearance-heuristic.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:08:05.885591+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E02_arm_e02-no-appearance-iou": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-no-appearance-iou.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:08:05.885030+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 202.03,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:08:05.841281+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-no-appearance-iou.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.19165794692740631,
+              "HOTA_VEHICLE": 0.3496267463841085,
+              "arm_id": "e02-no-appearance-iou",
+              "encoded_crops": 0,
+              "feature_extraction_calls": 0
+            },
+            "reasons": [
+              "Arm e02-no-appearance-iou passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3801312,
+      "process_start_time": "linux:94175816",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E02_arm_e02-no-appearance-iou.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:04:43.798467+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E02_arm_e02-selective-ambiguity-heuristic": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-selective-ambiguity-heuristic.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:36:14.706897+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 312.09,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:36:14.505470+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-selective-ambiguity-heuristic.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.18424597926427277,
+              "HOTA_VEHICLE": 0.34268393681641424,
+              "arm_id": "e02-selective-ambiguity-heuristic",
+              "encoded_crops": 27427,
+              "feature_extraction_calls": 12496
+            },
+            "reasons": [
+              "Arm e02-selective-ambiguity-heuristic passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3815895,
+      "process_start_time": "linux:94333676",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E02_arm_e02-selective-ambiguity-heuristic.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:31:02.406236+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E02_arm_e02-uncertainty-heuristic": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-uncertainty-heuristic.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T04:41:44.101020+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 329.1,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T04:41:43.890075+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-uncertainty-heuristic.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.183854092184132,
+              "HOTA_VEHICLE": 0.3423786761062799,
+              "arm_id": "e02-uncertainty-heuristic",
+              "encoded_crops": 31512,
+              "feature_extraction_calls": 12343
+            },
+            "reasons": [
+              "Arm e02-uncertainty-heuristic passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3818870,
+      "process_start_time": "linux:94364913",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E02_arm_e02-uncertainty-heuristic.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T04:36:14.753897+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E03_arm_e03-d1-bce-full-corrected": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-bce-full-corrected.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T05:24:20.771013+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 494.14,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T05:24:20.566584+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-bce-full-corrected.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.18198585272520038,
+              "HOTA_VEHICLE": 0.3425476861284837,
+              "arm_id": "e03-d1-bce-full-corrected",
+              "encoded_crops": 63515,
+              "feature_extraction_calls": 17118
+            },
+            "reasons": [
+              "Arm e03-d1-bce-full-corrected passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3840532,
+      "process_start_time": "linux:94604077",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E03_arm_e03-d1-bce-full-corrected.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T05:16:06.414199+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E03_arm_e03-d1-bce-full-raw": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-bce-full-raw.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T05:16:06.368941+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 488.13,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T05:16:06.163572+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-bce-full-raw.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.16768937977278603,
+              "HOTA_VEHICLE": 0.3356578258977121,
+              "arm_id": "e03-d1-bce-full-raw",
+              "encoded_crops": 63515,
+              "feature_extraction_calls": 17118
+            },
+            "reasons": [
+              "Arm e03-d1-bce-full-raw passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3836388,
+      "process_start_time": "linux:94555239",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E03_arm_e03-d1-bce-full-raw.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T05:07:58.032258+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E03_arm_e03-d1-bce-selective-corrected": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-bce-selective-corrected.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T05:36:50.509927+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 317.1,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T05:36:50.295982+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-bce-selective-corrected.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.17976759328943764,
+              "HOTA_VEHICLE": 0.3433424667530646,
+              "arm_id": "e03-d1-bce-selective-corrected",
+              "encoded_crops": 27772,
+              "feature_extraction_calls": 12520
+            },
+            "reasons": [
+              "Arm e03-d1-bce-selective-corrected passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3848983,
+      "process_start_time": "linux:94696753",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E03_arm_e03-d1-bce-selective-corrected.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T05:31:33.174931+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E03_arm_e03-d1-bce-selective-raw": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-bce-selective-raw.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T05:31:33.139045+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 432.11,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T05:31:32.929330+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-bce-selective-raw.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.12524511173267705,
+              "HOTA_VEHICLE": 0.26804135906999166,
+              "arm_id": "e03-d1-bce-selective-raw",
+              "encoded_crops": 46789,
+              "feature_extraction_calls": 15672
+            },
+            "reasons": [
+              "Arm e03-d1-bce-selective-raw passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3845175,
+      "process_start_time": "linux:94653517",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E03_arm_e03-d1-bce-selective-raw.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T05:24:20.809635+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E03_arm_e03-d1-rank-full-corrected": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-rank-full-corrected.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T05:53:06.279440+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 487.12,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T05:53:06.071367+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-rank-full-corrected.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.1768443392263787,
+              "HOTA_VEHICLE": 0.3419088174221356,
+              "arm_id": "e03-d1-rank-full-corrected",
+              "encoded_crops": 63515,
+              "feature_extraction_calls": 17118
+            },
+            "reasons": [
+              "Arm e03-d1-rank-full-corrected passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3856065,
+      "process_start_time": "linux:94777329",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E03_arm_e03-d1-rank-full-corrected.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T05:44:58.935581+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E03_arm_e03-d1-rank-full-raw": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-rank-full-raw.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T05:44:58.896395+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 488.13,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T05:44:58.689936+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-rank-full-raw.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.15980746752803887,
+              "HOTA_VEHICLE": 0.3360681735611452,
+              "arm_id": "e03-d1-rank-full-raw",
+              "encoded_crops": 63515,
+              "feature_extraction_calls": 17118
+            },
+            "reasons": [
+              "Arm e03-d1-rank-full-raw passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3851796,
+      "process_start_time": "linux:94728490",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E03_arm_e03-d1-rank-full-raw.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T05:36:50.545809+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E03_arm_e03-d1-rank-selective-corrected": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-rank-selective-corrected.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T06:06:47.013858+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 367.1,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T06:06:46.806391+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-rank-selective-corrected.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.15860958555246366,
+              "HOTA_VEHICLE": 0.31909889480704207,
+              "arm_id": "e03-d1-rank-selective-corrected",
+              "encoded_crops": 36416,
+              "feature_extraction_calls": 14240
+            },
+            "reasons": [
+              "Arm e03-d1-rank-selective-corrected passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3864620,
+      "process_start_time": "linux:94871405",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E03_arm_e03-d1-rank-selective-corrected.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T06:00:39.695161+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E03_arm_e03-d1-rank-selective-raw": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-rank-selective-raw.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T06:00:39.655540+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 453.12,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T06:00:39.448807+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-rank-selective-raw.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.12420295715719236,
+              "HOTA_VEHICLE": 0.2627213530851474,
+              "arm_id": "e03-d1-rank-selective-raw",
+              "encoded_crops": 52301,
+              "feature_extraction_calls": 16373
+            },
+            "reasons": [
+              "Arm e03-d1-rank-selective-raw passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3860442,
+      "process_start_time": "linux:94826067",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E03_arm_e03-d1-rank-selective-raw.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T05:53:06.314889+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E04_arm_e04-v2-window-full-corrected": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-full-corrected.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T06:23:39.771596+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 501.13,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T06:23:39.561313+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-full-corrected.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.18320064816854162,
+              "HOTA_VEHICLE": 0.343329578390041,
+              "arm_id": "e04-v2-window-full-corrected",
+              "encoded_crops": 63515,
+              "feature_extraction_calls": 17118
+            },
+            "reasons": [
+              "Arm e04-v2-window-full-corrected passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3872664,
+      "process_start_time": "linux:94959278",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E04_arm_e04-v2-window-full-corrected.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T06:15:18.421332+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E04_arm_e04-v2-window-full-raw": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-full-raw.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T06:15:18.382422+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 511.12,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T06:15:18.178900+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-full-raw.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.16573571982057778,
+              "HOTA_VEHICLE": 0.3281980175242959,
+              "arm_id": "e04-v2-window-full-raw",
+              "encoded_crops": 63515,
+              "feature_extraction_calls": 17118
+            },
+            "reasons": [
+              "Arm e04-v2-window-full-raw passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3867973,
+      "process_start_time": "linux:94908141",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E04_arm_e04-v2-window-full-raw.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T06:06:47.054693+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E04_arm_e04-v2-window-selective-corrected": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-selective-corrected.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T06:58:13.243568+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 330.1,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T06:58:13.037315+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-selective-corrected.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.1843182056518945,
+              "HOTA_VEHICLE": 0.34319237994760937,
+              "arm_id": "e04-v2-window-selective-corrected",
+              "encoded_crops": 27432,
+              "feature_extraction_calls": 12475
+            },
+            "reasons": [
+              "Arm e04-v2-window-selective-corrected passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3917323,
+      "process_start_time": "linux:95183728",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E04_arm_e04-v2-window-selective-corrected.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T06:52:42.916067+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E04_arm_e04-v2-window-selective-raw": {
+      "attempts": 2,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-selective-raw.attempt2.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T06:52:42.873103+00:00",
+      "history": [
+        {
+          "attempt": 2,
+          "elapsed_seconds": 345.12,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T06:52:42.671173+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-selective-raw.attempt2.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.16729737961473196,
+              "HOTA_VEHICLE": 0.32802416108617427,
+              "arm_id": "e04-v2-window-selective-raw",
+              "encoded_crops": 29643,
+              "feature_extraction_calls": 12715
+            },
+            "reasons": [
+              "Arm e04-v2-window-selective-raw passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3912849,
+      "process_start_time": "linux:95149190",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E04_arm_e04-v2-window-selective-raw.receipt.json",
+      "resume_note": "Prior RUNNING process no longer alive; queued for new attempt without overwriting logs",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T06:46:57.532766+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E05_arm_e05-ambiguity-kalman": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-ambiguity-kalman.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T07:03:17.578666+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 304.08,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T07:03:17.376329+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-ambiguity-kalman.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.18424597926427277,
+              "HOTA_VEHICLE": 0.34268393681641424,
+              "arm_id": "e05-ambiguity-kalman",
+              "encoded_crops": 27427,
+              "feature_extraction_calls": 12496
+            },
+            "reasons": [
+              "Arm e05-ambiguity-kalman passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3921718,
+      "process_start_time": "linux:95216764",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E05_arm_e05-ambiguity-kalman.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T06:58:13.280706+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E05_arm_e05-ambiguity-motion-recovery": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-ambiguity-motion-recovery.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T07:08:42.921462+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 325.09,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T07:08:42.719055+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-ambiguity-motion-recovery.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.18937772935985406,
+              "HOTA_VEHICLE": 0.3436118413319805,
+              "arm_id": "e05-ambiguity-motion-recovery",
+              "encoded_crops": 27438,
+              "feature_extraction_calls": 12511
+            },
+            "reasons": [
+              "Arm e05-ambiguity-motion-recovery passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3924270,
+      "process_start_time": "linux:95247197",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E05_arm_e05-ambiguity-motion-recovery.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T07:03:17.613661+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E05_arm_e05-full-motion-recovery": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-full-motion-recovery.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T07:27:50.035405+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 486.13,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T07:27:49.833294+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-full-motion-recovery.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.1893924660820091,
+              "HOTA_VEHICLE": 0.3441069968972516,
+              "arm_id": "e05-full-motion-recovery",
+              "encoded_crops": 63515,
+              "feature_extraction_calls": 17118
+            },
+            "reasons": [
+              "Arm e05-full-motion-recovery passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3933299,
+      "process_start_time": "linux:95345806",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E05_arm_e05-full-motion-recovery.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T07:19:43.696143+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E05_arm_e05-uncertainty-kalman": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-uncertainty-kalman.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T07:14:02.279397+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 319.09,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T07:14:02.077137+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-uncertainty-kalman.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.183854092184132,
+              "HOTA_VEHICLE": 0.3423786761062799,
+              "arm_id": "e05-uncertainty-kalman",
+              "encoded_crops": 31512,
+              "feature_extraction_calls": 12343
+            },
+            "reasons": [
+              "Arm e05-uncertainty-kalman passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3927224,
+      "process_start_time": "linux:95279733",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E05_arm_e05-uncertainty-kalman.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T07:08:42.967084+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E05_arm_e05-uncertainty-motion-recovery": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-uncertainty-motion-recovery.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T07:19:43.654510+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 341.11,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T07:19:43.451952+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-uncertainty-motion-recovery.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.19023625439229164,
+              "HOTA_VEHICLE": 0.3433230134521209,
+              "arm_id": "e05-uncertainty-motion-recovery",
+              "encoded_crops": 31464,
+              "feature_extraction_calls": 12335
+            },
+            "reasons": [
+              "Arm e05-uncertainty-motion-recovery passed engineering and metric verification"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3930078,
+      "process_start_time": "linux:95311669",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E05_arm_e05-uncertainty-motion-recovery.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T07:14:02.326429+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E06_eval_A_real_det_real_tracker": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_eval_A_real_det_real_tracker.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T07:46:52.295253+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 14.01,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T07:46:52.294678+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_eval_A_real_det_real_tracker.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.10368040932623891,
+              "HOTA_VEHICLE": 0.20283981698661852
+            },
+            "reasons": [
+              "Oracle official TrackEval .mot.json verified"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3947155,
+      "process_start_time": "linux:95507264",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E06_eval_A_real_det_real_tracker.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T07:46:38.279416+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E06_eval_B_gt_boxes_real_tracker": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_eval_B_gt_boxes_real_tracker.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T07:47:12.312355+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 20.01,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T07:47:12.311771+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_eval_B_gt_boxes_real_tracker.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.3243133908901102,
+              "HOTA_VEHICLE": 0.39744459956892964
+            },
+            "reasons": [
+              "Oracle official TrackEval .mot.json verified"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3947329,
+      "process_start_time": "linux:95508666",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E06_eval_B_gt_boxes_real_tracker.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T07:46:52.296651+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E06_eval_C1_real_det_oracle_id_keep_fp": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_eval_C1_real_det_oracle_id_keep_fp.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T07:47:25.347698+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 13.02,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T07:47:25.345669+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_eval_C1_real_det_oracle_id_keep_fp.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.2509520368676698,
+              "HOTA_VEHICLE": 0.3812556662700835
+            },
+            "reasons": [
+              "Oracle official TrackEval .mot.json verified"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3947577,
+      "process_start_time": "linux:95510667",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E06_eval_C1_real_det_oracle_id_keep_fp.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T07:47:12.313772+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E06_eval_C2_real_det_oracle_id_drop_fp": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_eval_C2_real_det_oracle_id_drop_fp.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T07:47:38.367729+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 13.0,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T07:47:38.367160+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_eval_C2_real_det_oracle_id_drop_fp.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "HOTA_HUMAN": 0.25241119281055613,
+              "HOTA_VEHICLE": 0.3848347075267389
+            },
+            "reasons": [
+              "Oracle official TrackEval .mot.json verified"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3947762,
+      "process_start_time": "linux:95511971",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E06_eval_C2_real_det_oracle_id_drop_fp.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T07:47:25.351797+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E06_oracle_generate": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_oracle_generate.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T07:46:38.278004+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 1128.18,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T07:46:38.219453+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_oracle_generate.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {},
+            "reasons": [
+              "All 4 Oracle tracks generated"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 3937647,
+      "process_start_time": "linux:95394440",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E06_oracle_generate.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T07:27:50.036768+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E07A_det_raw_cache": {
+      "attempts": 1,
+      "blocked_by": [
+        "E07_0_prepare_det_dev_subset"
+      ],
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07A_det_raw_cache.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T10:07:50.637918+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 8.0,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T10:07:50.632307+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07A_det_raw_cache.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {},
+            "reasons": [
+              "DET raw cache and pin exist"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 4035075,
+      "process_start_time": "linux:96353699",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E07A_det_raw_cache.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T10:07:42.626933+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E07B_det_standard_ap": {
+      "attempts": 1,
+      "blocked_by": [
+        "E07A_det_raw_cache"
+      ],
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07B_det_standard_ap.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T10:07:52.643922+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 2.0,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T10:07:52.643591+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07B_det_standard_ap.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "AP50": 0.19665210421186102,
+              "engine": "pycocotools_official",
+              "mAP50_95": 0.12086970358687586
+            },
+            "reasons": [
+              "Standard BDD DET AP verified"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "pid": 4035928,
+      "process_start_time": "linux:96354500",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E07B_det_standard_ap.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T10:07:50.639602+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E07_0_prepare_det_dev_subset": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07_0_prepare_det_dev_subset.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "failure_category": "ASSET_MISSING",
+      "failure_diagnostic": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/failure_diagnostics/E07_0_prepare_det_dev_subset.failure.json",
+      "finished_at": "2026-12-04T10:07:42.587071+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 1.0,
+          "exit_code": 1,
+          "finished_at": "2026-12-04T07:47:39.372994+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07_0_prepare_det_dev_subset.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": false,
+            "engineering_status": "EXECUTION_FAILED",
+            "reasons": [
+              "Non-zero exit code 1"
+            ],
+            "scientific_status": "INCONCLUSIVE"
+          }
+        },
+        {
+          "attempt": 2,
+          "elapsed_seconds": 1.0,
+          "exit_code": 1,
+          "finished_at": "2026-12-04T07:47:50.392618+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07_0_prepare_det_dev_subset.attempt2.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": false,
+            "engineering_status": "EXECUTION_FAILED",
+            "reasons": [
+              "Non-zero exit code 1"
+            ],
+            "scientific_status": "INCONCLUSIVE"
+          }
+        },
+        {
+          "attempt": 3,
+          "elapsed_seconds": 1.01,
+          "exit_code": 1,
+          "finished_at": "2026-12-04T07:48:11.411938+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07_0_prepare_det_dev_subset.attempt3.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": false,
+            "engineering_status": "EXECUTION_FAILED",
+            "reasons": [
+              "Non-zero exit code 1"
+            ],
+            "scientific_status": "INCONCLUSIVE"
+          }
+        },
+        {
+          "attempt": 1,
+          "elapsed_seconds": 1.0,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T10:07:42.559143+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07_0_prepare_det_dev_subset.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {},
+            "reasons": [
+              "DET dev-only subset verified"
+            ],
+            "scientific_status": "SCIENTIFIC_PASS"
+          }
+        }
+      ],
+      "last_error": "Non-zero exit code 1",
+      "pid": 4035009,
+      "process_start_time": "linux:96353591",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E07_0_prepare_det_dev_subset.receipt.json",
+      "scientific_status": "SCIENTIFIC_PASS",
+      "started_at": "2026-12-04T10:07:41.554541+00:00",
+      "status": "SCIENTIFIC_PASS"
+    },
+    "E08_scientific_synthesis": {
+      "attempts": 1,
+      "current_log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E08_scientific_synthesis.attempt1.log",
+      "engineering_status": "ENGINEERING_VALIDATED",
+      "finished_at": "2026-12-04T10:07:59.449822+00:00",
+      "history": [
+        {
+          "attempt": 1,
+          "elapsed_seconds": 2.0,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T07:48:19.155104+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E08_scientific_synthesis.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "gate_verdicts": {
+                "G1": "PASS",
+                "G2": "PASS",
+                "G3": "FAIL",
+                "G4": "INCONCLUSIVE",
+                "G5": "INCONCLUSIVE",
+                "G6": "INCONCLUSIVE"
+              },
+              "phase1_decision": "OPTION_C_PARTIAL_SUPPORT"
+            },
+            "reasons": [
+              "E08 synthesis engineering-validated; phase1_decision=OPTION_C_PARTIAL_SUPPORT, scientific_outcome=SCIENTIFIC_FAIL"
+            ],
+            "scientific_status": "SCIENTIFIC_FAIL"
+          }
+        },
+        {
+          "attempt": 1,
+          "elapsed_seconds": 1.0,
+          "exit_code": 0,
+          "finished_at": "2026-12-04T10:07:59.447302+00:00",
+          "log": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E08_scientific_synthesis.attempt1.log",
+          "stalled_terminated": false,
+          "verdict": {
+            "engineering_ok": true,
+            "engineering_status": "ENGINEERING_VALIDATED",
+            "metrics": {
+              "gate_verdicts": {
+                "G1": "PASS",
+                "G2": "PASS",
+                "G3": "FAIL",
+                "G4": "INCONCLUSIVE",
+                "G5": "INCONCLUSIVE",
+                "G6": "INCONCLUSIVE"
+              },
+              "phase1_decision": "OPTION_C_PARTIAL_SUPPORT"
+            },
+            "reasons": [
+              "E08 synthesis engineering-validated; phase1_decision=OPTION_C_PARTIAL_SUPPORT, scientific_outcome=SCIENTIFIC_FAIL"
+            ],
+            "scientific_status": "SCIENTIFIC_FAIL"
+          }
+        }
+      ],
+      "invalidation_reason": "task_fingerprint_changed_on_resume",
+      "pid": 4036425,
+      "process_start_time": "linux:96355280",
+      "receipt": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts/E08_scientific_synthesis.receipt.json",
+      "scientific_status": "SCIENTIFIC_FAIL",
+      "started_at": "2026-12-04T10:07:58.438719+00:00",
+      "status": "SCIENTIFIC_FAIL"
+    }
+  },
+  "updated_at": "2026-12-04T10:08:05.265994+00:00",
+  "watchdog_policy": {
+    "backoff_seconds": 10.0,
+    "external_recheck_seconds": 1800.0,
+    "full_inspection_seconds": 1800.0,
+    "health_check_seconds": 300.0,
+    "max_retries": 2,
+    "stall_confirm_checks": 2,
+    "stall_diagnosis_seconds": 300.0,
+    "uniform_hard_timeout_seconds": null
+  }
+}

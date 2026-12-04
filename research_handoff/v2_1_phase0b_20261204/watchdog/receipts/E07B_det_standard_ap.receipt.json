@@ -1,0 +1,42 @@
+{
+  "acceptance_verdict": {
+    "engineering_ok": true,
+    "engineering_status": "ENGINEERING_VALIDATED",
+    "metrics": {
+      "AP50": 0.19665210421186102,
+      "engine": "pycocotools_official",
+      "mAP50_95": 0.12086970358687586
+    },
+    "reasons": [
+      "Standard BDD DET AP verified"
+    ],
+    "scientific_status": "SCIENTIFIC_PASS"
+  },
+  "argv": [
+    "-m",
+    "drivesense.v2.det_eval",
+    "--ground-truth",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/det_val_dev_only.json",
+    "--predictions",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/det_val_dev_lowconf.cache.jsonl",
+    "--cache-pin",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/det_val_dev_lowconf.cache.jsonl.pin.json",
+    "--split-policy",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+    "--output",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e07_bdd_det_ap.json"
+  ],
+  "attempt": 1,
+  "code_sha256": "55849d1a50f747cb8811afd56672620a938bf6afd0b5e6dd68a687b7db441714",
+  "exit_code": 0,
+  "input_digests": {
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json": "eae1e49c93cf7188f36dfc31a81e9c766332215d889b3012b2a3dd735c149a26"
+  },
+  "output_digests": {
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e07_bdd_det_ap.json": "bac89912011de768890430c9ac21130fe2292ff8f9ef7d27865bae615db2a770"
+  },
+  "protocol": "drivesense-v2_1-task-receipt-v1",
+  "recorded_at": "2026-12-04T10:07:52.643692+00:00",
+  "task_fingerprint": "b8a1d9df821d1ff694ba7c25436a59ee34339a2323517faba1c0a47ee6ed7ae4",
+  "task_id": "E07B_det_standard_ap"
+}

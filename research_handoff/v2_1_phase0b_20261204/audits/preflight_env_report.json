@@ -1,0 +1,86 @@
+{
+  "blockers": [],
+  "dependencies": {
+    "PIL": {
+      "installed": true,
+      "location": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/repo/.venv/lib/python3.12/site-packages/PIL/__init__.py",
+      "version": "12.3.0"
+    },
+    "numpy": {
+      "installed": true,
+      "location": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/repo/.venv/lib/python3.12/site-packages/numpy/__init__.py",
+      "version": "2.2.6"
+    },
+    "pycocotools": {
+      "installed": true,
+      "location": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/repo/.venv/lib/python3.12/site-packages/pycocotools/__init__.py",
+      "version": null
+    },
+    "pytest": {
+      "installed": true,
+      "location": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/repo/.venv/lib/python3.12/site-packages/pytest/__init__.py",
+      "version": "8.4.2"
+    },
+    "scipy": {
+      "installed": true,
+      "location": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/repo/.venv/lib/python3.12/site-packages/scipy/__init__.py",
+      "version": "1.15.3"
+    },
+    "torch": {
+      "cuda_available": true,
+      "device_0_name": "NVIDIA RTX A6000",
+      "device_count": 1,
+      "installed": true,
+      "location": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/repo/.venv/lib/python3.12/site-packages/torch/__init__.py",
+      "version": "2.8.0+cu128"
+    },
+    "trackeval": {
+      "installed": true,
+      "location": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/repo/.venv/lib/python3.12/site-packages/trackeval/__init__.py",
+      "version": null
+    }
+  },
+  "disk": {
+    "free_gb": 3844.21,
+    "min_required_gb": 20.0,
+    "path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b",
+    "sufficient": true,
+    "total_gb": 7392.19
+  },
+  "git": {
+    "branch": "HEAD",
+    "dirty_files": [],
+    "expected_sha": "3727cce57639c401a827cde60954463ea6835ee3",
+    "head_sha": "3727cce57639c401a827cde60954463ea6835ee3",
+    "sha_matched": true
+  },
+  "gpu_guard": {
+    "available": true,
+    "free_mib": 48536,
+    "permanent": false,
+    "processes": [],
+    "reason": "GPU_READY",
+    "total_mib": 49140,
+    "utilization_pct": 0
+  },
+  "gpu_snapshot": {
+    "free_mib": 48536,
+    "index": 0,
+    "name": "NVIDIA RTX A6000",
+    "present": true,
+    "processes": [],
+    "total_mib": 49140,
+    "utilization_pct": 0,
+    "uuid": "GPU-66d83fcc-2695-33a7-33aa-af30b7e3d26d"
+  },
+  "platform": {
+    "executable": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/repo/.venv/bin/python",
+    "python": "3.12.3",
+    "release": "6.8.0-149-generic",
+    "system": "Linux"
+  },
+  "protocol": "drivesense-v2_1-server-env-preflight-v1",
+  "ready": true,
+  "status": "READY",
+  "warnings": []
+}

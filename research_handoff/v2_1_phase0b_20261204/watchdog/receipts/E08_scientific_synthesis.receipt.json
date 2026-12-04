@@ -1,0 +1,61 @@
+{
+  "acceptance_verdict": {
+    "engineering_ok": true,
+    "engineering_status": "ENGINEERING_VALIDATED",
+    "metrics": {
+      "gate_verdicts": {
+        "G1": "PASS",
+        "G2": "PASS",
+        "G3": "FAIL",
+        "G4": "INCONCLUSIVE",
+        "G5": "INCONCLUSIVE",
+        "G6": "INCONCLUSIVE"
+      },
+      "phase1_decision": "OPTION_C_PARTIAL_SUPPORT"
+    },
+    "reasons": [
+      "E08 synthesis engineering-validated; phase1_decision=OPTION_C_PARTIAL_SUPPORT, scientific_outcome=SCIENTIFIC_FAIL"
+    ],
+    "scientific_status": "SCIENTIFIC_FAIL"
+  },
+  "argv": [
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/run_e08_synthesis.py",
+    "--arms-root",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms",
+    "--audits-dir",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits",
+    "--matrix",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+    "--gate-spec",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/configs/phase0b/scientific_gates.v2_1.json",
+    "--receipts-dir",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts",
+    "--output-dir",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits",
+    "--split-policy",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+    "--motion-audit",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/motion-audit.json"
+  ],
+  "attempt": 1,
+  "code_sha256": "55849d1a50f747cb8811afd56672620a938bf6afd0b5e6dd68a687b7db441714",
+  "exit_code": 0,
+  "input_digests": {
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/motion-audit.json": "66d5b631b41fd731605f9060b19879d209713e39f2c259ab93e757e3190ccfcd",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json": "eae1e49c93cf7188f36dfc31a81e9c766332215d889b3012b2a3dd735c149a26",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json": "94ab951e1a0902ccaea5ab0db2fdae7a26390cfc227ada4dcca1ba1c9e39a4ea",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/configs/phase0b/scientific_gates.v2_1.json": "8000b9de99389b6cda96f60578848c131570532707abf3db0b7542f741b72990"
+  },
+  "output_digests": {
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/PHASE0B_EXECUTION_INVENTORY.json": "328f6560e948af31bf8c4a1fe5202f1d955b30ebb93462510908e509c925f2b6",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/PHASE0B_SUMMARY_ZH.md": "598510fda6947e7c9ed32eac9f357ad8f042e0bc95e2bf8c64be2c0bf686b778",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/PHASE1_GO_NOGO_REPORT.md": "d9af7ffba8ee74f63d92bf2ab2259ca71c91b003d2a06c6016cad0d423727f56",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e08_pareto_frontier.csv": "159ea13272b312bea2c1083364bfa8ef42e07210603d08916dbab1286423a8b0",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e08_pareto_frontier.json": "f32b3f9d8389b6f678c2b65a86924841652f265dc949174d2294974c4441b82f",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e08_scientific_adjudication.json": "785a9cd216d9e4ee67160441ba004d06aaee6fc538dd319f80add8c4b1e735c2"
+  },
+  "protocol": "drivesense-v2_1-task-receipt-v1",
+  "recorded_at": "2026-12-04T10:07:59.449036+00:00",
+  "task_fingerprint": "8300144e10c2508881990402ca131895ac9bd08d734fc7b9d53ddddd512629dd",
+  "task_id": "E08_scientific_synthesis"
+}

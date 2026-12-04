@@ -1,0 +1,2379 @@
+{
+  "allowed_evaluation_role": "development",
+  "locked_roles": [
+    "final"
+  ],
+  "per_arm_granularity": true,
+  "protocol": "drivesense-v2_1-phase0b-dag-v3",
+  "tasks": [
+    {
+      "acceptance_spec": {
+        "require_torch_and_trackeval_not_skipped": true,
+        "validator": "e00_pytest"
+      },
+      "argv": [
+        "-m",
+        "pytest",
+        "-q",
+        "--junitxml=/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e00_pytest.xml"
+      ],
+      "exclusive_gpu": false,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e00_pytest.xml"
+      ],
+      "id": "E00_env_pytest",
+      "input_files": [],
+      "min_free_mib": 2048,
+      "needs": [],
+      "required_assets": [],
+      "resource": "gpu",
+      "stage": "E00"
+    },
+    {
+      "acceptance_spec": {
+        "validator": "e01a_road_schema"
+      },
+      "argv": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/verify_road_masks_readonly.py",
+        "--bdd-root",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e01a_road_mask_audit.json",
+        "--sample-limit",
+        "100"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e01a_road_mask_audit.json"
+      ],
+      "id": "E01A_road_schema",
+      "input_files": [],
+      "needs": [],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_root"
+      ],
+      "resource": "cpu",
+      "stage": "E01A"
+    },
+    {
+      "acceptance_spec": {
+        "validator": "e01b_cache_audit"
+      },
+      "argv": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/run_cache_audit.py",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e01b_cache_audit_dev.json"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e01b_cache_audit_dev.json"
+      ],
+      "id": "E01B_cache_audit",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "needs": [],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "bdd_mot_val_gt",
+        "split_policy"
+      ],
+      "resource": "cpu",
+      "stage": "E01B"
+    },
+    {
+      "acceptance_spec": {
+        "expect_exact_posterior_guarantee": true,
+        "validator": "e01c_sidecar"
+      },
+      "argv": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/prepare_calibration_sidecars.py",
+        "--model-kind",
+        "d1-bce",
+        "--checkpoint",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-bce/last.pt",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/sidecars/d1-bce.prior.cal.json",
+        "--train-npz",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/refinement/association-train.npz",
+        "--train-manifest",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/refinement/association-train.manifest.json"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/sidecars/d1-bce.prior.cal.json"
+      ],
+      "id": "E01C_sidecar_d1_bce",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-bce/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/refinement/association-train.npz",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/refinement/association-train.manifest.json"
+      ],
+      "needs": [],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "d1_bce_checkpoint"
+      ],
+      "resource": "cpu",
+      "stage": "E01C"
+    },
+    {
+      "acceptance_spec": {
+        "expect_exact_posterior_guarantee": false,
+        "validator": "e01c_sidecar"
+      },
+      "argv": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/prepare_calibration_sidecars.py",
+        "--model-kind",
+        "d1-rank",
+        "--checkpoint",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/sidecars/d1-rank.prior.cal.json",
+        "--train-npz",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/refinement/association-train.npz",
+        "--train-manifest",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/refinement/association-train.manifest.json"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/sidecars/d1-rank.prior.cal.json"
+      ],
+      "id": "E01C_sidecar_d1_rank",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/refinement/association-train.npz",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/refinement/association-train.manifest.json"
+      ],
+      "needs": [],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "d1_rank_checkpoint"
+      ],
+      "resource": "cpu",
+      "stage": "E01C"
+    },
+    {
+      "acceptance_spec": {
+        "expect_exact_posterior_guarantee": false,
+        "validator": "e01c_sidecar"
+      },
+      "argv": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/prepare_calibration_sidecars.py",
+        "--model-kind",
+        "v2-temporal-window",
+        "--checkpoint",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-window/last.pt",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/sidecars/temporal-window.prior.cal.json",
+        "--train-npz",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/temporal-train.npz",
+        "--train-manifest",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/temporal-train.manifest.json"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/sidecars/temporal-window.prior.cal.json"
+      ],
+      "id": "E01C_sidecar_v2_window",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-window/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/temporal-train.npz",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/temporal-train.manifest.json"
+      ],
+      "needs": [],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "v2_window_checkpoint",
+        "v2_temporal_train_npz"
+      ],
+      "resource": "cpu",
+      "stage": "E01C"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e02-no-appearance-iou",
+        "require_zero_appearance": true,
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e02-no-appearance-iou",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-no-appearance-iou"
+      ],
+      "exclusive_gpu": false,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-no-appearance-iou/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-no-appearance-iou/e02-no-appearance-iou.mot.json"
+      ],
+      "id": "E02_arm_e02-no-appearance-iou",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 0,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "cpu",
+      "stage": "E02"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e02-no-appearance-heuristic",
+        "require_zero_appearance": true,
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e02-no-appearance-heuristic",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-no-appearance-heuristic"
+      ],
+      "exclusive_gpu": false,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-no-appearance-heuristic/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-no-appearance-heuristic/e02-no-appearance-heuristic.mot.json"
+      ],
+      "id": "E02_arm_e02-no-appearance-heuristic",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 0,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "cpu",
+      "stage": "E02"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e02-cap2-uncertainty",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e02-cap2-uncertainty",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap2-uncertainty"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap2-uncertainty/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap2-uncertainty/e02-cap2-uncertainty.mot.json"
+      ],
+      "id": "E02_arm_e02-cap2-uncertainty",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E02"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e02-cap4-uncertainty",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e02-cap4-uncertainty",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap4-uncertainty"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap4-uncertainty/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap4-uncertainty/e02-cap4-uncertainty.mot.json"
+      ],
+      "id": "E02_arm_e02-cap4-uncertainty",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E02"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e02-cap6-uncertainty",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e02-cap6-uncertainty",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap6-uncertainty"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap6-uncertainty/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap6-uncertainty/e02-cap6-uncertainty.mot.json"
+      ],
+      "id": "E02_arm_e02-cap6-uncertainty",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E02"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e02-cap12-uncertainty",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e02-cap12-uncertainty",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap12-uncertainty"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap12-uncertainty/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap12-uncertainty/e02-cap12-uncertainty.mot.json"
+      ],
+      "id": "E02_arm_e02-cap12-uncertainty",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E02"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e02-selective-ambiguity-heuristic",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e02-selective-ambiguity-heuristic",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-selective-ambiguity-heuristic"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-selective-ambiguity-heuristic/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-selective-ambiguity-heuristic/e02-selective-ambiguity-heuristic.mot.json"
+      ],
+      "id": "E02_arm_e02-selective-ambiguity-heuristic",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E02"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e02-uncertainty-heuristic",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e02-uncertainty-heuristic",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-uncertainty-heuristic"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-uncertainty-heuristic/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-uncertainty-heuristic/e02-uncertainty-heuristic.mot.json"
+      ],
+      "id": "E02_arm_e02-uncertainty-heuristic",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E02"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e02-full-heuristic",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e02-full-heuristic",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-full-heuristic"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-full-heuristic/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-full-heuristic/e02-full-heuristic.mot.json"
+      ],
+      "id": "E02_arm_e02-full-heuristic",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E02"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e02-historical-value",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e02-historical-value",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-historical-value"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-historical-value/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-historical-value/e02-historical-value.mot.json"
+      ],
+      "id": "E02_arm_e02-historical-value",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/value.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "cost_profile",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy",
+        "value_checkpoint"
+      ],
+      "resource": "gpu",
+      "stage": "E02"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e02-fixed-count4-random",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e02-fixed-count4-random",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-fixed-count4-random"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-fixed-count4-random/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-fixed-count4-random/e02-fixed-count4-random.mot.json"
+      ],
+      "id": "E02_arm_e02-fixed-count4-random",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/cost-profile.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "cost_profile",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E02"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e03-d1-bce-full-raw",
+        "expected_calibration_mode": "legacy_raw",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e03-d1-bce-full-raw",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-full-raw"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-full-raw/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-full-raw/e03-d1-bce-full-raw.mot.json"
+      ],
+      "id": "E03_arm_e03-d1-bce-full-raw",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-bce/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "d1_bce_checkpoint",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E03"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e03-d1-bce-full-corrected",
+        "expected_calibration_mode": "weighted_bce_prior_correction",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e03-d1-bce-full-corrected",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-full-corrected"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-full-corrected/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-full-corrected/e03-d1-bce-full-corrected.mot.json"
+      ],
+      "id": "E03_arm_e03-d1-bce-full-corrected",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-bce/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest",
+        "E01C_sidecar_d1_bce"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "d1_bce_checkpoint",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E03"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e03-d1-bce-selective-raw",
+        "expected_calibration_mode": "legacy_raw",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e03-d1-bce-selective-raw",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-selective-raw"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-selective-raw/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-selective-raw/e03-d1-bce-selective-raw.mot.json"
+      ],
+      "id": "E03_arm_e03-d1-bce-selective-raw",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-bce/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "d1_bce_checkpoint",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E03"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e03-d1-bce-selective-corrected",
+        "expected_calibration_mode": "weighted_bce_prior_correction",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e03-d1-bce-selective-corrected",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-selective-corrected"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-selective-corrected/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-selective-corrected/e03-d1-bce-selective-corrected.mot.json"
+      ],
+      "id": "E03_arm_e03-d1-bce-selective-corrected",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-bce/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest",
+        "E01C_sidecar_d1_bce"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "d1_bce_checkpoint",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E03"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e03-d1-rank-full-raw",
+        "expected_calibration_mode": "legacy_raw",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e03-d1-rank-full-raw",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-full-raw"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-full-raw/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-full-raw/e03-d1-rank-full-raw.mot.json"
+      ],
+      "id": "E03_arm_e03-d1-rank-full-raw",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "d1_rank_checkpoint",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E03"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e03-d1-rank-full-corrected",
+        "expected_calibration_mode": "weighted_bce_prior_correction",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e03-d1-rank-full-corrected",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-full-corrected"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-full-corrected/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-full-corrected/e03-d1-rank-full-corrected.mot.json"
+      ],
+      "id": "E03_arm_e03-d1-rank-full-corrected",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest",
+        "E01C_sidecar_d1_rank"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "d1_rank_checkpoint",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E03"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e03-d1-rank-selective-raw",
+        "expected_calibration_mode": "legacy_raw",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e03-d1-rank-selective-raw",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-selective-raw"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-selective-raw/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-selective-raw/e03-d1-rank-selective-raw.mot.json"
+      ],
+      "id": "E03_arm_e03-d1-rank-selective-raw",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "d1_rank_checkpoint",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E03"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e03-d1-rank-selective-corrected",
+        "expected_calibration_mode": "weighted_bce_prior_correction",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e03-d1-rank-selective-corrected",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-selective-corrected"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-selective-corrected/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-selective-corrected/e03-d1-rank-selective-corrected.mot.json"
+      ],
+      "id": "E03_arm_e03-d1-rank-selective-corrected",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/assoc-rank/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest",
+        "E01C_sidecar_d1_rank"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "d1_rank_checkpoint",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E03"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e04-v2-window-full-raw",
+        "expected_calibration_mode": "legacy_raw",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e04-v2-window-full-raw",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-full-raw"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-full-raw/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-full-raw/e04-v2-window-full-raw.mot.json"
+      ],
+      "id": "E04_arm_e04-v2-window-full-raw",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-window/last.pt"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy",
+        "v2_window_checkpoint"
+      ],
+      "resource": "gpu",
+      "stage": "E04"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e04-v2-window-full-corrected",
+        "expected_calibration_mode": "weighted_bce_prior_correction",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e04-v2-window-full-corrected",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-full-corrected"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-full-corrected/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-full-corrected/e04-v2-window-full-corrected.mot.json"
+      ],
+      "id": "E04_arm_e04-v2-window-full-corrected",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-window/last.pt"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest",
+        "E01C_sidecar_v2_window"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy",
+        "v2_window_checkpoint"
+      ],
+      "resource": "gpu",
+      "stage": "E04"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e04-v2-window-selective-raw",
+        "expected_calibration_mode": "legacy_raw",
+        "require_missing_queries": true,
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e04-v2-window-selective-raw",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-selective-raw"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-selective-raw/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-selective-raw/e04-v2-window-selective-raw.mot.json"
+      ],
+      "id": "E04_arm_e04-v2-window-selective-raw",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-window/last.pt"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy",
+        "v2_window_checkpoint"
+      ],
+      "resource": "gpu",
+      "stage": "E04"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e04-v2-window-selective-corrected",
+        "expected_calibration_mode": "weighted_bce_prior_correction",
+        "require_missing_queries": true,
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e04-v2-window-selective-corrected",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-selective-corrected"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-selective-corrected/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-selective-corrected/e04-v2-window-selective-corrected.mot.json"
+      ],
+      "id": "E04_arm_e04-v2-window-selective-corrected",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/temporal-window/last.pt"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest",
+        "E01C_sidecar_v2_window"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy",
+        "v2_window_checkpoint"
+      ],
+      "resource": "gpu",
+      "stage": "E04"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e05-ambiguity-kalman",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e05-ambiguity-kalman",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-ambiguity-kalman"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-ambiguity-kalman/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-ambiguity-kalman/e05-ambiguity-kalman.mot.json"
+      ],
+      "id": "E05_arm_e05-ambiguity-kalman",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E05"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e05-ambiguity-motion-recovery",
+        "check_motion_recovery": true,
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e05-ambiguity-motion-recovery",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-ambiguity-motion-recovery"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-ambiguity-motion-recovery/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-ambiguity-motion-recovery/e05-ambiguity-motion-recovery.mot.json"
+      ],
+      "id": "E05_arm_e05-ambiguity-motion-recovery",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/motion.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "motion_checkpoint",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E05"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e05-uncertainty-kalman",
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e05-uncertainty-kalman",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-uncertainty-kalman"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-uncertainty-kalman/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-uncertainty-kalman/e05-uncertainty-kalman.mot.json"
+      ],
+      "id": "E05_arm_e05-uncertainty-kalman",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E05"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e05-uncertainty-motion-recovery",
+        "check_motion_recovery": true,
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e05-uncertainty-motion-recovery",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-uncertainty-motion-recovery"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-uncertainty-motion-recovery/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-uncertainty-motion-recovery/e05-uncertainty-motion-recovery.mot.json"
+      ],
+      "id": "E05_arm_e05-uncertainty-motion-recovery",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/motion.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "motion_checkpoint",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E05"
+    },
+    {
+      "acceptance_spec": {
+        "arm_id": "e05-full-motion-recovery",
+        "check_motion_recovery": true,
+        "validator": "tracking_arm"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "run-experiments",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--case",
+        "e05-full-motion-recovery",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/track/val",
+        "--source-kind",
+        "mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--evaluation-role",
+        "development",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-full-motion-recovery"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-full-motion-recovery/results.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-full-motion-recovery/e05-full-motion-recovery.mot.json"
+      ],
+      "id": "E05_arm_e05-full-motion-recovery",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl.pin.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2/motion.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "min_free_mib": 6000,
+      "needs": [
+        "E00_env_pytest"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_mot_val_gt",
+        "bdd_mot_val_images",
+        "encoder_checkpoint",
+        "mot_val_cache",
+        "mot_val_cache_pin",
+        "motion_checkpoint",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E05"
+    },
+    {
+      "acceptance_spec": {
+        "oracle_stage": "generate",
+        "validator": "e06_oracle"
+      },
+      "argv": [
+        "-m",
+        "drivesense.v2.oracle_diagnostic",
+        "--cache",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--role",
+        "development",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "--output-dir",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/oracle_summary.json"
+      ],
+      "id": "E06_oracle_generate",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "needs": [],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "mot_val_cache",
+        "bdd_mot_val_gt",
+        "split_policy"
+      ],
+      "resource": "cpu",
+      "stage": "E06"
+    },
+    {
+      "acceptance_spec": {
+        "oracle_stage": "trackeval",
+        "validator": "e06_oracle"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "evaluate-mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--predictions",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/A_real_det_real_tracker.tracks.jsonl",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/A_real_det_real_tracker.mot.json"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/A_real_det_real_tracker.mot.json"
+      ],
+      "id": "E06_eval_A_real_det_real_tracker",
+      "input_files": [],
+      "needs": [
+        "E06_oracle_generate"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "mot_val_cache",
+        "bdd_mot_val_gt",
+        "split_policy"
+      ],
+      "resource": "cpu",
+      "stage": "E06"
+    },
+    {
+      "acceptance_spec": {
+        "oracle_stage": "trackeval",
+        "validator": "e06_oracle"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "evaluate-mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--predictions",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/B_gt_boxes_real_tracker.tracks.jsonl",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/B_gt_boxes_real_tracker.mot.json"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/B_gt_boxes_real_tracker.mot.json"
+      ],
+      "id": "E06_eval_B_gt_boxes_real_tracker",
+      "input_files": [],
+      "needs": [
+        "E06_oracle_generate"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "mot_val_cache",
+        "bdd_mot_val_gt",
+        "split_policy"
+      ],
+      "resource": "cpu",
+      "stage": "E06"
+    },
+    {
+      "acceptance_spec": {
+        "oracle_stage": "trackeval",
+        "validator": "e06_oracle"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "evaluate-mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--predictions",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/C1_real_det_oracle_id_keep_fp.tracks.jsonl",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/C1_real_det_oracle_id_keep_fp.mot.json"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/C1_real_det_oracle_id_keep_fp.mot.json"
+      ],
+      "id": "E06_eval_C1_real_det_oracle_id_keep_fp",
+      "input_files": [],
+      "needs": [
+        "E06_oracle_generate"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "mot_val_cache",
+        "bdd_mot_val_gt",
+        "split_policy"
+      ],
+      "resource": "cpu",
+      "stage": "E06"
+    },
+    {
+      "acceptance_spec": {
+        "oracle_stage": "trackeval",
+        "validator": "e06_oracle"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "evaluate-mot",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+        "--predictions",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/C2_real_det_oracle_id_drop_fp.tracks.jsonl",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/C2_real_det_oracle_id_drop_fp.mot.json"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/C2_real_det_oracle_id_drop_fp.mot.json"
+      ],
+      "id": "E06_eval_C2_real_det_oracle_id_drop_fp",
+      "input_files": [],
+      "needs": [
+        "E06_oracle_generate"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "mot_val_cache",
+        "bdd_mot_val_gt",
+        "split_policy"
+      ],
+      "resource": "cpu",
+      "stage": "E06"
+    },
+    {
+      "acceptance_spec": {
+        "det_stage": "subset",
+        "validator": "e07_det"
+      },
+      "argv": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/prepare_det_dev_subset.py",
+        "--images-dir",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/100k/val",
+        "--annotations",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/det_20/det_val.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--output-dir",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/det_dev_subset_manifest.json"
+      ],
+      "id": "E07_0_prepare_det_dev_subset",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/det_20/det_val.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "needs": [],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "bdd_det_val_images",
+        "bdd_det_val_gt",
+        "split_policy"
+      ],
+      "resource": "cpu",
+      "stage": "E07"
+    },
+    {
+      "acceptance_spec": {
+        "det_stage": "cache",
+        "validator": "e07_det"
+      },
+      "argv": [
+        "-m",
+        "drivesense",
+        "cache-detections",
+        "--config",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.det_eval.bound.json",
+        "--source",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images",
+        "--source-kind",
+        "sequence",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/det_val_dev_lowconf.cache.jsonl"
+      ],
+      "exclusive_gpu": true,
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/det_val_dev_lowconf.cache.jsonl",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/det_val_dev_lowconf.cache.jsonl.pin.json"
+      ],
+      "id": "E07A_det_raw_cache",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.det_eval.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/weights/yolo11n.pt"
+      ],
+      "min_free_mib": 4096,
+      "needs": [
+        "E00_env_pytest",
+        "E07_0_prepare_det_dev_subset"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "detector_weights",
+        "bdd_det_val_images",
+        "bdd_det_val_gt",
+        "split_policy"
+      ],
+      "resource": "gpu",
+      "stage": "E07"
+    },
+    {
+      "acceptance_spec": {
+        "det_stage": "ap",
+        "validator": "e07_det"
+      },
+      "argv": [
+        "-m",
+        "drivesense.v2.det_eval",
+        "--ground-truth",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/det_val_dev_only.json",
+        "--predictions",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/det_val_dev_lowconf.cache.jsonl",
+        "--cache-pin",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/det_val_dev_lowconf.cache.jsonl.pin.json",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--output",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e07_bdd_det_ap.json"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e07_bdd_det_ap.json"
+      ],
+      "id": "E07B_det_standard_ap",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json"
+      ],
+      "needs": [
+        "E07A_det_raw_cache"
+      ],
+      "permanent_block_reason": null,
+      "required_assets": [
+        "detector_weights",
+        "bdd_det_val_images",
+        "bdd_det_val_gt",
+        "split_policy"
+      ],
+      "resource": "cpu",
+      "stage": "E07"
+    },
+    {
+      "acceptance_spec": {
+        "validator": "e08_synthesis"
+      },
+      "all_terminal_needs": [
+        "E01A_road_schema",
+        "E01B_cache_audit",
+        "E02_arm_e02-no-appearance-iou",
+        "E02_arm_e02-no-appearance-heuristic",
+        "E02_arm_e02-cap2-uncertainty",
+        "E02_arm_e02-cap4-uncertainty",
+        "E02_arm_e02-cap6-uncertainty",
+        "E02_arm_e02-cap12-uncertainty",
+        "E02_arm_e02-selective-ambiguity-heuristic",
+        "E02_arm_e02-uncertainty-heuristic",
+        "E02_arm_e02-full-heuristic",
+        "E02_arm_e02-historical-value",
+        "E02_arm_e02-fixed-count4-random",
+        "E03_arm_e03-d1-bce-full-raw",
+        "E03_arm_e03-d1-bce-full-corrected",
+        "E03_arm_e03-d1-bce-selective-raw",
+        "E03_arm_e03-d1-bce-selective-corrected",
+        "E03_arm_e03-d1-rank-full-raw",
+        "E03_arm_e03-d1-rank-full-corrected",
+        "E03_arm_e03-d1-rank-selective-raw",
+        "E03_arm_e03-d1-rank-selective-corrected",
+        "E04_arm_e04-v2-window-full-raw",
+        "E04_arm_e04-v2-window-full-corrected",
+        "E04_arm_e04-v2-window-selective-raw",
+        "E04_arm_e04-v2-window-selective-corrected",
+        "E05_arm_e05-ambiguity-kalman",
+        "E05_arm_e05-ambiguity-motion-recovery",
+        "E05_arm_e05-uncertainty-kalman",
+        "E05_arm_e05-uncertainty-motion-recovery",
+        "E05_arm_e05-full-motion-recovery",
+        "E06_oracle_generate",
+        "E06_eval_A_real_det_real_tracker",
+        "E06_eval_B_gt_boxes_real_tracker",
+        "E06_eval_C1_real_det_oracle_id_keep_fp",
+        "E06_eval_C2_real_det_oracle_id_drop_fp",
+        "E07_0_prepare_det_dev_subset",
+        "E07A_det_raw_cache",
+        "E07B_det_standard_ap"
+      ],
+      "argv": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/run_e08_synthesis.py",
+        "--arms-root",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms",
+        "--audits-dir",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits",
+        "--matrix",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "--gate-spec",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/configs/phase0b/scientific_gates.v2_1.json",
+        "--receipts-dir",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/receipts",
+        "--output-dir",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits",
+        "--split-policy",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "--motion-audit",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/motion-audit.json"
+      ],
+      "expected_outputs": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e08_scientific_adjudication.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e08_pareto_frontier.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/e08_pareto_frontier.csv",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/PHASE1_GO_NOGO_REPORT.md",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/PHASE0B_SUMMARY_ZH.md",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/audits/PHASE0B_EXECUTION_INVENTORY.json"
+      ],
+      "id": "E08_scientific_synthesis",
+      "input_files": [
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/matrix.phase0b.bound.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/configs/phase0b/scientific_gates.v2_1.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+        "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/v2/motion-audit.json"
+      ],
+      "needs": [],
+      "required_assets": [],
+      "resource": "cpu",
+      "stage": "E08"
+    }
+  ],
+  "watchdog": {
+    "external_recheck_interval_seconds": 1800,
+    "full_inspection_interval_seconds": 1800,
+    "health_check_interval_seconds": 300,
+    "stall_confirm_checks": 2,
+    "stall_diagnosis_seconds": 300,
+    "uniform_hard_timeout_seconds": null
+  }
+}

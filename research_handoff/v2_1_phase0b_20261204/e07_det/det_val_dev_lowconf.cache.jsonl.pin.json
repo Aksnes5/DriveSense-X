@@ -1,0 +1,37 @@
+{
+  "contract": {
+    "batch_size": 1,
+    "detector": {
+      "adaptive_resolution": null,
+      "class_space": "coco",
+      "confidence": 0.001,
+      "iou": 0.7,
+      "kind": "yolo",
+      "max_detections": 300,
+      "resolution": 640,
+      "small_object_area": 0.003,
+      "small_object_fraction": 0.25,
+      "strong_at_detections": 60
+    },
+    "fps_override": 5,
+    "frame_stride": 1,
+    "gpu_memory_budget_mb": null,
+    "latency_budget_ms": null,
+    "perturbation": {},
+    "precision": "fp32",
+    "preprocessing": "rgb-uint8-to-bgr-ultralytics-rect-false-v1",
+    "seed": 19,
+    "source": {
+      "kind": "sequence",
+      "name": "images"
+    }
+  },
+  "detector_models": {
+    "detector": {
+      "backend": "pytorch",
+      "sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
+    }
+  },
+  "sha256": "2b572b52505d5bc33f6a5a283a3da872199fd54948c142faf18e2717dd657d9a",
+  "version": 2
+}

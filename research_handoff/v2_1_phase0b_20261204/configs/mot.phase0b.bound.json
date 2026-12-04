@@ -1,0 +1,28 @@
+{
+  "batch_size": 1,
+  "detector": {
+    "class_space": "coco",
+    "confidence": 0.1,
+    "kind": "yolo",
+    "resolution": 640,
+    "weights": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/weights/yolo11n.pt"
+  },
+  "device": "cuda:0",
+  "encoder_checkpoint": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/appearance-dinov2-proj/last.pt",
+  "event_audit": true,
+  "fps": 5,
+  "frame_stride": 1,
+  "precision": "fp32",
+  "queue_size": 2,
+  "run_profile": "trained-appearance",
+  "seed": 19,
+  "tracker": {
+    "association": "heuristic",
+    "max_features": 32,
+    "memory_capacity": 6,
+    "memory_policy": "diversity",
+    "record_candidates": false,
+    "scheduler": "ambiguity"
+  },
+  "tracker_kind": "adaptive"
+}

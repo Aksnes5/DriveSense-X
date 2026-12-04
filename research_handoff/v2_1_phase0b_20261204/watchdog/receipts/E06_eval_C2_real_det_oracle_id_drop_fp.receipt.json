@@ -1,0 +1,36 @@
+{
+  "acceptance_verdict": {
+    "engineering_ok": true,
+    "engineering_status": "ENGINEERING_VALIDATED",
+    "metrics": {
+      "HOTA_HUMAN": 0.25241119281055613,
+      "HOTA_VEHICLE": 0.3848347075267389
+    },
+    "reasons": [
+      "Oracle official TrackEval .mot.json verified"
+    ],
+    "scientific_status": "SCIENTIFIC_PASS"
+  },
+  "argv": [
+    "-m",
+    "drivesense",
+    "evaluate-mot",
+    "--ground-truth",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+    "--predictions",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/C2_real_det_oracle_id_drop_fp.tracks.jsonl",
+    "--output",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/C2_real_det_oracle_id_drop_fp.mot.json"
+  ],
+  "attempt": 1,
+  "code_sha256": "55849d1a50f747cb8811afd56672620a938bf6afd0b5e6dd68a687b7db441714",
+  "exit_code": 0,
+  "input_digests": {},
+  "output_digests": {
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/C2_real_det_oracle_id_drop_fp.mot.json": "5fb859ce114747719ca7a1a6d58de71738145193086e3a41ef49d7ecf5fa6c39"
+  },
+  "protocol": "drivesense-v2_1-task-receipt-v1",
+  "recorded_at": "2026-12-04T07:47:38.367535+00:00",
+  "task_fingerprint": "f5d82bb743ef2f662f747297505b50bd1f8459f2490d25148e828a7835f2955d",
+  "task_id": "E06_eval_C2_real_det_oracle_id_drop_fp"
+}

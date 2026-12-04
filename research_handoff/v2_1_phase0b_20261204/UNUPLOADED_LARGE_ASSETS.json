@@ -1,0 +1,1494 @@
+{
+  "assets": [
+    {
+      "bytes": 82434818,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e02-cap12-uncertainty/e02-cap12-uncertainty.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap12-uncertainty/e02-cap12-uncertainty.tracks.jsonl",
+      "sha256": "deb9fa5e9b017f80ac135829e8b5171b1e81bce25373088dc4f9de95c2c0b1dd"
+    },
+    {
+      "bytes": 81758056,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e02-cap2-uncertainty/e02-cap2-uncertainty.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap2-uncertainty/e02-cap2-uncertainty.tracks.jsonl",
+      "sha256": "71e0878064d95f67ef7bd07e67dafa1f44661f671668ca14ed786e0cc41ff0ff"
+    },
+    {
+      "bytes": 82209677,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e02-cap4-uncertainty/e02-cap4-uncertainty.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap4-uncertainty/e02-cap4-uncertainty.tracks.jsonl",
+      "sha256": "0f896d23322d3b5f5b47d39d2e73f4f4c5da24989aa7eecbd31f2d140702adde"
+    },
+    {
+      "bytes": 82362441,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e02-cap6-uncertainty/e02-cap6-uncertainty.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-cap6-uncertainty/e02-cap6-uncertainty.tracks.jsonl",
+      "sha256": "9671e01f8a99a23488e30abeabb2c1a7e2a48fc695cf6fa1714a52bd4d266ade"
+    },
+    {
+      "bytes": 45391156,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e02-fixed-count4-random/.drivesense-zuinji79",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-fixed-count4-random/.drivesense-zuinji79",
+      "sha256": "4e7029dc3f2a10a34849ebf1f3697719f99efd7152299e3bcfbb762f910e4a21"
+    },
+    {
+      "bytes": 83691572,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e02-fixed-count4-random/e02-fixed-count4-random.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-fixed-count4-random/e02-fixed-count4-random.tracks.jsonl",
+      "sha256": "83472796eab47038e9c55933dfd0229f00b5fc9401f242137c8ce27d2e127aef"
+    },
+    {
+      "bytes": 84408910,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e02-full-heuristic/e02-full-heuristic.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-full-heuristic/e02-full-heuristic.tracks.jsonl",
+      "sha256": "01cf9896ba6684db226c8ee93f1d97d4323725329d8eaeb61d54033ac2319e32"
+    },
+    {
+      "bytes": 83032113,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e02-historical-value/e02-historical-value.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-historical-value/e02-historical-value.tracks.jsonl",
+      "sha256": "5fbe26fed945e646470e91730c0de202b235d2c584cf77c5f7d363572914536b"
+    },
+    {
+      "bytes": 73609797,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e02-no-appearance-heuristic/e02-no-appearance-heuristic.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-no-appearance-heuristic/e02-no-appearance-heuristic.tracks.jsonl",
+      "sha256": "9072fe828dc5fe4b841ec00af084e624bd7fe0be8968deffcf720b761e482485"
+    },
+    {
+      "bytes": 73489723,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e02-no-appearance-iou/e02-no-appearance-iou.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-no-appearance-iou/e02-no-appearance-iou.tracks.jsonl",
+      "sha256": "f97db7811f60ba3f143aeec005dbfef37604f926bed18f07a4ec4a8583bc0c39"
+    },
+    {
+      "bytes": 82178485,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e02-selective-ambiguity-heuristic/e02-selective-ambiguity-heuristic.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-selective-ambiguity-heuristic/e02-selective-ambiguity-heuristic.tracks.jsonl",
+      "sha256": "51505c38ada9fcfdb2e2f3586953f55ce63f3f2feddd12a444db89231e73ab45"
+    },
+    {
+      "bytes": 82436806,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e02-uncertainty-heuristic/e02-uncertainty-heuristic.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e02-uncertainty-heuristic/e02-uncertainty-heuristic.tracks.jsonl",
+      "sha256": "6d9c1c7b87beb33f245743df5b8fb54b20ca441b092475cfa44969151ee084ae"
+    },
+    {
+      "bytes": 84455891,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e03-d1-bce-full-corrected/e03-d1-bce-full-corrected.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-full-corrected/e03-d1-bce-full-corrected.tracks.jsonl",
+      "sha256": "2f079d28a6f31094b8294d6bf827d9a7e5a266e976ee8ca2df045965f6c9c959"
+    },
+    {
+      "bytes": 84572326,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e03-d1-bce-full-raw/e03-d1-bce-full-raw.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-full-raw/e03-d1-bce-full-raw.tracks.jsonl",
+      "sha256": "a8963b977810f4082b24cfab79485ae1dcf1386ff75924de2f6df203e2368fbe"
+    },
+    {
+      "bytes": 82236261,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e03-d1-bce-selective-corrected/e03-d1-bce-selective-corrected.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-selective-corrected/e03-d1-bce-selective-corrected.tracks.jsonl",
+      "sha256": "5905fed20b6adf52dfb1bbef0dff6c600d5440e4b56fc860b34ccacd04b873c4"
+    },
+    {
+      "bytes": 83951960,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e03-d1-bce-selective-raw/e03-d1-bce-selective-raw.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-bce-selective-raw/e03-d1-bce-selective-raw.tracks.jsonl",
+      "sha256": "4df5530e8d905bd6b1e45227f76f3599a83b505f54204844503fe133ef2a4f2b"
+    },
+    {
+      "bytes": 84516732,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e03-d1-rank-full-corrected/e03-d1-rank-full-corrected.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-full-corrected/e03-d1-rank-full-corrected.tracks.jsonl",
+      "sha256": "51dc7ab9b213c441eb05c5351c5bb3bc38e2687571a4b452fa60e8142a7f939e"
+    },
+    {
+      "bytes": 84631849,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e03-d1-rank-full-raw/e03-d1-rank-full-raw.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-full-raw/e03-d1-rank-full-raw.tracks.jsonl",
+      "sha256": "59a15d5375a417f029346017b6656833550254546c5b85bcc8a293789639e435"
+    },
+    {
+      "bytes": 83173557,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e03-d1-rank-selective-corrected/e03-d1-rank-selective-corrected.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-selective-corrected/e03-d1-rank-selective-corrected.tracks.jsonl",
+      "sha256": "ffe05515fa7e4476c534438b029bff6792c2724a6ac45cc050a4e49f73df368c"
+    },
+    {
+      "bytes": 84218595,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e03-d1-rank-selective-raw/e03-d1-rank-selective-raw.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e03-d1-rank-selective-raw/e03-d1-rank-selective-raw.tracks.jsonl",
+      "sha256": "ba7d2471a85d324becd9c5855b38a0f572dc88ab770998b1544d1f2adeec4cf9"
+    },
+    {
+      "bytes": 84414428,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e04-v2-window-full-corrected/e04-v2-window-full-corrected.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-full-corrected/e04-v2-window-full-corrected.tracks.jsonl",
+      "sha256": "a621a741ca7eca4c764db6aa0c6f3fcdd79074252fe794b3f4942ea879d65d24"
+    },
+    {
+      "bytes": 84805070,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e04-v2-window-full-raw/e04-v2-window-full-raw.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-full-raw/e04-v2-window-full-raw.tracks.jsonl",
+      "sha256": "ae1527f6f6f178a2a86f5b19804a331ec3397db5668d09cdb9b25b7f6bccbda9"
+    },
+    {
+      "bytes": 82183449,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e04-v2-window-selective-corrected/e04-v2-window-selective-corrected.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-selective-corrected/e04-v2-window-selective-corrected.tracks.jsonl",
+      "sha256": "e67a6e88eb22ba6680378e4ed6b691a73d30595a3fc426b92c90343696608422"
+    },
+    {
+      "bytes": 52431964,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e04-v2-window-selective-raw/.drivesense-068nwfb1",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-selective-raw/.drivesense-068nwfb1",
+      "sha256": "7b2023151b18881750451bc0c64e934e732f5cee40fe9a8f95395d2a85101361"
+    },
+    {
+      "bytes": 82682345,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e04-v2-window-selective-raw/e04-v2-window-selective-raw.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e04-v2-window-selective-raw/e04-v2-window-selective-raw.tracks.jsonl",
+      "sha256": "2169ac2070726ec42410dc77dcf9ebe5c7b74a98475925ba7b54eac45cc3541d"
+    },
+    {
+      "bytes": 82179220,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e05-ambiguity-kalman/e05-ambiguity-kalman.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-ambiguity-kalman/e05-ambiguity-kalman.tracks.jsonl",
+      "sha256": "7e726abee6b9d3633811dd5f15edff95bb5b329a18ddbc12ae5e9660b7724029"
+    },
+    {
+      "bytes": 104752631,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e05-ambiguity-motion-recovery/e05-ambiguity-motion-recovery.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-ambiguity-motion-recovery/e05-ambiguity-motion-recovery.tracks.jsonl",
+      "sha256": "9d70f3219a1399bfeead8c5707c2e6a7a217b8642faa682f763071442e093c25"
+    },
+    {
+      "bytes": 106829428,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e05-full-motion-recovery/e05-full-motion-recovery.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-full-motion-recovery/e05-full-motion-recovery.tracks.jsonl",
+      "sha256": "f07fea44dd2d1947266b56d7b6b1770ba6f43fb847b9bff00e2d99a7ee249d65"
+    },
+    {
+      "bytes": 82437084,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e05-uncertainty-kalman/e05-uncertainty-kalman.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-uncertainty-kalman/e05-uncertainty-kalman.tracks.jsonl",
+      "sha256": "3d7b407d9c261b0ac577b405ae4ba8fc7438cb03b8263c681285451e1c35e39b"
+    },
+    {
+      "bytes": 104884268,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "arms/e05-uncertainty-motion-recovery/e05-uncertainty-motion-recovery.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/arms/e05-uncertainty-motion-recovery/e05-uncertainty-motion-recovery.tracks.jsonl",
+      "sha256": "cff1cc6602c3bec087de8f813f1498c1c2ddfb7a9be1eba877039c256eb0277b"
+    },
+    {
+      "bytes": 15251880,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e06_oracle/A_real_det_real_tracker.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/A_real_det_real_tracker.tracks.jsonl",
+      "sha256": "341ff42e1cd73733a5cca82e870cfadab29d81de2077ced89af6351da0357584"
+    },
+    {
+      "bytes": 34071254,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e06_oracle/B_gt_boxes_real_tracker.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/B_gt_boxes_real_tracker.tracks.jsonl",
+      "sha256": "e8b80468f1d361cf1a712d299b94a5840f294d0ebd133d461b7d4af549952231"
+    },
+    {
+      "bytes": 12899816,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e06_oracle/C1_real_det_oracle_id_keep_fp.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/C1_real_det_oracle_id_keep_fp.tracks.jsonl",
+      "sha256": "d1368c7e49c31238c266e0a74f866d8825ea8bf13ea108fea39e28a9de1fd106"
+    },
+    {
+      "bytes": 12169129,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e06_oracle/C2_real_det_oracle_id_drop_fp.tracks.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/C2_real_det_oracle_id_drop_fp.tracks.jsonl",
+      "sha256": "f1efb3612a4ec3845340efd86e1e295dcd9d44f7bdf5fbe1618409904d12411d"
+    },
+    {
+      "bytes": 2789625,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/det_val_dev_lowconf.cache.jsonl",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/det_val_dev_lowconf.cache.jsonl",
+      "sha256": "2b572b52505d5bc33f6a5a283a3da872199fd54948c142faf18e2717dd657d9a"
+    },
+    {
+      "bytes": 53219,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1c66a42-6f7d68ca.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1c66a42-6f7d68ca.jpg",
+      "sha256": "76bf84536edbaf192a8a699efc62ba2b06056bac12c426ecfcc2e003d91fbd32"
+    },
+    {
+      "bytes": 30221,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1c81faa-3df17267.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1c81faa-3df17267.jpg",
+      "sha256": "8d91faeebbd3c7ba26a2e8877a9557fb62ad9fe0e51a83a13d8a2be5c32f9912"
+    },
+    {
+      "bytes": 59696,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1ca2e5d-84cf9134.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1ca2e5d-84cf9134.jpg",
+      "sha256": "1ead19ec62c69d94b3329f8cc6142e74a02a5b07d2b3f2bd4c9c77b74aefa8a6"
+    },
+    {
+      "bytes": 63957,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1cd1e94-549d0bfe.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1cd1e94-549d0bfe.jpg",
+      "sha256": "f5da4f49797b718e4af25f381b3c7f49018b202dc8cd7f12328c640e67ff1b44"
+    },
+    {
+      "bytes": 89052,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1ceb32e-51852abe.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1ceb32e-51852abe.jpg",
+      "sha256": "13a7e799ba80a1805cf635895fd46119d9d0d570bd612ef4619b6b85c8795c9d"
+    },
+    {
+      "bytes": 57354,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d0091f-75824d0d.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d0091f-75824d0d.jpg",
+      "sha256": "ef916dbe22ed1cefed4093218bb65f80e975b5a6fe9b733f66aa850f911dfaa1"
+    },
+    {
+      "bytes": 66920,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d0a191-06deb55d.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d0a191-06deb55d.jpg",
+      "sha256": "18e304d7153742bb79ad2483b031eb361cc96df7916a18eebfc7cd45307f4ef5"
+    },
+    {
+      "bytes": 78205,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d0a191-28f0e779.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d0a191-28f0e779.jpg",
+      "sha256": "b0307839248e1b8cbe3b50422e0a9a193d125b26f68a4f56a6f27dce2c2f4480"
+    },
+    {
+      "bytes": 78366,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d0a191-2ed2269e.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d0a191-2ed2269e.jpg",
+      "sha256": "8443c5fa0c253ab0ba17be2f102dabd5c0e4ff64e912a6393ad40e9daf59b2f0"
+    },
+    {
+      "bytes": 74412,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d0a191-de8948f6.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d0a191-de8948f6.jpg",
+      "sha256": "db753820bb8e776e9d7c8848c70b64887b77974daaf1a194e6e990d32b9944a2"
+    },
+    {
+      "bytes": 81441,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d10d08-c35503b8.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d10d08-c35503b8.jpg",
+      "sha256": "8d3620675a33d756afe8d729a7e37a318d05a84a5eadad041c90bb24c5717724"
+    },
+    {
+      "bytes": 58909,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d10d08-da110fcb.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d10d08-da110fcb.jpg",
+      "sha256": "80aece274409bb8ac20376f9157fcb2c46a078ce4d0fb5fd7b0edd3a130cbb0b"
+    },
+    {
+      "bytes": 30029,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d22449-15fb948f.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d22449-15fb948f.jpg",
+      "sha256": "b514bacc81a27bce610f15ea9692450c848c09fa3154ad51596122e56f00c269"
+    },
+    {
+      "bytes": 41440,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d7b3ac-0bdb47dc.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d7b3ac-0bdb47dc.jpg",
+      "sha256": "bc095eb9d9f0c70c6741c58bc194273e8523641667be6409a15fed219feeb86c"
+    },
+    {
+      "bytes": 59013,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d7b3ac-36f2d3b7.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d7b3ac-36f2d3b7.jpg",
+      "sha256": "bbe61f01eb93afaea7dc4f83c6b14da3e9be0b7149a15db4038bbb6f283a7332"
+    },
+    {
+      "bytes": 49988,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d7b3ac-5744370e.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d7b3ac-5744370e.jpg",
+      "sha256": "c4afe38b929cb40aec32df062f3452c97ab6e9af6bc4d1fcc1f04fc4e0768d7d"
+    },
+    {
+      "bytes": 76972,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d7b3ac-995f9d8a.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d7b3ac-995f9d8a.jpg",
+      "sha256": "c337c7e0e4f531bdfa954da6efa71b9d1cfb8a481a2ae2cefeb87e7d490c6f04"
+    },
+    {
+      "bytes": 60380,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d7b3ac-9e14f05f.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d7b3ac-9e14f05f.jpg",
+      "sha256": "1d51b1c568b9c781e292cffb63e02a266064d5b11b265a450a0c3bb83d843e59"
+    },
+    {
+      "bytes": 47055,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d7b3ac-afa57f22.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d7b3ac-afa57f22.jpg",
+      "sha256": "d16b7fe5451f62de0f98d743f6f775dccdd8c586b1916d9c4ec07ac6cf2cf78f"
+    },
+    {
+      "bytes": 77584,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d968b9-563405f4.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d968b9-563405f4.jpg",
+      "sha256": "328adfadec1037d17f994015302e9ca92c62b4d5f0e925040e699fc2fae68856"
+    },
+    {
+      "bytes": 76606,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1d9e136-6c94ea3f.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1d9e136-6c94ea3f.jpg",
+      "sha256": "ac705eb4707cce214d7ffc6b08b077173ef74a1dda1aec4fe0e7033f01aa25f0"
+    },
+    {
+      "bytes": 83205,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1dac7f7-6b2e0382.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1dac7f7-6b2e0382.jpg",
+      "sha256": "0ae8f76c05b4d0ee91bb39efec9910d856e36959076bcbc821db44a65dfb4a61"
+    },
+    {
+      "bytes": 47048,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1db7e22-cfa74dc3.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1db7e22-cfa74dc3.jpg",
+      "sha256": "73e3306666a1df102ae03ec4ac9e308ce7567621843e7006b30b817ca31189ee"
+    },
+    {
+      "bytes": 85105,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1dce572-c6a8cb5e.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1dce572-c6a8cb5e.jpg",
+      "sha256": "5a4fa150442a4ca183a623760d18d117bcd220a84d444a44c09925c29032ce6b"
+    },
+    {
+      "bytes": 68460,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1dd58c1-8b546ba7.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1dd58c1-8b546ba7.jpg",
+      "sha256": "db4da775d32bd782a7faa5b565757e42118fab23e12fe13e515ec88005ce4ae5"
+    },
+    {
+      "bytes": 58850,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1df722f-5bcc3db7.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1df722f-5bcc3db7.jpg",
+      "sha256": "fb551bc6b119077267bf76d7555cc19533aa3c127411c5991252cf989705d1df"
+    },
+    {
+      "bytes": 68902,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1e1a7b8-0aec80e8.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1e1a7b8-0aec80e8.jpg",
+      "sha256": "c40e97ea2826784e7a008a1c56e555e08e73a7facad2bc34f7d5615dc5246fe8"
+    },
+    {
+      "bytes": 51904,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1e1a7b8-a7426a97.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1e1a7b8-a7426a97.jpg",
+      "sha256": "bd42ccfc21f0ca2bd6cd01cdd35f2233b6898bbf05653423723923eee9bfa694"
+    },
+    {
+      "bytes": 53628,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1e1a7b8-b397c445.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1e1a7b8-b397c445.jpg",
+      "sha256": "ef97b9f7992c072c147da9c2c6354fb43930de408ff164b8b2af9606f6d933d7"
+    },
+    {
+      "bytes": 50811,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1e8ad72-c3c79240.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1e8ad72-c3c79240.jpg",
+      "sha256": "ffc90b74f332e5af903fbbf71553d17c2619b8c25464e368d69a52e701ba9b11"
+    },
+    {
+      "bytes": 67450,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1e9ee0e-67e26f2e.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1e9ee0e-67e26f2e.jpg",
+      "sha256": "37952de2c9df2737dc9f11ad2981c5a4d2443485dc39bfd31419f70eacbd17c4"
+    },
+    {
+      "bytes": 44603,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1ebfc3c-740ec84a.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1ebfc3c-740ec84a.jpg",
+      "sha256": "485552bb9a78ddf50037814321ed830cf73bb7f243704438bd816d1ea87c96b1"
+    },
+    {
+      "bytes": 30668,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1ee702d-4a193906.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1ee702d-4a193906.jpg",
+      "sha256": "9bcedaaae74b860f87a27ab8ac4a58a9ce0a7a8f4d1d8ea0f67276ae9e9af205"
+    },
+    {
+      "bytes": 60006,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1f022d3-45162c67.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1f022d3-45162c67.jpg",
+      "sha256": "25116cd9a53e849c21cd4ecaac95fa5b553cb31c350470adc1edf27a485d6c9a"
+    },
+    {
+      "bytes": 69149,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1f0efd9-37a14dda.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1f0efd9-37a14dda.jpg",
+      "sha256": "6924eaee06ea1416bc037f7c90a8231c9d4097a487a1bc7f3619bae889132d0c"
+    },
+    {
+      "bytes": 72938,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1f0efd9-e900c6e5.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1f0efd9-e900c6e5.jpg",
+      "sha256": "6e6e1508a217285110f5a4f72079c054e485b23cea47cc804c0280c0d51e3bde"
+    },
+    {
+      "bytes": 49286,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1f20aa0-3401c3bf.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1f20aa0-3401c3bf.jpg",
+      "sha256": "c6647845b8624e7006467bb791a6696f629a69c005d0d8a076ff17ea08ffea5b"
+    },
+    {
+      "bytes": 52788,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1f20aa0-50213047.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1f20aa0-50213047.jpg",
+      "sha256": "26be243e34fe742d36c3a3fd6473dd38f5bede9f88a3f83b052445b69ebafe2b"
+    },
+    {
+      "bytes": 27537,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1f20aa0-6ef1db42.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1f20aa0-6ef1db42.jpg",
+      "sha256": "3bfa33c2a4e530964d3038583fbee0abb31f6a35c6fd7d1632c5ab253a6f6f0c"
+    },
+    {
+      "bytes": 63204,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1f4491b-07b32e8c.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1f4491b-07b32e8c.jpg",
+      "sha256": "89e0f84691e45e27643ad59480ee2d383eafdb5e32b0e0364868bc610c8124b5"
+    },
+    {
+      "bytes": 38414,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1f4491b-09593e90.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1f4491b-09593e90.jpg",
+      "sha256": "f409b9925d747ea5c8b85eef10b56b490349f3952e60594722cd276813050e15"
+    },
+    {
+      "bytes": 76917,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1f4491b-97465266.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1f4491b-97465266.jpg",
+      "sha256": "3a6c51de0f78e13d1ecd033d8db1ebdbe2fec022b48fc3f9c6c9f309d5e39cdf"
+    },
+    {
+      "bytes": 55105,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1f4491b-cf446195.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1f4491b-cf446195.jpg",
+      "sha256": "cdd64de6851f9eca958814858d30d26b6efc68e2aa6af448426817efa2869533"
+    },
+    {
+      "bytes": 40580,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1f6c103-5ce1f3c6.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1f6c103-5ce1f3c6.jpg",
+      "sha256": "59d7be251776febf28229838481d749ff35d9a5b3abb8a8818ded41881890d08"
+    },
+    {
+      "bytes": 43708,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1f6c103-8b75ea3e.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1f6c103-8b75ea3e.jpg",
+      "sha256": "177eb96af14c9c9b50388278e0b96a489906b0acb1f06a3ed0ad45a8e4f406b6"
+    },
+    {
+      "bytes": 86960,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1fc95c9-644e3c3f.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1fc95c9-644e3c3f.jpg",
+      "sha256": "fe2ebb9572be1a0ff826e05578a6bfd632525938ebcdde09de4523b07150c002"
+    },
+    {
+      "bytes": 75796,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b1ff4656-0435391e.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b1ff4656-0435391e.jpg",
+      "sha256": "345beaed096cffe1f200bc54f3e9dc7a30a1ab6a326303ce80a981934fa58468"
+    },
+    {
+      "bytes": 61206,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b200e97a-bf074435.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b200e97a-bf074435.jpg",
+      "sha256": "89b3b28f0ffc7f1652c0c912c01e2ee55cbd592633456b7f1c5c34fbd77f5562"
+    },
+    {
+      "bytes": 70489,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b202cae2-672e61c5.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b202cae2-672e61c5.jpg",
+      "sha256": "c0f46b84efb2d49e9ad56c25f6ebe19f552c6a2b24d2ccb18dd24c89f3780039"
+    },
+    {
+      "bytes": 69289,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b2036451-aa924fd1.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b2036451-aa924fd1.jpg",
+      "sha256": "dfd70918669579cb85736231f791d521844dccbc4e612ebaa31f73871f69853b"
+    },
+    {
+      "bytes": 42834,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b2064e61-2beadd45.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b2064e61-2beadd45.jpg",
+      "sha256": "ac986f78bb0ad9c454e3b18a922694f60b0bf00987afe085dad08fde05a4bd54"
+    },
+    {
+      "bytes": 47138,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b206a78b-99f405ab.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b206a78b-99f405ab.jpg",
+      "sha256": "48c569dee6657e6c32cb460709c999887e106c79168cc3e48ba74f51653d2043"
+    },
+    {
+      "bytes": 32822,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b2080dc7-f9b98a5f.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b2080dc7-f9b98a5f.jpg",
+      "sha256": "dfc05e1a1de45e242e1f42c39cf7a209d0a164a6d64535179505830408c38d81"
+    },
+    {
+      "bytes": 54344,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b20b69d2-64b9cdb8.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b20b69d2-64b9cdb8.jpg",
+      "sha256": "17ccefed515311f76e11ca8d15bec9e6e6758b9098ec1a4809aba732b3f216a2"
+    },
+    {
+      "bytes": 81785,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b20b69d2-7767e6b6.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b20b69d2-7767e6b6.jpg",
+      "sha256": "6b7e7e9757e826c86794177b07b2a83de30e48f55c852d1d349c281fcfb99f48"
+    },
+    {
+      "bytes": 80908,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b20b69d2-bd242bf0.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b20b69d2-bd242bf0.jpg",
+      "sha256": "3327443555a4a6f560d6d7d6ce55e728e1e427e8de327832150b5ab934fecf98"
+    },
+    {
+      "bytes": 77279,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b20b69d2-ca16c907.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b20b69d2-ca16c907.jpg",
+      "sha256": "a8500fa60855c29325d16845f52fe7904e09037a709e28f391e2226db6e6b5af"
+    },
+    {
+      "bytes": 66914,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b20b69d2-e31380a7.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b20b69d2-e31380a7.jpg",
+      "sha256": "dc7699f33ce993c0c9d95bf5ca7a4edd2485d6369d2da49472205eb82e8a11e9"
+    },
+    {
+      "bytes": 82860,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b20b69d2-ffc1d6af.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b20b69d2-ffc1d6af.jpg",
+      "sha256": "657b6aae4e56c2fc38892016be5f6d4ae8e2b6e5911f452e86a2fd0933961c30"
+    },
+    {
+      "bytes": 60015,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b20b9c19-91e01a50.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b20b9c19-91e01a50.jpg",
+      "sha256": "bff5387ae0e3d6a4c4480d980936c741613a1fd16602f68001a7c2df8ce9cdde"
+    },
+    {
+      "bytes": 39664,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b20d494a-cdebe83e.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b20d494a-cdebe83e.jpg",
+      "sha256": "34f31e689e6ecb6780287975ee0cd125195a7232edaff29185763d5851cbf9a4"
+    },
+    {
+      "bytes": 66381,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b20e291a-32ac11c1.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b20e291a-32ac11c1.jpg",
+      "sha256": "b37ea5839eec6f8a9d629363a312442c4cadc30485644df3c6d6a7247ecd3260"
+    },
+    {
+      "bytes": 43125,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b20eae11-149766ce.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b20eae11-149766ce.jpg",
+      "sha256": "5ac0b76013c41846eed4754c0f7393c16a66336cbb1843318ca1a8edf841e12f"
+    },
+    {
+      "bytes": 36467,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b20eae11-18cd8ca2.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b20eae11-18cd8ca2.jpg",
+      "sha256": "cb5a41c8ca1b5d3eb65e51afdd3e906144e63d3ca5a98560bd6a5c40aa45278a"
+    },
+    {
+      "bytes": 68529,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b20ff95c-b9444127.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b20ff95c-b9444127.jpg",
+      "sha256": "addc140d172b741c7385374037544b2b1e79ff49afd01e0bc9b6b956dc380e1c"
+    },
+    {
+      "bytes": 38325,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b2102d00-5eb86b71.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b2102d00-5eb86b71.jpg",
+      "sha256": "7ac16d5f48826eccd5c45075d6d10d7f88d3f52f2c63e1e708dbe839abe89d8b"
+    },
+    {
+      "bytes": 33638,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b2102d00-a8c09be1.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b2102d00-a8c09be1.jpg",
+      "sha256": "9c7d2e898316acc5b593eba99a63448bad0fac9f5bf2ff4c69cb8a9e1b337e9b"
+    },
+    {
+      "bytes": 36581,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b2131b7b-e58faab7.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b2131b7b-e58faab7.jpg",
+      "sha256": "9c2aad36d5d5fcb1e9beb0002446b40b410838e90692f77c65ec6c9a444d928e"
+    },
+    {
+      "bytes": 58057,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b214d1e1-f248c616.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b214d1e1-f248c616.jpg",
+      "sha256": "bb6293ba9116b422b3ed1a5543ef1654957bf69b858137fcb66acb8804acb191"
+    },
+    {
+      "bytes": 32352,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b21547c1-73e457f8.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b21547c1-73e457f8.jpg",
+      "sha256": "dc0c56a41ba948762af173595f28458571191b99e1cd92d92a6bb5aed7cc1492"
+    },
+    {
+      "bytes": 47639,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b21547c1-796757ac.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b21547c1-796757ac.jpg",
+      "sha256": "cf7365408de1217b02b24aacdf84645900ecd420b0096f7a2d3224b78cc903a3"
+    },
+    {
+      "bytes": 62850,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b215943a-10e44587.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b215943a-10e44587.jpg",
+      "sha256": "93b82129dda70f9cd19a50f7a7514a335fe37c4a8ecdd2e24d0712d8d5f944d2"
+    },
+    {
+      "bytes": 56678,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b216243d-55963da2.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b216243d-55963da2.jpg",
+      "sha256": "c73858d5e92c055a737272b45cfbc8a63f519f7073fb61b9dd04e4d280230c0e"
+    },
+    {
+      "bytes": 77570,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b21742c2-0e7a2b57.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b21742c2-0e7a2b57.jpg",
+      "sha256": "14e81f9c98f19cca66a08d5f44c86c23f4163e6b9e6a3a93ec70776714968093"
+    },
+    {
+      "bytes": 65331,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b21c86ac-0dc77d82.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b21c86ac-0dc77d82.jpg",
+      "sha256": "012f1ac87108f7b37cd7f91471eeb8695a0d031fd73002cd085df074d5cd69cc"
+    },
+    {
+      "bytes": 72019,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b22a4d9f-48b2e986.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b22a4d9f-48b2e986.jpg",
+      "sha256": "1b257761cc44d64cf2a57d15ef08db20575a59520adc2f148642e03554f5ed22"
+    },
+    {
+      "bytes": 88608,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b22a4d9f-73cc8810.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b22a4d9f-73cc8810.jpg",
+      "sha256": "fed99ca7453704213a39933fe045395240c48b8da628be5c4c909082397b758a"
+    },
+    {
+      "bytes": 33643,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b22e02cd-6af68e18.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b22e02cd-6af68e18.jpg",
+      "sha256": "f09990a5c699c157b0046899170bb9b9a7684945681826b3aacf9a303a922a36"
+    },
+    {
+      "bytes": 63865,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b232c7c9-d251d9ee.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b232c7c9-d251d9ee.jpg",
+      "sha256": "e97cbde374e56d82d5c296315322c79abb899bd00ca6ab8b17b6be1917ddb3da"
+    },
+    {
+      "bytes": 29494,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b2331b83-648e56ca.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b2331b83-648e56ca.jpg",
+      "sha256": "267a56b698fe1376d1b843b5e3d0201a8d27af2b60d2db7245070e2fa3f94569"
+    },
+    {
+      "bytes": 65025,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b2331b83-a28e6b57.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b2331b83-a28e6b57.jpg",
+      "sha256": "43b86a4b436ea283a678a138f3328049e9a7ae19aec4db8d43b5f5423a842800"
+    },
+    {
+      "bytes": 47087,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b23adb0d-8a7aaced.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b23adb0d-8a7aaced.jpg",
+      "sha256": "75fd331ad8c7b35c4bbfe3c87f7bebf83524dd85ea75414373bf4b3f360f00cd"
+    },
+    {
+      "bytes": 67804,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b23b2649-1a78948d.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b23b2649-1a78948d.jpg",
+      "sha256": "df380cbd3e2ecb7771b49354032c954b7c4c5d2c4bd1aa3f32543ebba14bafc6"
+    },
+    {
+      "bytes": 99214,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b23b2649-6af03cd5.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b23b2649-6af03cd5.jpg",
+      "sha256": "2250f5a9b5326a84b4ee739ca8dfb7b73a3915c5f4bda9d5ff0a4119e2d19f0e"
+    },
+    {
+      "bytes": 39718,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b23c9e00-b425de1b.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b23c9e00-b425de1b.jpg",
+      "sha256": "81188c5ac25f0f9f53a6f96c53b855a530783777d9e82b9b0c4cf80c9ccabd9a"
+    },
+    {
+      "bytes": 48752,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b23f7012-fab06dac.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b23f7012-fab06dac.jpg",
+      "sha256": "0cf732e6e963f0f883812a9314525975e08a2a30fb8207f3a14661d3bf018475"
+    },
+    {
+      "bytes": 84138,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b24071b8-b3ee1196.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b24071b8-b3ee1196.jpg",
+      "sha256": "871cfbd17a875f068da6a980d9afa69f7a2bd8d2eca212bea5b37dbd35482b28"
+    },
+    {
+      "bytes": 53791,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b2408e45-984ba5aa.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b2408e45-984ba5aa.jpg",
+      "sha256": "1249db8c68671e2665188afefbdf3a49865a2378a45751355a239a5e78d950fa"
+    },
+    {
+      "bytes": 48808,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b242f6b2-eaa39345.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b242f6b2-eaa39345.jpg",
+      "sha256": "1e80ae2cacb010fbfd0707d938a778185f1edcf557b182c3e6ff0d8b2f2dd4f7"
+    },
+    {
+      "bytes": 40867,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b242f6b2-f5da110f.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b242f6b2-f5da110f.jpg",
+      "sha256": "0643ae70e80e9e8428fece214c06e9c8c2cb2d5d34de9fe8c86b841326e4d24e"
+    },
+    {
+      "bytes": 30335,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b24380ab-63272e5a.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b24380ab-63272e5a.jpg",
+      "sha256": "847de8714b6b85692bf2afbf6967cd2ececae4e200e2609829fd3afef5bd10ff"
+    },
+    {
+      "bytes": 34708,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b24380ab-6dbeb908.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b24380ab-6dbeb908.jpg",
+      "sha256": "c29c0d0f200fbdcfaaabbe1cca90390210b49d4dc4c3915395d7f4e1d76825f8"
+    },
+    {
+      "bytes": 45916,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b24ca67a-594d7d3c.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b24ca67a-594d7d3c.jpg",
+      "sha256": "14b2789f57261d975a231d6253983a6f011c41b952fdded198f9e27286c712c0"
+    },
+    {
+      "bytes": 55995,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b24d283f-33783d1b.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b24d283f-33783d1b.jpg",
+      "sha256": "2cb39b3308811dda1081b6a0ef5af0eb75a5506dff9660902518f08f42a21b63"
+    },
+    {
+      "bytes": 80419,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b24f7455-e8c55d6a.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b24f7455-e8c55d6a.jpg",
+      "sha256": "6560c454a267cf1d85e4756ead69cc2f575313d9aba1b2b88585a119c8113e89"
+    },
+    {
+      "bytes": 52243,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b2505382-1423f56a.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b2505382-1423f56a.jpg",
+      "sha256": "fef0a2a0e1854a9d9f2758fdf7c8005323b9441b2754e00ae936ece5f5790a8b"
+    },
+    {
+      "bytes": 29690,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b2505382-2905b23c.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b2505382-2905b23c.jpg",
+      "sha256": "f974b374c8ded96936c2c40750b629161cb5b7d51d4735224f54900e4a059e27"
+    },
+    {
+      "bytes": 59680,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b251064f-30002542.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b251064f-30002542.jpg",
+      "sha256": "b24131c68a94fec7531707de90775671651eab33de0e00a7ad3b1acc971eeeff"
+    },
+    {
+      "bytes": 67948,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b251064f-8d92db81.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b251064f-8d92db81.jpg",
+      "sha256": "eb63eb2ef7202f3e10d4fa259345d9cd6635a0931a647fe495fec9c5d895fae7"
+    },
+    {
+      "bytes": 46865,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "e07_det/dev_subset/images/b255cd6c-0bdf0ac7.jpg",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images/b255cd6c-0bdf0ac7.jpg",
+      "sha256": "a8cb34189ef2a31e909994a1bb33542ede9e8a53e7cc214c5000fc9d104794f7"
+    },
+    {
+      "bytes": 0,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/.launcher.flock",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/.launcher.flock",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "bytes": 4231,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/launcher.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/launcher.log",
+      "sha256": "8b66b698f99238c35f2d80d61b5d1cedbd58520584b07f7e2303c3c1c00b1f75"
+    },
+    {
+      "bytes": 1919,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E00_env_pytest.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E00_env_pytest.attempt1.log",
+      "sha256": "39172ee444c5dd5b319d6af908f346e516597669e1aec4016f88553b9071e1d0"
+    },
+    {
+      "bytes": 1919,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E00_env_pytest.attempt2.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E00_env_pytest.attempt2.log",
+      "sha256": "d7d560297597ce749cecb1a8bbdc78177a9773891fa9b8317fcf142593ac526a"
+    },
+    {
+      "bytes": 868,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E00_env_pytest.attempt3.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E00_env_pytest.attempt3.log",
+      "sha256": "aae75940fc87b04f77b5d7b761d008eab7924de6bcada4b3fb72da5ae750f1dc"
+    },
+    {
+      "bytes": 482,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E01A_road_schema.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01A_road_schema.attempt1.log",
+      "sha256": "ae87af0900b6a87d1612bb6ee340131486c1cac63aaa2ccbc23edb9da14f3216"
+    },
+    {
+      "bytes": 595,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E01B_cache_audit.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01B_cache_audit.attempt1.log",
+      "sha256": "49415a0234bfba5c648ce2d8d74465931f589eb7519aaf6011b9f813d7bdbdbd"
+    },
+    {
+      "bytes": 807,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E01C_sidecar_d1_bce.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01C_sidecar_d1_bce.attempt1.log",
+      "sha256": "acb5b4674b5ea84d1ba7606889c3929e74262c6b4e9c5406c6744b9aa06055d7"
+    },
+    {
+      "bytes": 822,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E01C_sidecar_d1_rank.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01C_sidecar_d1_rank.attempt1.log",
+      "sha256": "7bde3088d7dde075090ce6353c2c977cea81b83d23a181324ab91fc4299704e4"
+    },
+    {
+      "bytes": 875,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E01C_sidecar_v2_window.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E01C_sidecar_v2_window.attempt1.log",
+      "sha256": "0710c10c84d67ad36414401349493d7967a288f0a5c5d50f38f949c75f6985ba"
+    },
+    {
+      "bytes": 668,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E02_arm_e02-cap12-uncertainty.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-cap12-uncertainty.attempt1.log",
+      "sha256": "b19d536a192705a427577f81fa6320bf8cfa2d5765935fae936c5149525fab4f"
+    },
+    {
+      "bytes": 667,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E02_arm_e02-cap2-uncertainty.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-cap2-uncertainty.attempt1.log",
+      "sha256": "ef393e748b19137b57b97c053b61394f3d4c6c6a6f3846fbd93e5d6947a084ff"
+    },
+    {
+      "bytes": 667,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E02_arm_e02-cap4-uncertainty.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-cap4-uncertainty.attempt1.log",
+      "sha256": "7b29c3a35c5a01a4d5b051bac703f1158d0b61f26edf42afb33d27400fca8265"
+    },
+    {
+      "bytes": 667,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E02_arm_e02-cap6-uncertainty.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-cap6-uncertainty.attempt1.log",
+      "sha256": "5cc1f4924b383196236a2e6570504a103d7782df6790867de9dab74a7faab5ba"
+    },
+    {
+      "bytes": 0,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E02_arm_e02-fixed-count4-random.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-fixed-count4-random.attempt1.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "bytes": 670,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E02_arm_e02-fixed-count4-random.attempt2.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-fixed-count4-random.attempt2.log",
+      "sha256": "15db46c216309536d0325be6d758ff17a7d8ca49323fd269cf84749559fda4b2"
+    },
+    {
+      "bytes": 665,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E02_arm_e02-full-heuristic.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-full-heuristic.attempt1.log",
+      "sha256": "54f5cae13918725a54eb4be31539e0f7f6f2bb21084a1fccbf70d916cb9e8ee2"
+    },
+    {
+      "bytes": 667,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E02_arm_e02-historical-value.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-historical-value.attempt1.log",
+      "sha256": "748574ccc1af1a2bc6108ea24be924607609e429a6622d3f9456d73fad0122cd"
+    },
+    {
+      "bytes": 674,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E02_arm_e02-no-appearance-heuristic.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-no-appearance-heuristic.attempt1.log",
+      "sha256": "455ce3caab79f1dd55943c06fea4d0e8b46f7d5f7abb695a52ade851f571c848"
+    },
+    {
+      "bytes": 668,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E02_arm_e02-no-appearance-iou.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-no-appearance-iou.attempt1.log",
+      "sha256": "31cf6645a629c7146e52da960114dcd283cd7e1a85f85fa720897898ff980c85"
+    },
+    {
+      "bytes": 680,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E02_arm_e02-selective-ambiguity-heuristic.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-selective-ambiguity-heuristic.attempt1.log",
+      "sha256": "8c306cc70047cd2a32a31e8b315df9e3f9a3b6f58b69cabf4ec75a59c1b9cd27"
+    },
+    {
+      "bytes": 672,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E02_arm_e02-uncertainty-heuristic.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E02_arm_e02-uncertainty-heuristic.attempt1.log",
+      "sha256": "707cf6d9a3611dfbf3483bdecb8f039ab9a6f47bdc020713db6affeb8c90f044"
+    },
+    {
+      "bytes": 672,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E03_arm_e03-d1-bce-full-corrected.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-bce-full-corrected.attempt1.log",
+      "sha256": "b2e9a6ab9b92fe545b644a21290ff10021ef21275a1c220e59091d9de0d33ea7"
+    },
+    {
+      "bytes": 666,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E03_arm_e03-d1-bce-full-raw.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-bce-full-raw.attempt1.log",
+      "sha256": "c0868367fa6d4d91a3b0cc340fa19dd1676cedc1ea2c74456463e2e1a1151a50"
+    },
+    {
+      "bytes": 677,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E03_arm_e03-d1-bce-selective-corrected.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-bce-selective-corrected.attempt1.log",
+      "sha256": "3250d33407c910823f128af3f7ae56fc96c437190549b3fdd99c6fc7cf270707"
+    },
+    {
+      "bytes": 671,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E03_arm_e03-d1-bce-selective-raw.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-bce-selective-raw.attempt1.log",
+      "sha256": "3decc860507640e83e58b9c30d5c2de173eaeae8ad92acf11bdc33ab4e78c5c2"
+    },
+    {
+      "bytes": 673,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E03_arm_e03-d1-rank-full-corrected.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-rank-full-corrected.attempt1.log",
+      "sha256": "4587a42f20a8f15ca687ba623ec38c54b18e70cbe133a19f3a066d7798f64ddc"
+    },
+    {
+      "bytes": 667,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E03_arm_e03-d1-rank-full-raw.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-rank-full-raw.attempt1.log",
+      "sha256": "3d44dd9019c719233e720a9b8366b84cbc8902bef65612e9333af1d08f7a7403"
+    },
+    {
+      "bytes": 678,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E03_arm_e03-d1-rank-selective-corrected.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-rank-selective-corrected.attempt1.log",
+      "sha256": "5148a00fd3ee9913af4a159a0e494f18c8ac0ebb9d36fc16d9755b5da2608a3a"
+    },
+    {
+      "bytes": 672,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E03_arm_e03-d1-rank-selective-raw.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E03_arm_e03-d1-rank-selective-raw.attempt1.log",
+      "sha256": "af30594f19edba6cf2f7fadc45eae17deb1d6d0ee1b5e1ac814ea5269a980bf7"
+    },
+    {
+      "bytes": 675,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E04_arm_e04-v2-window-full-corrected.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-full-corrected.attempt1.log",
+      "sha256": "1375488dd006f292af5a4ec6039eed1035552c7b139860f136911e8cb0db98e0"
+    },
+    {
+      "bytes": 669,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E04_arm_e04-v2-window-full-raw.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-full-raw.attempt1.log",
+      "sha256": "9ab3346944fbfa37367e807b149924ff8af7121452963db68c6aafb58ec70836"
+    },
+    {
+      "bytes": 680,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E04_arm_e04-v2-window-selective-corrected.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-selective-corrected.attempt1.log",
+      "sha256": "cfba7d4248ecc887585edf62310239a03c2c924ea992b107e75b34254fab3a2e"
+    },
+    {
+      "bytes": 0,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E04_arm_e04-v2-window-selective-raw.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-selective-raw.attempt1.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "bytes": 674,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E04_arm_e04-v2-window-selective-raw.attempt2.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E04_arm_e04-v2-window-selective-raw.attempt2.log",
+      "sha256": "80a4006a8c778259984da908f2aad72b3a003ec5c663ce3ba09f7257d14c3af7"
+    },
+    {
+      "bytes": 667,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E05_arm_e05-ambiguity-kalman.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-ambiguity-kalman.attempt1.log",
+      "sha256": "b9efbf31731788b8aa06ecbf9923b21b360c2520d8249ef22191376c37e8ae92"
+    },
+    {
+      "bytes": 676,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E05_arm_e05-ambiguity-motion-recovery.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-ambiguity-motion-recovery.attempt1.log",
+      "sha256": "e1f2e4c7ba6e2f959ebd30d37dc6df0301793aa14b45178924112a5160c6372e"
+    },
+    {
+      "bytes": 671,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E05_arm_e05-full-motion-recovery.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-full-motion-recovery.attempt1.log",
+      "sha256": "11756db7cb669d27262154d91ea872358be61079272e88f5e356d543255c48d4"
+    },
+    {
+      "bytes": 669,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E05_arm_e05-uncertainty-kalman.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-uncertainty-kalman.attempt1.log",
+      "sha256": "f028b297d865f13604dddbdd7eaf8f4885249bc75d5079bdbe2967490d81b694"
+    },
+    {
+      "bytes": 678,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E05_arm_e05-uncertainty-motion-recovery.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E05_arm_e05-uncertainty-motion-recovery.attempt1.log",
+      "sha256": "6eca3b729d0c79679ff8e45819a818552a270d60811262a84f6016418131b817"
+    },
+    {
+      "bytes": 663570,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E06_eval_A_real_det_real_tracker.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_eval_A_real_det_real_tracker.attempt1.log",
+      "sha256": "3b0292e04ba3d0f10b4baa7f44535fd539b7d1a296b8b07d97a1c9125c86105f"
+    },
+    {
+      "bytes": 675891,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E06_eval_B_gt_boxes_real_tracker.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_eval_B_gt_boxes_real_tracker.attempt1.log",
+      "sha256": "d995b273f1517afd8c1e71d6947fa2826d6fa7015f411c2c182090fad9a04d16"
+    },
+    {
+      "bytes": 661131,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E06_eval_C1_real_det_oracle_id_keep_fp.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_eval_C1_real_det_oracle_id_keep_fp.attempt1.log",
+      "sha256": "87f546dfc7869c7daf03a1c00a43e261a379a2d8552a891394a2d1d545453f61"
+    },
+    {
+      "bytes": 659619,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E06_eval_C2_real_det_oracle_id_drop_fp.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_eval_C2_real_det_oracle_id_drop_fp.attempt1.log",
+      "sha256": "cff81825d509ed7046406948f529c88a6d1836d02ddb6771de01868e12527dbd"
+    },
+    {
+      "bytes": 240,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E06_oracle_generate.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E06_oracle_generate.attempt1.log",
+      "sha256": "b81aa0a484fe40637ce9c347f3c025d55523943ab142578191002f6659e95942"
+    },
+    {
+      "bytes": 1046,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E07A_det_raw_cache.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07A_det_raw_cache.attempt1.log",
+      "sha256": "47112a3f7ed0438201f9160192e3080e9629c82c7a13cc46574ae14a7bb86c77"
+    },
+    {
+      "bytes": 1489,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E07B_det_standard_ap.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07B_det_standard_ap.attempt1.log",
+      "sha256": "a2968153da1dbd8e5d85c309d46e4876cd454fe6f85f50feeb64bb1b4e20f9ae"
+    },
+    {
+      "bytes": 377,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E07_0_prepare_det_dev_subset.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07_0_prepare_det_dev_subset.attempt1.log",
+      "sha256": "5085aa1669951655facd70792aaa51091452945afe2a464c82bc962be473e5f5"
+    },
+    {
+      "bytes": 849,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E07_0_prepare_det_dev_subset.attempt2.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07_0_prepare_det_dev_subset.attempt2.log",
+      "sha256": "190e667aea38ae3fe7eab1e8eb6895015095d6eee34dcc64ddc1f6a68b20f1c4"
+    },
+    {
+      "bytes": 849,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E07_0_prepare_det_dev_subset.attempt3.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07_0_prepare_det_dev_subset.attempt3.log",
+      "sha256": "190e667aea38ae3fe7eab1e8eb6895015095d6eee34dcc64ddc1f6a68b20f1c4"
+    },
+    {
+      "bytes": 659,
+      "license_and_retrieval": "Derived from BDD100K/server workspace; authorized private retrieval only.",
+      "reason": "large_or_non_public_artifact",
+      "relative_path": "watchdog/logs/E08_scientific_synthesis.attempt1.log",
+      "server_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E08_scientific_synthesis.attempt1.log",
+      "sha256": "1267e851c23b00ed5e6d4bfed46c9977cb7dda54010ac2fd1c7aa74b4f9a419f"
+    }
+  ],
+  "count": 186,
+  "protocol": "drivesense-v2_1-unuploaded-assets-v1"
+}

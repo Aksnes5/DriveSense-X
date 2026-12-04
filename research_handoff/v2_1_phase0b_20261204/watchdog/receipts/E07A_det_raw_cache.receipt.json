@@ -1,0 +1,39 @@
+{
+  "acceptance_verdict": {
+    "engineering_ok": true,
+    "engineering_status": "ENGINEERING_VALIDATED",
+    "metrics": {},
+    "reasons": [
+      "DET raw cache and pin exist"
+    ],
+    "scientific_status": "SCIENTIFIC_PASS"
+  },
+  "argv": [
+    "-m",
+    "drivesense",
+    "cache-detections",
+    "--config",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.det_eval.bound.json",
+    "--source",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/images",
+    "--source-kind",
+    "sequence",
+    "--output",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/det_val_dev_lowconf.cache.jsonl"
+  ],
+  "attempt": 1,
+  "code_sha256": "55849d1a50f747cb8811afd56672620a938bf6afd0b5e6dd68a687b7db441714",
+  "exit_code": 0,
+  "input_digests": {
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.det_eval.bound.json": "b1fb4534f09417206d84c4c5bb333390e8fca89c2d3c0a914de91bf168b24da9",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/weights/yolo11n.pt": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
+  },
+  "output_digests": {
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/det_val_dev_lowconf.cache.jsonl": "2b572b52505d5bc33f6a5a283a3da872199fd54948c142faf18e2717dd657d9a",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/det_val_dev_lowconf.cache.jsonl.pin.json": "018a9a8cd3179f55df74d049caec9251dd48119e2a6eba61395db123855ee96e"
+  },
+  "protocol": "drivesense-v2_1-task-receipt-v1",
+  "recorded_at": "2026-12-04T10:07:50.637645+00:00",
+  "task_fingerprint": "01c6d1d2250fc6b5bae3ba7d75b9b8920fbb04d20bd2ceaaaea82875c5538e93",
+  "task_id": "E07A_det_raw_cache"
+}

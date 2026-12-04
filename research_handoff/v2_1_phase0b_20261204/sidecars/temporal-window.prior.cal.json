@@ -1,0 +1,18 @@
+{
+  "bias": null,
+  "checkpoint_sha256": "5c87401be798d45d414461794bed9ac92a178ca6b3881614e531bf8d4f91fbad",
+  "exact_posterior_guarantee": false,
+  "fit_role": "train_analytic",
+  "has_auxiliary_losses": true,
+  "mode": "weighted_bce_prior_correction",
+  "negative_pairs": 2296,
+  "positive_pairs": 37704,
+  "positive_weight": 0.0608953957139826,
+  "protocol": "drivesense-association-calibration-v1",
+  "scale": null,
+  "source": "verified_training_manifest_sidecar",
+  "source_manifest_sha256": "e8cd68fea4934fb5759f8099f8ce7cc381b9647afc77494fe14d2f4a7c437ade",
+  "temperature": null,
+  "training_data_sha256": "d25b76ada1ce0b5939f777420ee9cc39a4f3f33354a0be4ddedda7e33d0f1b8b",
+  "training_objective": "weighted-bce-d1-window-v1"
+}

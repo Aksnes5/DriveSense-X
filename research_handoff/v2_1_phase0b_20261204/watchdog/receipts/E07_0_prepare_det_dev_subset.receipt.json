@@ -1,0 +1,36 @@
+{
+  "acceptance_verdict": {
+    "engineering_ok": true,
+    "engineering_status": "ENGINEERING_VALIDATED",
+    "metrics": {},
+    "reasons": [
+      "DET dev-only subset verified"
+    ],
+    "scientific_status": "SCIENTIFIC_PASS"
+  },
+  "argv": [
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/prepare_det_dev_subset.py",
+    "--images-dir",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/100k/val",
+    "--annotations",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/det_20/det_val.json",
+    "--split-policy",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+    "--output-dir",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset"
+  ],
+  "attempt": 1,
+  "code_sha256": "55849d1a50f747cb8811afd56672620a938bf6afd0b5e6dd68a687b7db441714",
+  "exit_code": 0,
+  "input_digests": {
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json": "eae1e49c93cf7188f36dfc31a81e9c766332215d889b3012b2a3dd735c149a26",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/det_20/det_val.json": "0824aafe6560e45da17372e2435f345597da269b8cfa54f0b052e0a51f69806c"
+  },
+  "output_digests": {
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset/det_dev_subset_manifest.json": "38b742e10daacae6618b56a23acf191501347784dc5e1a013ace53392d215092"
+  },
+  "protocol": "drivesense-v2_1-task-receipt-v1",
+  "recorded_at": "2026-12-04T10:07:42.586820+00:00",
+  "task_fingerprint": "7a249b708986d77389e1c4657f5ac929ea58fed5991bf0a4686af1f9e8319747",
+  "task_id": "E07_0_prepare_det_dev_subset"
+}

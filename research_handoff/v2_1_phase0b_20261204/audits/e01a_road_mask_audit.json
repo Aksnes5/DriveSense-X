@@ -1,0 +1,106 @@
+{
+  "manifest_evidence": {
+    "available": false,
+    "note": "No dataset/archive manifest found",
+    "vote": null
+  },
+  "protocol": "drivesense-v2_1-road-mask-readonly-audit-v2",
+  "splits": {
+    "train": {
+      "auxiliary_spatial_evidence_NOT_STANDALONE": {
+        "auxiliary_hint": "bdd100k-drivable-2018",
+        "bottom_30pct_road_fractions": {
+          "0": 0.7051500216013825,
+          "1": 0.21374413162442396,
+          "2": 0.08110584677419355
+        },
+        "top_20pct_dominant_id": 0,
+        "top_20pct_sky_fractions": {
+          "0": 1.0
+        }
+      },
+      "filename_examples": [
+        "0000f77c-6257be58.png",
+        "0000f77c-62c2a288.png",
+        "0000f77c-cb820c98.png",
+        "0001542f-5ce3cf52.png",
+        "0001542f-7c670be8.png"
+      ],
+      "ignore_255_fraction": 0.0,
+      "ignore_255_present": false,
+      "image_modes": {
+        "L": 100
+      },
+      "mask_dir": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/drivable/masks/train",
+      "pixel_fractions": {
+        "0": 0.8494280490451389,
+        "1": 0.10321310763888888,
+        "2": 0.047358843315972225
+      },
+      "primary_evidence": {
+        "filename_convention_vote": null,
+        "palette_evidence": {
+          "available": false,
+          "note": "No 3-entry PNG palette present (grayscale L mode or short palette)",
+          "vote": null
+        }
+      },
+      "sampled_files": 100,
+      "total_png_files": 70000,
+      "unexpected_class_ids": []
+    },
+    "val": {
+      "auxiliary_spatial_evidence_NOT_STANDALONE": {
+        "auxiliary_hint": "bdd100k-drivable-2018",
+        "bottom_30pct_road_fractions": {
+          "0": 0.6199683539746543,
+          "1": 0.2899780745967742,
+          "2": 0.09005357142857143
+        },
+        "top_20pct_dominant_id": 0,
+        "top_20pct_sky_fractions": {
+          "0": 0.9998875325520833,
+          "2": 0.00011246744791666667
+        }
+      },
+      "filename_examples": [
+        "b1c66a42-6f7d68ca.png",
+        "b1c81faa-3df17267.png",
+        "b1c81faa-c80764c5.png",
+        "b1c9c847-3bda4659.png",
+        "b1ca2e5d-84cf9134.png"
+      ],
+      "ignore_255_fraction": 0.0,
+      "ignore_255_present": false,
+      "image_modes": {
+        "L": 100
+      },
+      "mask_dir": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/drivable/masks/val",
+      "pixel_fractions": {
+        "0": 0.8159925998263889,
+        "1": 0.13079494357638888,
+        "2": 0.05321245659722222
+      },
+      "primary_evidence": {
+        "filename_convention_vote": null,
+        "palette_evidence": {
+          "available": false,
+          "note": "No 3-entry PNG palette present (grayscale L mode or short palette)",
+          "vote": null
+        }
+      },
+      "sampled_files": 100,
+      "total_png_files": 10000,
+      "unexpected_class_ids": []
+    }
+  },
+  "verdict": {
+    "auxiliary_spatial_hints": [
+      "bdd100k-drivable-2018"
+    ],
+    "evidence_grade": "ABSTAIN_AUXILIARY_ONLY_INSUFFICIENT",
+    "primary_votes": [],
+    "reason": "No manifest, palette, or 2018 filename primary evidence found; refusing to infer schema solely from top-row spatial pixels.",
+    "schema_decision": "ABSTAIN"
+  }
+}

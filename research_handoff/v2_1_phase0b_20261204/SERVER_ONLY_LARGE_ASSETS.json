@@ -1,0 +1,30 @@
+{
+  "policy": "No weights, datasets, caches, tracks JSONL, per-frame events, NPZ or videos in Git.",
+  "items": [
+    {
+      "path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/weights/yolo11n.pt",
+      "sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+      "reason": "model weights"
+    },
+    {
+      "path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+      "reason": "detection cache"
+    },
+    {
+      "path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k",
+      "reason": "BDD100K dataset (licence-restricted)"
+    },
+    {
+      "path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/handoff_phase0b/arms",
+      "reason": "full per-arm bundle, includes events JSONL (~42 MB)"
+    },
+    {
+      "path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle",
+      "reason": "oracle tracks JSONL"
+    },
+    {
+      "path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/refinement",
+      "reason": "mining NPZ/checkpoints"
+    }
+  ]
+}

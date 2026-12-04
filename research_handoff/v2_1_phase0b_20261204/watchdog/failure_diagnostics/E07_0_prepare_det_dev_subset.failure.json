@@ -1,0 +1,96 @@
+{
+  "affected_downstream_tasks": [
+    "E07A_det_raw_cache"
+  ],
+  "attempts": 3,
+  "command": [
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/repo/.venv/bin/python",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/prepare_det_dev_subset.py",
+    "--images-dir",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/100k/val",
+    "--annotations",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/det_20/det_val.json",
+    "--split-policy",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+    "--output-dir",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e07_det/dev_subset"
+  ],
+  "cwd": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b",
+  "exit_code": 1,
+  "failure_category": "ASSET_MISSING",
+  "git_sha": "3727cce57639c401a827cde60954463ea6835ee3",
+  "gpu_snapshot": {
+    "free_mib": 48539,
+    "index": 0,
+    "name": "NVIDIA RTX A6000",
+    "present": true,
+    "processes": [],
+    "total_mib": 49140,
+    "utilization_pct": 0,
+    "uuid": "GPU-66d83fcc-2695-33a7-33aa-af30b7e3d26d"
+  },
+  "independent_tasks_continue": true,
+  "local_source_fix_required": false,
+  "log_path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog/logs/E07_0_prepare_det_dev_subset.attempt3.log",
+  "protocol": "drivesense-v2_1-failure-diagnostic-v1",
+  "python_executable": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/repo/.venv/bin/python",
+  "recommended_action": "Provide missing asset or verified --overrides map; independent stages remain unblocked.",
+  "recommended_recovery_command": "bash scripts/phase0b/launch_phase0b_linux.sh <ASSET_ROOT> /media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b --retry-failed",
+  "recorded_at": "2026-12-04T07:48:11.412531+00:00",
+  "recovery_actions_taken": [
+    {
+      "attempt": 1,
+      "exit_code": 1,
+      "stalled_terminated": false
+    },
+    {
+      "attempt": 2,
+      "exit_code": 1,
+      "stalled_terminated": false
+    },
+    {
+      "attempt": 3,
+      "exit_code": 1,
+      "stalled_terminated": false
+    }
+  ],
+  "related_assets": {
+    "bdd_det_val_gt": {
+      "path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/det_20/det_val.json",
+      "sha256": "57d86fef70e7d064fa9d34b69e8840b7de50154ae0c66e7a5b244a7f097a4fb6",
+      "status": "RESOLVED"
+    },
+    "bdd_det_val_images": {
+      "path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/images/100k/val",
+      "sha256": null,
+      "status": "RESOLVED"
+    },
+    "split_policy": {
+      "path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+      "sha256": "eae1e49c93cf7188f36dfc31a81e9c766332215d889b3012b2a3dd735c149a26",
+      "status": "RESOLVED"
+    }
+  },
+  "stage": "E07",
+  "system_resources": {
+    "disk": {
+      "free_gb": 3841.79,
+      "path": "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/watchdog",
+      "total_gb": 7392.19
+    },
+    "ram": {
+      "available_gb": 88.92,
+      "total_gb": 93.98
+    }
+  },
+  "task_id": "E07_0_prepare_det_dev_subset",
+  "traceback_or_log_tail": "Traceback (most recent call last):\n  File \"/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/prepare_det_dev_subset.py\", line 187, in <module>\n    main()\n  File \"/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/prepare_det_dev_subset.py\", line 169, in main\n    manifest = prepare_det_dev_subset(\n               ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/worktrees/v2_1_phase0b/scripts/phase0b/prepare_det_dev_subset.py\", line 87, in prepare_det_dev_subset\n    raise ValueError(\nValueError: INSUFFICIENT_VERIFIED_DET_DEV_COVERAGE: Zero verified development DET images remain after excluding final/train/unverified samples. Supply a verified --video-map or mark E07 INCONCLUSIVE/ASSET_BLOCKED.",
+  "verdict": {
+    "engineering_ok": false,
+    "engineering_status": "EXECUTION_FAILED",
+    "reasons": [
+      "Non-zero exit code 1"
+    ],
+    "scientific_status": "INCONCLUSIVE"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "acceptance_verdict": {
+    "engineering_ok": true,
+    "engineering_status": "ENGINEERING_VALIDATED",
+    "metrics": {},
+    "reasons": [
+      "All 4 Oracle tracks generated"
+    ],
+    "scientific_status": "SCIENTIFIC_PASS"
+  },
+  "argv": [
+    "-m",
+    "drivesense.v2.oracle_diagnostic",
+    "--cache",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl",
+    "--ground-truth",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/raw/bdd100k/labels/box_track_20/val",
+    "--split-policy",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json",
+    "--role",
+    "development",
+    "--config",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json",
+    "--output-dir",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle"
+  ],
+  "attempt": 1,
+  "code_sha256": "55849d1a50f747cb8811afd56672620a938bf6afd0b5e6dd68a687b7db441714",
+  "exit_code": 0,
+  "input_digests": {
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/artifacts/cache/mot-val.cache.jsonl": "8d1c5be57d2142560702913b6588cf2db4e44f5cc7da31a09d50b822f032df81",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/data/prepared/sequence-policy.json": "eae1e49c93cf7188f36dfc31a81e9c766332215d889b3012b2a3dd735c149a26",
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/configs/mot.phase0b.bound.json": "d986467adcd5bcff68b33bd1fca1b1641069f86b08b53951f7934cb6e9b02cd3"
+  },
+  "output_digests": {
+    "/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense/runs/v2_1_phase0b/e06_oracle/oracle_summary.json": "a56344126ec9fbc077ad17fa61f5b021dea3834170a303d9b240ae0707eb0c30"
+  },
+  "protocol": "drivesense-v2_1-task-receipt-v1",
+  "recorded_at": "2026-12-04T07:46:38.277793+00:00",
+  "task_fingerprint": "7ab20beadaa330d1d3cc63f4086d7d5e3e449b361cc89e43df27b85e6e3df0bf",
+  "task_id": "E06_oracle_generate"
+}
