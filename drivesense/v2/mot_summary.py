@@ -6,10 +6,10 @@ from pathlib import Path
 from typing import Any
 
 from ..datasets.common import atomic_file, digest_file, read_json, write_json
-from ..evaluation import build_mot_summary
+from ..evaluation import MOT_SUMMARY_SCHEMA_VERSION, build_mot_summary
 
 
-MOT_REEXPORT_PROTOCOL = "drivesense-v2_1-mot-summary-reexport-v1"
+MOT_REEXPORT_PROTOCOL = "drivesense-v2_1-mot-summary-reexport-v2"
 
 CSV_COLUMNS = (
     "label",
@@ -59,17 +59,31 @@ CSV_COLUMNS = (
 
 
 def summarize_mot_file(path: Path, *, label: str | None = None) -> dict[str, Any]:
-    """Read an existing ``.mot.json`` file and return an explicit multi-metric summary row."""
+    """Read an existing ``.mot.json`` file and return an explicit schema-v2 multi-metric summary row.
+
+    Legacy schema-v1 or summary-less historical files are ALWAYS re-aggregated through ``build_mot_summary``
+    so buggy v1 category summaries are never reused; historical files without per-sequence super-classes
+    are explicitly marked ``UNRECOVERABLE_HISTORICAL_SCALARS_ONLY``.
+    """
     resolved = Path(path).resolve()
     payload = read_json(resolved)
     metrics = payload.get("metrics") or {}
-    summary = payload.get("summary") if isinstance(payload.get("summary"), dict) else build_mot_summary(metrics)
-    reinterpreted = "summary" not in payload
+    existing_summary = payload.get("summary")
+    has_v2_summary = isinstance(existing_summary, dict) and existing_summary.get("schema") == MOT_SUMMARY_SCHEMA_VERSION
+    ps = payload.get("per_sequence")
+    ps_status = (
+        "OFFICIAL_PER_SEQUENCE_COMBINED"
+        if isinstance(ps, dict) and ps and any("HUMAN" in v or "VEHICLE" in v for v in ps.values() if isinstance(v, dict))
+        else "UNRECOVERABLE_HISTORICAL_SCALARS_ONLY"
+    )
+    summary = existing_summary if has_v2_summary else build_mot_summary(metrics, per_sequence_superclass_status=ps_status)
+    reinterpreted = not has_v2_summary
     return {
         "label": label or resolved.stem,
         "source_file": resolved.name,
         "source_sha256": digest_file(resolved)["sha256"],
         "reinterpreted_from_existing_mot_json": reinterpreted,
+        "per_sequence_superclass_status": ps_status,
         **summary,
     }
 

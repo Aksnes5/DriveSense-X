@@ -1,6 +1,6 @@
 {
-  "protocol": "drivesense-v2_1-phase0b-test-receipts-v3",
-  "generated_at": "2026-12-03T18:40:00+00:00",
+  "protocol": "drivesense-v2_1-phase0b-test-receipts-v4",
+  "generated_at": "2026-12-04T02:36:00+00:00",
   "environment": {
     "os": "Windows 11",
     "cpu": "Intel Core Ultra 5 325",
@@ -8,53 +8,44 @@
     "pytest": "9.1.1",
     "gpu_available": false,
     "torch_installed": false,
-    "trackeval_installed": false,
-    "pycocotools_installed": false
+    "pycocotools_installed": false,
+    "pinned_trackeval_verified_via_scratch_pythonpath": {
+      "commit": "12c8791b303e0a0b50f753af204249e622d0281a",
+      "archive_sha256": "d8c191692095d900e781f3be9c11310518808156228f59df2ce01e40c943666c",
+      "executed_official_trackeval_tests": 2
+    }
   },
-  "pytest_full_suite": {
-    "command": "python -m pytest -q",
-    "passed": 588,
+  "pytest_full_suite_with_pinned_trackeval": {
+    "command": "PYTHONPATH=<verified_trackeval_12c8791b> python -m pytest -q",
+    "passed": 594,
     "failed": 0,
-    "skipped": 4,
+    "skipped": 3,
     "subtests_passed": 18,
-    "duration_seconds": 38.85,
-    "skipped_reason": "3 torch + 1 trackeval integration tests (SERVER_VALIDATION_PENDING)"
+    "duration_seconds": 59.58,
+    "skipped_reason": "3 torch integration tests only (0 trackeval tests skipped!)"
   },
-  "phase0b_verification_suites": {
-    "command": "python -m pytest tests/test_v2_1_scientific_gates.py tests/test_v2_1_blocking_closure.py tests/test_v2_1_phase0b_rehearsal.py -v",
-    "passed": 16,
-    "failed": 0,
-    "duration_seconds": 8.49,
-    "scientific_gate_counterexamples_passed": 18,
-    "scientific_gate_valid_positive_all_pass_verified": true,
-    "real_producer_schema_compatibility_verified": true,
-    "infrastructure_counterexamples_passed": 18,
-    "gpu_protection_scenarios_passed": 7,
-    "single_lifecycle_unattended_gpu_recovery_verified": true,
-    "hung_stall_teardown_vs_quiet_cpu_non_kill_verified": true
+  "trackeval_real_interface_suite": {
+    "file": "tests/test_trackeval_real_interface.py",
+    "tests_passed": 5,
+    "tests_failed": 0,
+    "section_7_adversarial_checks_passed": 20,
+    "real_historical_dev_mot_json_verified": 33,
+    "real_official_trackeval_micro_integration_passed": true,
+    "e08_full_call_chain_with_official_trackeval_passed": true
   },
   "dag_and_cli_audit": {
     "dag_protocol": "drivesense-v2_1-phase0b-dag-v3",
     "dag_tasks_total_with_e00b": 45,
-    "dag_tasks_without_e00b": 43,
     "cli_tasks_parsed_via_real_argparse": 45,
     "matrix_cases_resolved": 28,
     "strict_ab_pairs_passed": 8,
-    "e07_has_allow_unmapped_non_final_flag": false,
-    "e08_all_terminal_needs_count": 38,
-    "unresolved_placeholders": 0,
     "failures": []
   },
-  "static_checks": {
-    "phase0_and_v2_python_ast_files_ok": 66,
-    "phase0b_config_json_files_ok": 4,
-    "phase0_todos_fixmes_stubs": 0,
-    "launch_phase0b_linux_sh_lf_only": true
-  },
   "server_validation_pending": [
-    "PyTorch .pt checkpoint loading and CUDA inference (E00 torch tests, E01C .pt torch.load, E02-E05, E07A)",
-    "Official TrackEval and pycocotools evaluation (E00 trackeval test, E00B, E02-E05, E06_eval_*, E07B)",
-    "Live nvidia-smi GPU guard and Linux systemd-run/setsid+flock SSH persistence (scripts/phase0b/launch_phase0b_linux.sh)",
-    "Real BDD100K development-split quantitative outcomes against frozen Gates G1-G6 and DET keyframe video-ID alignment"
+    "Ubuntu server .venv preflight (E00_env_pytest with server-installed torch, trackeval, pycocotools)",
+    "PyTorch .pt loading and RTX A6000 CUDA inference (E01C, E02-E05, E07A)",
+    "Official pycocotools BDD DET AP (E07B) and real BDD100K DET val video-ID alignment",
+    "Live nvidia-smi GPU guard and Linux systemd-run/setsid+flock SSH persistence",
+    "Real BDD100K development-split quantitative outcomes against frozen Gates G1-G6"
   ]
 }

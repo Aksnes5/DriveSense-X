@@ -69,6 +69,13 @@ def _make_mot_payload(
     gt_v = tp_v + fn_v
     mota_h = 1.0 - (fp_h + fn_h + idsw_h) / max(gt_h, 1)
     mota_v = 1.0 - (fp_v + fn_v + 5) / max(gt_v, 1)
+    gt_all = gt_h + gt_v
+    tp_all, fp_all, fn_all, idsw_all = tp_h + tp_v, fp_h + fp_v, fn_h + fn_v, idsw_h + 5
+    mota_all = 1.0 - (fp_all + fn_all + idsw_all) / max(gt_all, 1)
+    deta_all = tp_all / max(tp_all + fp_all + fn_all, 1)
+    assa_all = (assa_h * tp_h + 0.52 * tp_v) / max(tp_all, 1)
+    hota_all = float(np.sqrt(max(0.0, deta_all * assa_all)))
+    idf1_all = (idf1_h * gt_h + 0.58 * gt_v) / max(gt_all, 1)
     metrics = {
         "pedestrian": {
             "HOTA": hota_h, "DetA": deta_h, "AssA": assa_h, "MOTA": mota_h,
@@ -85,6 +92,16 @@ def _make_mot_payload(
         "VEHICLE": {
             "HOTA": hota_v, "DetA": 0.60, "AssA": 0.52, "MOTA": mota_v,
             "IDSW": 5, "IDF1": 0.58, "TP": tp_v, "FP": fp_v, "FN": fn_v, "GT_Dets": gt_v,
+        },
+        "cls_comb_cls_av": {
+            "HOTA": 0.5 * (hota_h + hota_v), "DetA": 0.5 * (deta_h + 0.60), "AssA": 0.5 * (assa_h + 0.52),
+            "MOTA": 0.5 * (mota_h + mota_v), "IDF1": 0.5 * (idf1_h + 0.58),
+            "IDSW": idsw_all, "TP": tp_all, "FP": fp_all, "FN": fn_all, "GT_Dets": gt_all,
+        },
+        "cls_comb_det_av": {
+            "HOTA": hota_all, "DetA": deta_all, "AssA": assa_all,
+            "MOTA": mota_all, "IDF1": idf1_all,
+            "IDSW": idsw_all, "TP": tp_all, "FP": fp_all, "FN": fn_all, "GT_Dets": gt_all,
         },
     }
     summary = build_mot_summary(metrics)

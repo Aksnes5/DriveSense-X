@@ -255,25 +255,38 @@ def test_p05_trackeval_summary_id_none_fix_and_reexport(tmp_path):
     parsed = mot_ground_truth(row, 0, ids)
     assert len({lbl["id"] for lbl in parsed["labels"]}) == 2
 
-    # Verify extract_trackeval_stats + build_mot_summary compute macro & detection-weighted HOTA accurately.
+    # Verify extract_trackeval_stats + build_mot_summary read official cls_comb_cls_av / cls_comb_det_av without double counting.
     ped = extract_trackeval_stats({
         "HOTA": {"HOTA": np.array([0.2, 0.2]), "DetA": np.array([0.25]), "AssA": np.array([0.16]), "LocA": np.array([0.8])},
-        "CLEAR": {"MOTA": 0.10, "IDSW": 5, "CLR_TP": 10, "CLR_FP": 2, "CLR_FN": 10, "Frag": 3, "Dets": 20},
+        "CLEAR": {"MOTA": 0.10, "IDSW": 5, "CLR_TP": 10, "CLR_FP": 2, "CLR_FN": 10, "Frag": 3},
         "Identity": {"IDF1": 0.18, "IDTP": 9, "IDFP": 3, "IDFN": 11},
+        "Count": {"GT_Dets": 20, "Dets": 12, "GT_IDs": 2, "IDs": 2},
     })
     car = extract_trackeval_stats({
         "HOTA": {"HOTA": np.array([0.4, 0.4]), "DetA": np.array([0.50]), "AssA": np.array([0.32]), "LocA": np.array([0.85])},
-        "CLEAR": {"MOTA": 0.35, "IDSW": 2, "CLR_TP": 60, "CLR_FP": 5, "CLR_FN": 20, "Frag": 1, "Dets": 80},
+        "CLEAR": {"MOTA": 0.35, "IDSW": 2, "CLR_TP": 60, "CLR_FP": 5, "CLR_FN": 20, "Frag": 1},
         "Identity": {"IDF1": 0.42, "IDTP": 55, "IDFP": 10, "IDFN": 25},
+        "Count": {"GT_Dets": 80, "Dets": 65, "GT_IDs": 5, "IDs": 5},
     })
-    summary = build_mot_summary({"pedestrian": ped, "car": car, "HUMAN": ped, "VEHICLE": car})
+    det_av = {
+        "HOTA": 0.365, "DetA": 0.45, "AssA": 0.296, "MOTA": 0.30, "IDF1": 0.372,
+        "IDSW": 7, "TP": 70, "FP": 7, "FN": 30, "Frag": 4, "GT_Dets": 100,
+    }
+    cls_av = {
+        "HOTA": 0.30, "DetA": 0.375, "AssA": 0.24, "MOTA": 0.225, "IDF1": 0.30,
+        "IDSW": 7, "TP": 70, "FP": 7, "FN": 30, "Frag": 4, "GT_Dets": 100,
+    }
+    summary = build_mot_summary({
+        "pedestrian": ped, "car": car, "HUMAN": ped, "VEHICLE": car,
+        "cls_comb_cls_av": cls_av, "cls_comb_det_av": det_av,
+    })
+    assert summary["evaluated_classes"] == ["car", "pedestrian"]
     assert isclose(summary["HOTA_HUMAN"], 0.2)
     assert isclose(summary["HOTA_VEHICLE"], 0.4)
     assert isclose(summary["HOTA_CLASS_MACRO"], 0.3)
-    # Detection-weighted: (0.2*20 + 0.4*80) / 100 = 0.36
-    assert isclose(summary["HOTA_DETECTION_WEIGHTED"], 0.36)
+    assert isclose(summary["HOTA_DETECTION_WEIGHTED"], 0.365)
     assert summary["TP_ALL_CLASSES"] == 70 and summary["FP_ALL_CLASSES"] == 7 and summary["FN_ALL_CLASSES"] == 30
-    assert summary["Frag_ALL_CLASSES"] == 4 and summary["IDSW_ALL_CLASSES"] == 7
+    assert summary["Frag_ALL_CLASSES"] == 4 and summary["IDSW_ALL_CLASSES"] == 7 and summary["GT_Dets"] == 100
 
     # Historical .mot.json re-export preserves null for absent fields and writes LF-only CSV.
     hist = tmp_path / "hist.mot.json"

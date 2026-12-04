@@ -80,3 +80,13 @@ Verified in `tests/test_v2_1_scientific_gates.py` (within `16 passed in 8.49s` a
 | 18 | Missing raw output field (`feature_extraction_calls`) | Rejected (`engineering_ok == False`), never defaulted to `0` | **PASSED** |
 | **POS** | Valid positive complete fixture (`G1–G6`) | All `G1–G6 == PASS` and `phase1_decision == OPTION_C_FULL_GO` | **PASSED** |
 | **REAL** | Real producer functions (`build_mot_summary`, `audit_frame_pairs`, `evaluate_coco_protocol_numpy`, `run_real_detections_with_oracle_identity`, `events.sequence_metrics`, `run_common_state_random_counterfactual`, `motion_audit._summarize`) | 100% schema compatible with `acceptance.py` and `run_e08_synthesis.py` | **PASSED** |
+
+
+---
+
+## 5. Round-3 Real TrackEval Interface & Historical Artifact Regression Receipt (20 / 20 Passed)
+
+Verified in `tests/test_trackeval_real_interface.py` + `tests/test_workflow.py::test_pinned_trackeval_on_synthetic_sequence` with **actual SHA-verified official pinned TrackEval (`12c8791b`)** (`594 passed, 3 skipped, 18 subtests passed in 59.58s`):
+- **Layer 1 (33/33 real historical dev `.mot.json` files)**: Verified exact recovery of `core-quality-rank-r1/quality-full-heuristic.mot.json` (`HOTA_HUMAN=0.184304`, `HOTA_DETECTION_WEIGHTED=0.327734`, `HOTA_CLASS_MACRO=0.168196`, `IDSW_ALL_CLASSES=8946` without tripling, `unknown_categories_ignored=[]`, `all_class_count_cross_check_mismatches={}`).
+- **Layer 2 (Real official pinned TrackEval micro-integration)**: 6-sequence synthetic BDD100K dataset (perfect match, ID switch, FN, imbalanced pedestrian/rider on `seq_00`, `FP_ONLY_NO_GT` on `seq_05`, 6 empty classes) executed through `drivesense.evaluation.evaluate_mot()` producing schema-v2 `.mot.json` with exact official per-sequence `HUMAN` & `VEHICLE`.
+- **Layer 3 (Full E08 call chain)**: Real `evaluate_mot()` outputs passed `acceptance.py` (which rejects stale v1 schemas) -> `paired_sequence_bootstrap` (6 sequences including retained `seq_05` `FP_ONLY_NO_GT`) -> `run_e08_synthesis.py` -> `G2 == PASS`.

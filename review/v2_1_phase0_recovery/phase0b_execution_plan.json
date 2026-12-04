@@ -1,6 +1,9 @@
 {
-  "protocol": "drivesense-v2_1-phase0b-plan-v4",
+  "protocol": "drivesense-v2_1-phase0b-plan-v5",
   "dag_protocol": "drivesense-v2_1-phase0b-dag-v3",
+  "evaluator_schema_version": "drivesense-mot-eval-v2",
+  "mot_summary_schema_version": "drivesense-mot-summary-v2",
+  "pinned_trackeval_commit": "12c8791b303e0a0b50f753af204249e622d0281a",
   "gate_spec": "configs/phase0b/scientific_gates.v2_1.json",
   "pinned_historical_digests": "configs/phase0b/historical_asset_digests.json",
   "branch": "research/v2.1-phase0-recovery",

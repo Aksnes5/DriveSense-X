@@ -32,7 +32,7 @@ from drivesense.v2.equal_count_random import (
     EVIDENCE_LEVEL_FIXED_COUNT4,
     EVIDENCE_LEVEL_PLAN_ONLY,
 )
-from drivesense.v2.pareto import analyze_pareto, load_arms_from_run_dir, write_pareto_report
+from drivesense.v2.pareto import analyze_pareto, extract_mot_summary, load_arms_from_run_dir, write_pareto_report
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -140,20 +140,35 @@ def paired_sequence_bootstrap(
 
     deltas: list[float] = []
     valid_seqs: list[str] = []
+    missing_category_seqs: list[str] = []
     excluded_non_finite: list[str] = []
+    fp_only_no_gt_seqs: list[str] = []
+    empty_no_gt_no_pred_seqs: list[str] = []
     denom_mismatches: list[str] = []
     for seq in common:
-        c_cat = (control_per_seq[seq] or {}).get(category)
-        t_cat = (treatment_per_seq[seq] or {}).get(category)
-        cv = _finite(c_cat.get(metric)) if isinstance(c_cat, dict) else None
-        tv = _finite(t_cat.get(metric)) if isinstance(t_cat, dict) else None
+        c_row = control_per_seq[seq] or {}
+        t_row = treatment_per_seq[seq] or {}
+        c_cat = c_row.get(category)
+        t_cat = t_row.get(category)
+        if not isinstance(c_cat, dict) or not isinstance(t_cat, dict):
+            missing_category_seqs.append(seq)
+            continue
+        c_status = c_cat.get("support_status")
+        t_status = t_cat.get("support_status")
+        if c_status == "FP_ONLY_NO_GT" or t_status == "FP_ONLY_NO_GT":
+            fp_only_no_gt_seqs.append(seq)
+        if c_status == "EMPTY_NO_GT_NO_PRED" and t_status == "EMPTY_NO_GT_NO_PRED":
+            empty_no_gt_no_pred_seqs.append(seq)
+        cv = _finite(c_cat.get(metric))
+        tv = _finite(t_cat.get(metric))
         if cv is None or tv is None:
             excluded_non_finite.append(seq)
             continue
-        c_gt = _finite_int(c_cat.get("GT_Dets")) if isinstance(c_cat, dict) else None
-        t_gt = _finite_int(t_cat.get("GT_Dets")) if isinstance(t_cat, dict) else None
+        c_gt = _finite_int(c_cat.get("GT_Dets"))
+        t_gt = _finite_int(t_cat.get("GT_Dets"))
         if c_gt is not None and t_gt is not None and c_gt != t_gt:
             denom_mismatches.append(seq)
+        # FP_ONLY_NO_GT sequences are explicitly retained (NEVER silently dropped to inflate metrics!)
         deltas.append(tv - cv)
         valid_seqs.append(seq)
 
@@ -166,6 +181,8 @@ def paired_sequence_bootstrap(
     invalid_reasons: list[str] = []
     if scope_mismatch:
         invalid_reasons.append(f"sequence_scope_mismatch(only_ctrl={len(only_ctrl)},only_trt={len(only_trt)})")
+    if missing_category_seqs:
+        invalid_reasons.append(f"missing_per_sequence_category_{category}({len(missing_category_seqs)})")
     if excluded_non_finite:
         invalid_reasons.append(f"non_finite_or_missing_sequences({len(excluded_non_finite)})")
     if denom_mismatches:
@@ -178,6 +195,7 @@ def paired_sequence_bootstrap(
     if not deltas:
         return {
             "available": False,
+            "statistic_type": "sequence_equal_weight_paired_mean_delta",
             "statistically_valid_for_gate": False,
             "status": "INSUFFICIENT_SEQUENCES_INCONCLUSIVE",
             "invalid_reasons": invalid_reasons or ["zero_common_sequences"],
@@ -185,7 +203,10 @@ def paired_sequence_bootstrap(
             "min_sequences_required": int(min_sequences),
             "only_in_control_sequences": only_ctrl,
             "only_in_treatment_sequences": only_trt,
+            "missing_category_sequences": missing_category_seqs,
             "excluded_non_finite_sequences": excluded_non_finite,
+            "fp_only_no_gt_sequences": fp_only_no_gt_seqs,
+            "empty_no_gt_no_pred_sequences": empty_no_gt_no_pred_seqs,
             "gt_denominator_mismatch_sequences": denom_mismatches,
             "expected_dev_coverage": expected_cov,
             "missing_expected_dev_sequences": missing_expected[:20],
@@ -210,6 +231,7 @@ def paired_sequence_bootstrap(
     valid_for_gate = not invalid_reasons
     return {
         "available": True,
+        "statistic_type": "sequence_equal_weight_paired_mean_delta",
         "statistically_valid_for_gate": valid_for_gate,
         "status": "VALID" if valid_for_gate else "INSUFFICIENT_SEQUENCES_INCONCLUSIVE",
         "invalid_reasons": invalid_reasons,
@@ -217,7 +239,10 @@ def paired_sequence_bootstrap(
         "min_sequences_required": int(min_sequences),
         "only_in_control_sequences": only_ctrl,
         "only_in_treatment_sequences": only_trt,
+        "missing_category_sequences": missing_category_seqs,
         "excluded_non_finite_sequences": excluded_non_finite,
+        "fp_only_no_gt_sequences": fp_only_no_gt_seqs,
+        "empty_no_gt_no_pred_sequences": empty_no_gt_no_pred_seqs,
         "gt_denominator_mismatch_sequences": denom_mismatches,
         "expected_dev_coverage": expected_cov,
         "missing_expected_dev_sequences": missing_expected[:20],
@@ -454,7 +479,11 @@ def _collect_arm_artifacts(
             seen.add(aid)
             arms.append(arm)
             if mot_f.is_file():
-                mot_by_arm[aid] = read_json(mot_f)
+                raw_mot = read_json(mot_f)
+                # Always normalize summary through schema-v2 extract_mot_summary so historical or legacy-v1 files are accurate
+                raw_mot = dict(raw_mot)
+                raw_mot["summary"] = extract_mot_summary(raw_mot)
+                mot_by_arm[aid] = raw_mot
             ev_f = d / f"{aid}.events.json"
             if ev_f.is_file():
                 events_by_arm[aid] = read_json(ev_f)

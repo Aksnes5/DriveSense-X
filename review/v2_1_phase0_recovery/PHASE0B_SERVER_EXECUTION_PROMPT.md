@@ -59,7 +59,7 @@ bash scripts/phase0b/launch_phase0b_linux.sh \
   --max-retries 2
 ```
 This single-instance persistent launcher survives SSH disconnects and automatically executes the core Phase 0B `dag-v3` pipeline (43 core tasks, or 45 with optional `E00B`):
-- `E00`: full server `pytest` + JUnit XML semantic gate (`torch` & `trackeval` must NOT skip on GPU server).
+- `E00`: full server `pytest` + JUnit XML semantic gate (`torch` & `trackeval` — including `tests/test_trackeval_real_interface.py` micro-integration preflight — must NOT skip on GPU server; if `E00` fails, dependent formal tracking tasks are automatically blocked).
 - `E01A` (non-blocking): read-only road mask schema verification; online road feedback remains disabled.
 - `E01B`: MOT detection cache recall audit using bound tracker config thresholds & verified pin.
 - `E01C`: SHA-bound prior calibration sidecars for all 3 historical models (`d1-bce`, `d1-rank`, `v2-temporal-window`).

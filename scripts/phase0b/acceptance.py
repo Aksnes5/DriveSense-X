@@ -166,10 +166,18 @@ def validate_tracking_arm(task: dict[str, Any]) -> dict[str, Any]:
         reasons.append(f"Missing official TrackEval output {mot_path.name}")
         mot_summary = {}
     else:
+        from drivesense.evaluation import MOT_SUMMARY_SCHEMA_VERSION
+
         mot_data = read_json(mot_path)
         mot_summary = mot_data.get("summary") or {}
+        if mot_summary.get("schema") not in (None, MOT_SUMMARY_SCHEMA_VERSION):
+            reasons.append(f"Stale MOT summary schema {mot_summary.get('schema')!r}; expected {MOT_SUMMARY_SCHEMA_VERSION!r}")
         if mot_summary.get("HOTA_HUMAN") is None and mot_summary.get("HOTA_VEHICLE") is None:
             reasons.append("TrackEval summary missing HOTA_HUMAN and HOTA_VEHICLE")
+        ps = mot_data.get("per_sequence")
+        if isinstance(ps, dict) and ps:
+            if not any(isinstance(v, dict) and ("HUMAN" in v or "VEHICLE" in v) for v in ps.values()):
+                reasons.append("TrackEval per_sequence missing super-categories HUMAN/VEHICLE")
 
     enc_crops = res.get("encoded_crops")
     feat_calls = res.get("feature_extraction_calls")

@@ -330,6 +330,8 @@ def test_sections_6_8_10_11_12_13_14_15_all_remaining_counterexamples(tmp_path):
             "car": {"HOTA": 0.35, "DetA": 0.40, "AssA": 0.30, "MOTA": 0.25, "IDSW": 5, "IDF1": 0.35, "TP": 600, "FP": 80, "FN": 80, "GT_Dets": 680},
             "HUMAN": {"HOTA": hota_h, "DetA": 0.30, "AssA": 0.20, "MOTA": 0.10, "IDSW": 5, "IDF1": 0.25, "TP": 120, "FP": 30, "FN": 40, "GT_Dets": 160},
             "VEHICLE": {"HOTA": 0.35, "DetA": 0.40, "AssA": 0.30, "MOTA": 0.25, "IDSW": 5, "IDF1": 0.35, "TP": 600, "FP": 80, "FN": 80, "GT_Dets": 680},
+            "cls_comb_cls_av": {"HOTA": 0.5 * (hota_h + 0.35), "DetA": 0.35, "AssA": 0.25, "MOTA": 0.175, "IDSW": 10, "IDF1": 0.30, "TP": 720, "FP": 110, "FN": 120, "GT_Dets": 840},
+            "cls_comb_det_av": {"HOTA": 0.33 + 0.2 * (hota_h - 0.25), "DetA": 0.38, "AssA": 0.28, "MOTA": 0.22, "IDSW": 10, "IDF1": 0.33, "TP": 720, "FP": 110, "FN": 120, "GT_Dets": 840},
         }
         ps = {f"s{i}": {"HUMAN": {"HOTA": hota_h, "AssA": 0.2, "IDF1": 0.25, "GT_Dets": 32}, "VEHICLE": {"HOTA": 0.35, "GT_Dets": 136}} for i in range(5)}
         write_json(d / f"{aid}.mot.json", {"summary": build_mot_summary(m), "per_sequence": ps})

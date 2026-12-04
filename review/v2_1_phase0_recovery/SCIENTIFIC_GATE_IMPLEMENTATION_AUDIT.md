@@ -32,3 +32,14 @@ Inspecting the actual producer code (`drivesense/runtime.py`, `drivesense/evalua
 1. **`feature_extraction_calls` vs `encoder_calls`**: `drivesense/runtime.py:927` emits `"feature_extraction_calls"`, NOT `"encoder_calls"`. Previously `acceptance.py` and `pareto.py` only checked `"encoder_calls"`, which would have rejected every real server `no-appearance` arm. Both now read `"feature_extraction_calls"` first (and reject missing fields rather than defaulting to `0`).
 2. **`temporal_diagnostics.slice_counts.missing_with_history`**: `drivesense/runtime.py:837` nests `missing_with_history` inside `temporal_diagnostics["slice_counts"]`, NOT at top-level `missing_with_history_pairs`. Both `acceptance.py` and `run_e08_synthesis.py` now read the real nested key first.
 3. **`per_frame_excluding_acquisition_latency` & `events.py` nested episode schema**: `drivesense/v2/pareto.py` now reads `per_frame_excluding_acquisition_latency` and exports full TrackEval count fields (`TP/FP/FN/GT_Dets/MOTA_DETECTION_WEIGHTED`), and `run_e08_synthesis.py::summarize_road_events` now parses the real `drivesense/events.py` `newly_visible` / `occlusion_marked_reappearance` / `visibility_gap_reappearance` counts, denominators, and failure attributions.
+
+
+---
+
+## 3. Round-3 Real TrackEval Interface & Per-Sequence Super-Category Alignment
+
+Added and verified end-to-end with **actual official pinned TrackEval (`12c8791b`)** and **all 33 real historical dev `.mot.json` files** (`tests/test_trackeval_real_interface.py`, full suite `594 passed, 3 skipped, 18 subtests passed in 59.58s`):
+- Strict `BDD_ORDINARY_CLASSES` allowlist in `drivesense/evaluation.py::classify_trackeval_categories()` eliminates double-counting of `cls_comb_cls_av`, `cls_comb_det_av`, `HUMAN`, `VEHICLE`, `BIKE`, aliases, and unknown keys.
+- `build_mot_summary()` bumped to `drivesense-mot-summary-v2`; reads official `cls_comb_cls_av` & `cls_comb_det_av` directly and refuses scalar GT-weighting fabrication (`None` if absent).
+- `build_per_sequence_metrics()` invokes official TrackEval `combine_classes_det_averaged()` on every sequence before scalar compression so `paired_sequence_bootstrap()` receives real official per-sequence `HUMAN` & `VEHICLE` metrics while retaining `FP_ONLY_NO_GT` sequences and tagging `statistic_type = "sequence_equal_weight_paired_mean_delta"`.
+- `acceptance.py` and `pareto.py` reject/re-derive stale `drivesense-mot-summary-v1` summaries; full traceability in `review/v2_1_phase0_recovery/TRACKEVAL_REAL_INTERFACE_CLOSURE.md`.

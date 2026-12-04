@@ -100,10 +100,12 @@ def compute_pareto_status(arms: list[dict[str, Any]], objectives: tuple[tuple[st
 def extract_mot_summary(mot_payload: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(mot_payload, dict):
         return {}
-    if isinstance(mot_payload.get("summary"), dict):
-        return dict(mot_payload["summary"])
-    from ..evaluation import build_mot_summary
+    from ..evaluation import MOT_SUMMARY_SCHEMA_VERSION, build_mot_summary
 
+    existing = mot_payload.get("summary")
+    if isinstance(existing, dict):
+        if existing.get("schema") == MOT_SUMMARY_SCHEMA_VERSION or not mot_payload.get("metrics"):
+            return dict(existing)
     return build_mot_summary(mot_payload.get("metrics") or {})
 
 
