@@ -1,85 +1,100 @@
-# Phase 0B Server Execution Prompt (Final Copy-Paste Ready — Zero Server Code Edits Required)
+# DriveSense-X V2.1 Phase 0B — Zero-Server-Agent Minimal Execution Runbook (Ubuntu RTX A6000)
 
-> **Usage**: Replace `<LATEST_PUSHED_SHA>` with the final pushed SHA on `research/v2.1-phase0-recovery` reported in the final delivery message, then copy the block below verbatim to the Ubuntu RTX A6000 server agent.
-
-```markdown
-# DriveSense-X V2.1 — Phase 0B Automated Server Execution (Ubuntu RTX A6000)
-
-## Scope & Hard Boundaries
-You are executing **Phase 0B (Development Split Only)** using fully pre-built, pre-audited automation on branch `research/v2.1-phase0-recovery`.
-
-- **DO NOT** write or edit algorithms, CLIs, matrices, Oracle scripts, DET evaluators, calibration sidecar scripts, acceptance validators, scientific gate rules (`configs/phase0b/scientific_gates.v2_1.json`), or Watchdog code.
-- **DO NOT** pass `--allow-unpinned-synthetic` on the server; `scripts/phase0b/run_phase0b.py` enforces the 13 pinned historical SHA-256 digests in `configs/phase0b/historical_asset_digests.json` automatically.
-- **DO NOT** pass `--allow-unmapped-non-final` to DET subset preparation. If BDD DET val keyframes lack verified development video IDs (no `det_video_map`), let `E07` fail closed as `INSUFFICIENT_VERIFIED_DET_DEV_COVERAGE` while all other stages (`E00–E06`, `E08`) continue cleanly.
-- **DO NOT** kill or disturb any other research process (e.g. VideoLLaMA2) on the GPU. The Watchdog detects occupied GPUs (including 0% util holding VRAM), runs independent CPU tasks immediately, waits on an 1800s recheck cadence, and auto-resumes GPU tasks unattended when the GPU frees up.
-- **DO NOT** run on the `final` split (`final` remains strictly locked) or launch Phase 1 training automatically (E08 decisions are strictly advisory).
-- **DO NOT** modify any historical `.pt` checkpoint, `final-seal.json`, historical results, or `main`.
+> **Zero Server AI Agent Tokens Required**: The Ubuntu A6000 server runs purely deterministic Bash + Python + systemd/setsid + Watchdog. No Codex, Claude Code, or LLM Agent needs to stay online on the server. All diagnosis, patching, and scientific reporting are performed locally on the Windows laptop using `scripts/phase0b/remote_ctl.py` and `scripts/phase0b/analyze_handoff.py`.
 
 ---
 
-## Step 1 — Checkout Exact Commit
+## A. Server-Side 3-Step Execution (Copy-Paste Ready — Zero Code Edits)
+
+### Step 1 — Checkout Exact Verified Commit
 ```bash
 git fetch origin
 git checkout research/v2.1-phase0-recovery
 git pull --ff-only origin research/v2.1-phase0-recovery
-git rev-parse HEAD
+export EXPECTED_SHA="$(git rev-parse HEAD)"
+echo "HEAD=$EXPECTED_SHA"
 ```
-Confirm `HEAD` matches the exact delivered commit SHA (`<LATEST_PUSHED_SHA>`).
+Confirm `HEAD` matches the exact delivered SHA reported in the final delivery message.
 
-## Step 2 — Set Server Asset Root & Fresh Output Directory
+### Step 2 — Set Paths & Run Zero-Sudo Auto-Preflight (Git SHA + `.venv` + Disk + GPU + TrackEval Micro-Integration + Asset SHA Binding + Dry-Run)
 ```bash
 export ASSET_ROOT=/media/bn/37b77782-9321-42a0-8a20-f53b4ec9179d1/xyl/drivesense
 export PHASE0B_OUT="$ASSET_ROOT/runs/v2_1_phase0b"
-```
-*(Optional overrides via `--overrides overrides.json` ONLY for non-canonical file paths or optional inputs: `det_video_map`, `historical_v2_tracks`, `motion_audit_json`, `equal_count_random_json`.)*
 
-## Step 3 — Run Preflight Dry-Run (Pinned Historical SHA Binding + 45-Task Real CLI Parse + 8-Pair Strict A/B Audit)
-```bash
-python3 scripts/phase0b/run_phase0b.py \
-  --asset-root "$ASSET_ROOT" \
-  --output-dir "$PHASE0B_OUT" \
-  --device cuda:0 \
-  --gpu-index 0 \
-  --min-free-mib 4096 \
-  --dry-run
+bash scripts/phase0b/server_preflight.sh \
+  "$ASSET_ROOT" \
+  "$PHASE0B_OUT" \
+  "$EXPECTED_SHA" \
+  --device cuda:0 --gpu-index 0 --min-free-mib 4096
 ```
-Confirm `"status": "DRY_RUN_READY"`, `"audit.passed": true`, and review `$PHASE0B_OUT/resolved_assets.json`.
+*(Optional: append `--overrides /path/to/overrides.json` only if any asset lives outside its canonical path or to supply optional `det_video_map` / `historical_v2_tracks` / `motion_audit_json` / `equal_count_random_json`.)*
 
-## Step 4 — Launch Single-Instance Persistent Supervised Phase 0B Execution (E00 → E08)
+### Step 3 — Launch Single-Instance Persistent Unattended Execution (Survives SSH Disconnect)
 ```bash
 bash scripts/phase0b/launch_phase0b_linux.sh \
   "$ASSET_ROOT" \
   "$PHASE0B_OUT" \
-  --device cuda:0 \
-  --gpu-index 0 \
-  --min-free-mib 4096 \
+  --device cuda:0 --gpu-index 0 --min-free-mib 4096 \
   --health-check-seconds 300 \
   --full-inspection-seconds 1800 \
   --external-recheck-seconds 1800 \
   --max-retries 2
 ```
-This single-instance persistent launcher survives SSH disconnects and automatically executes the core Phase 0B `dag-v3` pipeline (43 core tasks, or 45 with optional `E00B`):
-- `E00`: full server `pytest` + JUnit XML semantic gate (`torch` & `trackeval` — including `tests/test_trackeval_real_interface.py` micro-integration preflight — must NOT skip on GPU server; if `E00` fails, dependent formal tracking tasks are automatically blocked).
-- `E01A` (non-blocking): read-only road mask schema verification; online road feedback remains disabled.
-- `E01B`: MOT detection cache recall audit using bound tracker config thresholds & verified pin.
-- `E01C`: SHA-bound prior calibration sidecars for all 3 historical models (`d1-bce`, `d1-rank`, `v2-temporal-window`).
-- `E02` (11 independent per-arm tasks): `0%`, Protocol-A `cap2/cap4/cap6/cap12-uncertainty`, `100%`, `ambiguity`, `historical-value` (strictly `runs/v2/value.json`), and `fixed-count4-random`.
-- `E03` (8 independent per-arm tasks): D1 BCE & D1 Rank strict A/B (`full`/`selective` × `raw`/`corrected`).
-- `E04` (4 independent per-arm tasks): V2 Temporal Window strict 2×2 (`full`/`selective` × `raw`/`corrected`).
-- `E05` (5 independent per-arm tasks): motion recovery joint matrix (`ambiguity`/`uncertainty` × `kalman`/`motion-recovery` + `full-motion-recovery`).
-- `E06` (5 tasks): Oracle generation (`A`, `B`, `C1 keep-FP`, `C2 drop-FP`) + 4 official TrackEval `drivesense evaluate-mot` runs.
-- `E07` (3 tasks): strictly verified dev-only DET subset (`E07_0`, zero unmapped/final images) -> low-conf `0.001` cache (`E07A`) -> official `pycocotools` BDD DET AP (`E07B`).
-- `E08`: waits for ALL 38 upstream evidence producers (`all_terminal_needs`), reads ONLY `engineering_ok` receipt-verified artifacts, executes machine-readable frozen gates `G1–G6` (`configs/phase0b/scientific_gates.v2_1.json`), emits granular advisory Phase 1 decisions, road-event diagnostics (`OFFLINE_FRAME_DIAGNOSTIC_NOT_PACED_DEADLINE_SERVICE`), `PHASE1_GO_NOGO_REPORT.md`, `PHASE0B_SUMMARY_ZH.md`, and atomically packages & verifies `handoff_phase0b/`.
+Once launched, **you may disconnect SSH immediately**. Without any AI Agent online, the Watchdog automatically executes:
+`E00 (pytest + TrackEval gate)` -> `E01A/B/C` -> `E02–E05` (28 independent per-arm tasks) -> `E06` (Oracle + 4 official TrackEval runs) -> `E07` (strict dev-only DET AP) -> `E08` (all-terminal receipt-verified frozen `G1–G6` synthesis) -> atomic verified `handoff_phase0b/`.
+- Foreign GPU jobs (e.g., VideoLLaMA2, UARCap, Legal RAG) are **never** disturbed; Watchdog runs CPU tasks immediately, re-checks GPU every 1800s, and auto-resumes GPU tasks when free VRAM `>= 4096 MiB` and no foreign compute process holds the GPU.
+- Any terminal failure writes `watchdog/failure_diagnostics/<task_id>.failure.json` (with failure classification, traceback tail, GPU/RAM/disk state, and `local_source_fix_required` flag) while continuing all independent tasks.
 
-*(Explicitly deferred outside Phase 0B core DAG: live 5 Hz / 150 ms paced deadline replay, optional G5B held-out conditional motion audit, optional full-sequence closed-loop equal-count random rollout, and Phase 2 KITTI external validity.)*
+---
 
-## Step 5 — Monitor Progress & Resume Cleanly If Needed
+## B. Server-Side Operational Commands (All Verified Entrypoints)
+
 ```bash
-cat "$PHASE0B_OUT/watchdog/watchdog_state.json"
-tail -n 40 "$PHASE0B_OUT/watchdog/launcher.log"
-```
-- If a task later completes on `--retry-failed` (e.g., after supplying a `det_video_map` or GPU recovery), `E08` automatically invalidates via receipt fingerprint and re-synthesizes with the new evidence.
+# Status check (launcher state + DAG task status counts)
+bash scripts/phase0b/launch_phase0b_linux.sh --status "$PHASE0B_OUT"
 
-## Step 6 — Return Compact Verified Handoff Bundle
-Once `$PHASE0B_OUT/phase0b_run_summary.json` completes, return `$PHASE0B_OUT/handoff_phase0b/` (contains ONLY compact `.json`/`.csv`/`.xml`/`.md` receipts + `HANDOFF_MANIFEST.json` independent SHA-256 table + `UNUPLOADED_LARGE_ASSETS.json`; scanned for secrets; 5 MiB per-file cap; NO `.pt`, `.npz`, or `.jsonl` files).
+# Tail launcher or task logs
+tail -n 50 "$PHASE0B_OUT/watchdog/launcher.log"
+
+# Safe stop (stops ONLY DriveSense-X's own unit/PID; never touches foreign GPU projects)
+bash scripts/phase0b/launch_phase0b_linux.sh --stop "$PHASE0B_OUT"
+
+# Checkpointed resume / retry failed tasks (content-addressed receipts reuse intact arms)
+bash scripts/phase0b/launch_phase0b_linux.sh \
+  "$ASSET_ROOT" "$PHASE0B_OUT" \
+  --device cuda:0 --gpu-index 0 --min-free-mib 4096 \
+  --health-check-seconds 300 --full-inspection-seconds 1800 \
+  --external-recheck-seconds 1800 --max-retries 2 --retry-failed
+
+# Package compact handoff bundle manually at any time (even on partial/failure handoff)
+python3 scripts/phase0b/run_phase0b.py --output-dir "$PHASE0B_OUT" --package-only
+```
+
+---
+
+## C. Windows Laptop Remote Control & Read-Only Local Analysis (Zero Server Tokens)
+
+Use `~/.ssh/config` host alias (e.g., `a6000`) or a local **gitignored** profile JSON (never store plaintext passwords):
+
+```powershell
+# Read-only monitoring from Windows (uses system OpenSSH, zero server tokens)
+python scripts/phase0b/remote_ctl.py status      --host a6000 --remote-repo /path/to/repo --remote-output-dir /path/to/v2_1_phase0b
+python scripts/phase0b/remote_ctl.py gpu         --host a6000 --remote-repo /path/to/repo --remote-output-dir /path/to/v2_1_phase0b
+python scripts/phase0b/remote_ctl.py tasks       --host a6000 --remote-repo /path/to/repo --remote-output-dir /path/to/v2_1_phase0b
+python scripts/phase0b/remote_ctl.py logs        --host a6000 --remote-repo /path/to/repo --remote-output-dir /path/to/v2_1_phase0b --tail-lines 60
+python scripts/phase0b/remote_ctl.py failures    --host a6000 --remote-repo /path/to/repo --remote-output-dir /path/to/v2_1_phase0b
+python scripts/phase0b/remote_ctl.py inspections --host a6000 --remote-repo /path/to/repo --remote-output-dir /path/to/v2_1_phase0b
+python scripts/phase0b/remote_ctl.py metrics     --host a6000 --remote-repo /path/to/repo --remote-output-dir /path/to/v2_1_phase0b
+
+# Pull compact handoff bundle (<=5 MiB/file receipts only; NO .pt/.npz/.jsonl)
+python scripts/phase0b/remote_ctl.py pull-handoff --host a6000 --remote-repo /path/to/repo --remote-output-dir /path/to/v2_1_phase0b --local-dest D:\adrive\review\server_handoff
+
+# Run read-only local scientific analysis on Windows (comparison CSV, ablation deltas, frozen gate recheck, MD report)
+python scripts/phase0b/analyze_handoff.py --handoff-dir D:\adrive\review\server_handoff\handoff_phase0b --output-dir D:\adrive\review\local_analysis
+
+# Mutating remote actions strictly require explicit --confirm-remote-exec (only after user authorization)
+python scripts/phase0b/remote_ctl.py preflight --host a6000 --remote-repo /path/to/repo --remote-asset-root /path/to/drivesense --remote-output-dir /path/to/v2_1_phase0b --confirm-remote-exec
+python scripts/phase0b/remote_ctl.py start     --host a6000 --remote-repo /path/to/repo --remote-asset-root /path/to/drivesense --remote-output-dir /path/to/v2_1_phase0b --confirm-remote-exec
+python scripts/phase0b/remote_ctl.py resume    --host a6000 --remote-repo /path/to/repo --remote-asset-root /path/to/drivesense --remote-output-dir /path/to/v2_1_phase0b --confirm-remote-exec
+python scripts/phase0b/remote_ctl.py stop      --host a6000 --remote-repo /path/to/repo --remote-output-dir /path/to/v2_1_phase0b --confirm-remote-exec
 ```

@@ -10,8 +10,12 @@
   "base_commit": "454f8a4bbf1275e0fa6af3874a6c264409747136",
   "target_hardware": "Ubuntu RTX A6000",
   "per_arm_granularity": true,
+  "zero_server_ai_agent_required": true,
+  "server_preflight_script": "bash scripts/phase0b/server_preflight.sh <ASSET_ROOT> <PHASE0B_OUT> <EXPECTED_SHA> --device cuda:0 --gpu-index 0 --min-free-mib 4096",
   "single_entrypoint": "python3 scripts/phase0b/run_phase0b.py --asset-root <ASSET_ROOT> --output-dir <PHASE0B_OUT> --device cuda:0 --gpu-index 0 --min-free-mib 4096 --health-check-seconds 300 --full-inspection-seconds 1800 --external-recheck-seconds 1800",
   "persistent_linux_launcher": "bash scripts/phase0b/launch_phase0b_linux.sh <ASSET_ROOT> <PHASE0B_OUT> --device cuda:0 --gpu-index 0 --min-free-mib 4096 --health-check-seconds 300 --full-inspection-seconds 1800 --external-recheck-seconds 1800",
+  "windows_remote_controller": "python scripts/phase0b/remote_ctl.py <status|gpu|tasks|logs|failures|metrics|inspections|pull-handoff> --host <SSH_HOST> --remote-repo <REPO> --remote-output-dir <OUT>",
+  "windows_local_analyzer": "python scripts/phase0b/analyze_handoff.py --handoff-dir <LOCAL_HANDOFF> --output-dir <LOCAL_ANALYSIS>",
   "allowed_split_roles": ["development"],
   "locked_split_roles": ["final"],
   "disabled_by_default": [

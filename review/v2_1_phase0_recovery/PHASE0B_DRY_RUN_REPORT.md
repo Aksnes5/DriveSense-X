@@ -90,3 +90,13 @@ Verified in `tests/test_trackeval_real_interface.py` + `tests/test_workflow.py::
 - **Layer 1 (33/33 real historical dev `.mot.json` files)**: Verified exact recovery of `core-quality-rank-r1/quality-full-heuristic.mot.json` (`HOTA_HUMAN=0.184304`, `HOTA_DETECTION_WEIGHTED=0.327734`, `HOTA_CLASS_MACRO=0.168196`, `IDSW_ALL_CLASSES=8946` without tripling, `unknown_categories_ignored=[]`, `all_class_count_cross_check_mismatches={}`).
 - **Layer 2 (Real official pinned TrackEval micro-integration)**: 6-sequence synthetic BDD100K dataset (perfect match, ID switch, FN, imbalanced pedestrian/rider on `seq_00`, `FP_ONLY_NO_GT` on `seq_05`, 6 empty classes) executed through `drivesense.evaluation.evaluate_mot()` producing schema-v2 `.mot.json` with exact official per-sequence `HUMAN` & `VEHICLE`.
 - **Layer 3 (Full E08 call chain)**: Real `evaluate_mot()` outputs passed `acceptance.py` (which rejects stale v1 schemas) -> `paired_sequence_bootstrap` (6 sequences including retained `seq_05` `FP_ONLY_NO_GT`) -> `run_e08_synthesis.py` -> `G2 == PASS`.
+
+
+---
+
+## 6. Round-4 Zero-Server-Agent Ops & Windows Remote/Analysis Receipts
+
+Verified in `tests/test_v2_1_zero_agent_ops.py` (4/4 passed):
+- `server_env_check.py`: blocks on Git SHA mismatch / insufficient disk / missing required GPU deps while treating external GPU occupancy as a transient warning (Watchdog waits unattended).
+- `watchdog.py`: deterministic 12-class failure diagnosis writes `watchdog/failure_diagnostics/<tid>.failure.json` (incl. `LOCAL_SOURCE_FIX_REQUIRED`, traceback tail, GPU/RAM/disk, affected downstream tasks) while independent sibling tasks continue; rich 1800s snapshot records task counts, resources, receipts, and handoff status.
+- `remote_ctl.py` & `analyze_handoff.py`: OpenSSH stdlib-only controller refuses plaintext credentials and enforces `--confirm-remote-exec` on mutating actions; local read-only analyzer produces LF-only `comparison_table.csv`, `ablation_deltas.md`, `local_gate_recheck.json`, and `local_analysis_report.md` without modifying server artifacts.

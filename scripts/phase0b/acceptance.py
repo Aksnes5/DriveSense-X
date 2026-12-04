@@ -170,8 +170,8 @@ def validate_tracking_arm(task: dict[str, Any]) -> dict[str, Any]:
 
         mot_data = read_json(mot_path)
         mot_summary = mot_data.get("summary") or {}
-        if mot_summary.get("schema") not in (None, MOT_SUMMARY_SCHEMA_VERSION):
-            reasons.append(f"Stale MOT summary schema {mot_summary.get('schema')!r}; expected {MOT_SUMMARY_SCHEMA_VERSION!r}")
+        if mot_summary.get("schema") != MOT_SUMMARY_SCHEMA_VERSION:
+            reasons.append(f"Stale MOT summary schema (missing or outdated): {mot_summary.get('schema')!r}; expected {MOT_SUMMARY_SCHEMA_VERSION!r}")
         if mot_summary.get("HOTA_HUMAN") is None and mot_summary.get("HOTA_VEHICLE") is None:
             reasons.append("TrackEval summary missing HOTA_HUMAN and HOTA_VEHICLE")
         ps = mot_data.get("per_sequence")

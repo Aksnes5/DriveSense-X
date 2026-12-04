@@ -604,11 +604,14 @@ def build_mot_summary(
     )
 
     gt_all = _all_class_int("GT_Dets")
+    missing_ordinary = sorted(BDD_ORDINARY_CLASS_SET - set(ordinary))
     summary = {
         "schema": MOT_SUMMARY_SCHEMA_VERSION,
         "evaluated_classes": sorted(ordinary),
         "category_audit": {
             "ordinary_classes_present": sorted(ordinary),
+            "ordinary_classes_complete": len(missing_ordinary) == 0,
+            "missing_ordinary_classes": missing_ordinary,
             "super_categories_present": sorted(supers),
             "class_macro_keys_present": sorted(parts["class_macro"]),
             "det_weighted_keys_present": sorted(parts["det_weighted"]),

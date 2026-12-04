@@ -1,6 +1,6 @@
 {
-  "protocol": "drivesense-v2_1-phase0b-test-receipts-v4",
-  "generated_at": "2026-12-04T02:36:00+00:00",
+  "protocol": "drivesense-v2_1-phase0b-test-receipts-v5",
+  "generated_at": "2026-12-04T03:32:30+00:00",
   "environment": {
     "os": "Windows 11",
     "cpu": "Intel Core Ultra 5 325",
@@ -17,21 +17,19 @@
   },
   "pytest_full_suite_with_pinned_trackeval": {
     "command": "PYTHONPATH=<verified_trackeval_12c8791b> python -m pytest -q",
-    "passed": 594,
+    "passed": 598,
     "failed": 0,
     "skipped": 3,
     "subtests_passed": 18,
-    "duration_seconds": 59.58,
-    "skipped_reason": "3 torch integration tests only (0 trackeval tests skipped!)"
+    "duration_seconds": 103.80,
+    "skipped_reason": "3 torch integration tests only (0 trackeval tests skipped)"
   },
-  "trackeval_real_interface_suite": {
-    "file": "tests/test_trackeval_real_interface.py",
-    "tests_passed": 5,
+  "zero_agent_ops_suite": {
+    "file": "tests/test_v2_1_zero_agent_ops.py",
+    "tests_passed": 4,
     "tests_failed": 0,
-    "section_7_adversarial_checks_passed": 20,
-    "real_historical_dev_mot_json_verified": 33,
-    "real_official_trackeval_micro_integration_passed": true,
-    "e08_full_call_chain_with_official_trackeval_passed": true
+    "shell_scripts_lf_only": ["scripts/phase0b/server_preflight.sh", "scripts/phase0b/launch_phase0b_linux.sh"],
+    "secret_hits": 0
   },
   "dag_and_cli_audit": {
     "dag_protocol": "drivesense-v2_1-phase0b-dag-v3",
@@ -42,10 +40,10 @@
     "failures": []
   },
   "server_validation_pending": [
-    "Ubuntu server .venv preflight (E00_env_pytest with server-installed torch, trackeval, pycocotools)",
-    "PyTorch .pt loading and RTX A6000 CUDA inference (E01C, E02-E05, E07A)",
-    "Official pycocotools BDD DET AP (E07B) and real BDD100K DET val video-ID alignment",
-    "Live nvidia-smi GPU guard and Linux systemd-run/setsid+flock SSH persistence",
-    "Real BDD100K development-split quantitative outcomes against frozen Gates G1-G6"
+    "Ubuntu server .venv preflight via bash scripts/phase0b/server_preflight.sh (torch, CUDA, server trackeval, pycocotools)",
+    "Live Linux systemd-run --user / setsid+flock persistence & SSH disconnect survival",
+    "Live OpenSSH connectivity via scripts/phase0b/remote_ctl.py against real Ubuntu A6000 host",
+    "Live nvidia-smi GPU protection against real competing workloads (e.g. VideoLLaMA2, UARCap, Legal RAG)",
+    "Real BDD100K development-split GPU inference, asset SHA matching, and quantitative G1-G6 adjudication"
   ]
 }

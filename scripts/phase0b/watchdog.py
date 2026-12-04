@@ -417,6 +417,102 @@ class SingleInstanceLock:
 
 
 # ---------------------------------------------------------------------------
+# Deterministic System Resource & Failure Diagnostics (Zero AI Agent Tokens)
+# ---------------------------------------------------------------------------
+
+
+def get_system_resources(path: Path) -> dict[str, Any]:
+    """Read-only stdlib disk and RAM snapshot (Linux /proc/meminfo or Windows GlobalMemoryStatusEx)."""
+    target = path if path.exists() else path.parent
+    disk = {}
+    try:
+        u = shutil.disk_usage(target)
+        disk = {"path": str(target.resolve()), "total_gb": round(u.total / (1024 ** 3), 2), "free_gb": round(u.free / (1024 ** 3), 2)}
+    except OSError:
+        disk = {"path": str(target), "total_gb": None, "free_gb": None}
+
+    ram: dict[str, float | None] = {"total_gb": None, "available_gb": None}
+    if platform.system() == "Linux":
+        try:
+            info = {}
+            for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    parts = v.strip().split()
+                    if parts and parts[0].isdigit():
+                        info[k] = int(parts[0])
+            if "MemTotal" in info:
+                ram["total_gb"] = round(info["MemTotal"] / (1024 ** 2), 2)
+            if "MemAvailable" in info:
+                ram["available_gb"] = round(info["MemAvailable"] / (1024 ** 2), 2)
+        except OSError:
+            pass
+    elif platform.system() == "Windows":
+        try:
+            import ctypes
+
+            class _MemStatusEx(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            ms = _MemStatusEx(dwLength=ctypes.sizeof(_MemStatusEx))
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):
+                ram["total_gb"] = round(ms.ullTotalPhys / (1024 ** 3), 2)
+                ram["available_gb"] = round(ms.ullAvailPhys / (1024 ** 3), 2)
+        except Exception:
+            pass
+    return {"disk": disk, "ram": ram}
+
+
+def classify_failure(log_text: str, exit_code: int, verdict: dict[str, Any]) -> tuple[str, bool, str]:
+    """Deterministically classify task failure without calling any LLM.
+
+    Returns ``(failure_category, local_source_fix_required, deterministic_recommendation)``.
+    """
+    combined = f"{log_text}\n{' '.join(verdict.get('reasons') or [])}"
+    low = combined.lower()
+    eng = str(verdict.get("engineering_status") or "")
+    sci = str(verdict.get("scientific_status") or "")
+
+    if sci == SCIENTIFIC_FAIL and verdict.get("engineering_ok"):
+        return "SCIENTIFIC_GATE_FAIL", False, "Valid scientific negative outcome; review E08 adjudication on Windows laptop."
+    if "cuda out of memory" in low or "out of memory" in low and "cuda" in low:
+        return "CUDA_OOM", False, "Check competing GPU VRAM usage via nvidia-smi; wait for GPU free memory >= min_free_mib and resume with --retry-failed."
+    if "external_gpu_occupied" in low or "timing_contaminated_by_external_gpu_load" in low:
+        return "EXTERNAL_GPU_OCCUPIED", False, "External GPU workload active; Watchdog waits unattended and auto-resumes when GPU is free."
+    if "asset_sha_mismatch" in low or "sha256" in low and "mismatch" in low:
+        return "ASSET_SHA_MISMATCH", False, "Verify server file against configs/phase0b/historical_asset_digests.json; supply correct path via --overrides."
+    if "asset_missing" in low or "insufficient_verified_det_dev_coverage" in low:
+        return "ASSET_MISSING", False, "Provide missing asset or verified --overrides map; independent stages remain unblocked."
+    if "modulenotfounderror" in low or "importerror" in low or "no module named" in low:
+        return "MISSING_DEPENDENCY", False, "Verify server .venv activation and pinned dependencies via scripts/phase0b/server_preflight.sh."
+    if "filenotfounderror" in low or "notadirectoryerror" in low or "no such file or directory" in low:
+        return "PATH_ERROR", False, "Check --asset-root and --overrides paths in resolved_assets.json."
+    if any(k in low for k in ("urlerror", "connectionreseterror", "temporary failure in name resolution", "remote disconnected", "connection refused")):
+        return "TRANSIENT_NETWORK", False, "Transient network error; re-run with --retry-failed."
+    if any(k in low for k in ("trackeval", "stale or missing mot summary schema", "insufficient_trackeval_internal_stats")):
+        return "EVALUATOR_ERROR", True, "Pull failure_diagnostics/*.failure.json to Windows laptop for evaluator diagnosis."
+    if any(tok in combined for tok in ("TypeError:", "AttributeError:", "KeyError:", "NameError:", "SyntaxError:", "IndexError:", "ZeroDivisionError:", "AssertionError:")):
+        return "LOCAL_SOURCE_FIX_REQUIRED", True, "Source defect detected; pull failure_diagnostics/*.failure.json to Windows laptop, patch locally, push, then resume."
+    if eng == "STALL_TERMINATED" or exit_code < 0:
+        return "ABNORMAL_PROCESS_EXIT", False, "Process terminated abnormally or stalled; inspect stall_diagnostics/ and task log before resuming with --retry-failed."
+    return "UNKNOWN_ERROR", True, "Inspect failure_diagnostics/*.failure.json and log tail on Windows laptop before resuming."
+
+
+def _git_head_sha(repo_root: Path = REPO_ROOT) -> str | None:
+    try:
+        cp = subprocess.run(["git", "-C", str(repo_root), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5)
+        return cp.stdout.strip() if cp.returncode == 0 else None
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------------------
 # Core Watchdog DAG Runner (Sections 1, 2, 3, 4, 5, 12)
 # ---------------------------------------------------------------------------
 
@@ -452,7 +548,8 @@ class WatchdogDAGRunner:
         self.logs_dir = self.state_dir / "logs"
         self.receipts_dir = self.state_dir / "receipts"
         self.stall_dir = self.state_dir / "stall_diagnostics"
-        for d in (self.logs_dir, self.receipts_dir, self.stall_dir):
+        self.failure_dir = self.state_dir / "failure_diagnostics"
+        for d in (self.logs_dir, self.receipts_dir, self.stall_dir, self.failure_dir):
             d.mkdir(parents=True, exist_ok=True)
         self.state_file = self.state_dir / "watchdog_state.json"
 
@@ -595,6 +692,109 @@ class WatchdogDAGRunner:
         if len(self.state["inspections"]) > 300:
             self.state["inspections"] = self.state["inspections"][-300:]
         self._save_state()
+
+    def _build_full_inspection_snapshot(self, current_tid: str | None, pid: int | None, elapsed_seconds: float | None) -> dict[str, Any]:
+        """Rich 1800s inspection snapshot covering tasks, GPU, RAM, disk, and handoff state (zero AI tokens)."""
+        counts: dict[str, int] = {}
+        ready_independent: list[str] = []
+        for tid, rec in self.state.get("tasks", {}).items():
+            st = str(rec.get("status", "UNKNOWN"))
+            counts[st] = counts.get(st, 0) + 1
+            if st == "PENDING":
+                needs = self.tasks.get(tid, {}).get("needs") or []
+                if all(self.state["tasks"].get(d, {}).get("status") in TERMINAL_ENGINEERING_OK for d in needs):
+                    ready_independent.append(tid)
+        gpu_snap = self.gpu_snapshot_fn(self.gpu_index) if self.device != "cpu" else {"present": False, "cpu_mode": True}
+        sys_res = get_system_resources(self.state_dir)
+        out_root = self.state_dir.parent
+        return {
+            "task_id": current_tid,
+            "pid": pid,
+            "scheduler_pid": os.getpid(),
+            "elapsed_seconds": elapsed_seconds,
+            "task_status_counts": counts,
+            "ready_independent_tasks": ready_independent[:20],
+            "completed_receipts_count": len(list(self.receipts_dir.glob("*.receipt.json"))),
+            "failure_diagnostics_count": len(list(self.failure_dir.glob("*.failure.json"))),
+            "gpu_snapshot": gpu_snap,
+            "system_resources": sys_res,
+            "handoff_manifest_present": (out_root / "handoff_phase0b/HANDOFF_MANIFEST.json").is_file(),
+        }
+
+    def _write_failure_diagnostic(
+        self,
+        task: dict[str, Any],
+        rec: dict[str, Any],
+        attempt: int,
+        rc: int,
+        log_path: Path,
+        verdict: dict[str, Any],
+    ) -> tuple[Path, str]:
+        """Emit structured deterministic failure report for zero-token Windows-side diagnosis."""
+        tid = task["id"]
+        try:
+            log_text = log_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            log_text = ""
+        lines = log_text.splitlines()
+        tb_start = next((i for i in range(len(lines) - 1, -1, -1) if "Traceback (most recent call last):" in lines[i]), None)
+        traceback_tail = "\n".join(lines[tb_start:][-80:]) if tb_start is not None else "\n".join(lines[-40:])
+        category, local_fix_required, recommendation = classify_failure(log_text, rc, verdict)
+        downstream = sorted(
+            other["id"] for other in (self.dag.get("tasks") or [])
+            if tid in (other.get("needs") or [])
+        )
+        out_root = self.state_dir.parent
+        resolved_assets_path = out_root / "resolved_assets.json"
+        related_assets = {}
+        if resolved_assets_path.is_file():
+            try:
+                all_assets = (read_json(resolved_assets_path).get("assets") or {})
+                for key in task.get("required_assets") or []:
+                    if key in all_assets:
+                        related_assets[key] = {
+                            "status": all_assets[key].get("status"),
+                            "path": all_assets[key].get("path"),
+                            "sha256": all_assets[key].get("sha256"),
+                        }
+            except Exception:
+                pass
+
+        diag = {
+            "protocol": "drivesense-v2_1-failure-diagnostic-v1",
+            "recorded_at": _utc_now(),
+            "task_id": tid,
+            "stage": task.get("stage"),
+            "git_sha": _git_head_sha(REPO_ROOT),
+            "command": [self.python_executable, *task["argv"]],
+            "cwd": str(REPO_ROOT),
+            "python_executable": self.python_executable,
+            "exit_code": rc,
+            "attempts": attempt,
+            "failure_category": category,
+            "local_source_fix_required": local_fix_required,
+            "verdict": verdict,
+            "traceback_or_log_tail": traceback_tail,
+            "log_path": str(log_path),
+            "gpu_snapshot": self.gpu_snapshot_fn(self.gpu_index) if self.device != "cpu" else {"present": False, "cpu_mode": True},
+            "system_resources": get_system_resources(self.state_dir),
+            "related_assets": related_assets,
+            "recovery_actions_taken": [
+                {"attempt": h.get("attempt"), "exit_code": h.get("exit_code"), "stalled_terminated": h.get("stalled_terminated")}
+                for h in (rec.get("history") or [])
+            ],
+            "affected_downstream_tasks": downstream,
+            "independent_tasks_continue": True,
+            "recommended_action": recommendation,
+            "recommended_recovery_command": (
+                f"bash scripts/phase0b/launch_phase0b_linux.sh <ASSET_ROOT> {out_root} --retry-failed"
+                if not local_fix_required
+                else "Pull handoff_phase0b/ (incl. watchdog/failure_diagnostics/) to Windows laptop, fix locally, push SHA, then resume with --retry-failed."
+            ),
+        }
+        diag_path = self.failure_dir / f"{tid}.failure.json"
+        write_json(diag_path, diag)
+        return diag_path, category
 
     def _cleanup_invalid_outputs(self, task: dict[str, Any]) -> None:
         for raw in task.get("expected_outputs") or []:
@@ -758,9 +958,10 @@ class WatchdogDAGRunner:
 
                     if now_mono - last_full_mono >= self.full_inspection_seconds:
                         last_full_mono = now_mono
-                        self._record_inspection("full_inspection_1800s", {
-                            "task_id": tid, "pid": proc.pid, "elapsed_seconds": round(now_mono - start_mono, 2),
-                        })
+                        self._record_inspection(
+                            "full_inspection_1800s",
+                            self._build_full_inspection_snapshot(tid, proc.pid, round(now_mono - start_mono, 2)),
+                        )
 
                 proc.wait(timeout=10)
 
@@ -813,6 +1014,9 @@ class WatchdogDAGRunner:
                 rec["status"] = "FAILED"
                 rec["engineering_status"] = verdict["engineering_status"]
                 rec["finished_at"] = _utc_now()
+                diag_file, diag_cat = self._write_failure_diagnostic(task, rec, attempt, rc, log_path, verdict)
+                rec["failure_category"] = diag_cat
+                rec["failure_diagnostic"] = str(diag_file)
                 self._save_state()
                 return "FAILED"
         return rec["status"]

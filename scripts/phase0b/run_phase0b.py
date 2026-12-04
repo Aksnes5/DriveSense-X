@@ -232,7 +232,7 @@ def run_phase0b_pipeline(
 
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--asset-root", type=Path, required=True)
+    parser.add_argument("--asset-root", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--expected-digests", type=Path, default=None)
     parser.add_argument("--overrides", type=Path, default=None)
@@ -243,6 +243,8 @@ def build_parser() -> ArgumentParser:
     parser.add_argument("--stage", action="append", default=None)
     parser.add_argument("--retry-failed", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--package-only", action="store_true",
+                        help="Package existing output-dir into verified handoff_phase0b/ without executing tasks")
     parser.add_argument("--health-check-seconds", type=float, default=300.0)
     parser.add_argument("--full-inspection-seconds", type=float, default=1800.0)
     parser.add_argument("--external-recheck-seconds", type=float, default=1800.0)
@@ -254,6 +256,19 @@ def build_parser() -> ArgumentParser:
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    if args.package_only:
+        out = args.output_dir.resolve()
+        if not (out / "phase0b_run_summary.json").is_file():
+            write_json(out / "phase0b_run_summary.json", {
+                "status": "MANUAL_OR_PARTIAL_PACKAGE",
+                "note": "Packaged via --package-only before full pipeline exit",
+            })
+        handoff = package_handoff(out, out / "handoff_phase0b")
+        print(json.dumps({"status": "PACKAGED", "handoff_files": handoff["file_count"],
+                          "handoff_manifest": str((out / "handoff_phase0b/HANDOFF_MANIFEST.json").resolve())}, indent=2))
+        return
+    if args.asset_root is None:
+        raise SystemExit("--asset-root is required unless --package-only is set")
     summary = run_phase0b_pipeline(
         asset_root=args.asset_root, output_dir=args.output_dir,
         expected_digests=args.expected_digests, overrides=args.overrides,

@@ -1,15 +1,20 @@
 {
-  "protocol": "drivesense-v2_1-execution-readiness-v4",
-  "generated_at": "2026-12-04T02:36:00+00:00",
+  "protocol": "drivesense-v2_1-execution-readiness-v5",
+  "generated_at": "2026-12-04T03:31:00+00:00",
   "status": "READY_FOR_SERVER_PREFLIGHT",
+  "zero_server_ai_agent_required": true,
   "branch": "research/v2.1-phase0-recovery",
   "base_commit": "454f8a4bbf1275e0fa6af3874a6c264409747136",
   "supersedes_commits": [
     "33b138bf7067ac65634e5d7cb821cfc76e5a0635",
     "f497e8e1b062b4bb3c1830db802d34f08e812016",
-    "74fc9c46f670a58ddbdff78ec3e6afd5575ff66f"
+    "74fc9c46f670a58ddbdff78ec3e6afd5575ff66f",
+    "631d8429e09d89b863a0afe9a2397fd927b0e652"
   ],
   "server_requires_ad_hoc_code_development": false,
+  "server_preflight_script": "bash scripts/phase0b/server_preflight.sh <ASSET_ROOT> <PHASE0B_OUT> <EXPECTED_SHA> --device cuda:0 --gpu-index 0 --min-free-mib 4096",
+  "windows_remote_controller": "python scripts/phase0b/remote_ctl.py <status|gpu|tasks|logs|failures|metrics|inspections|pull-handoff> --host <SSH_HOST> --remote-repo <REPO> --remote-output-dir <OUT>",
+  "windows_local_analyzer": "python scripts/phase0b/analyze_handoff.py --handoff-dir <LOCAL_HANDOFF> --output-dir <LOCAL_ANALYSIS>",
   "evaluator_schema_version": "drivesense-mot-eval-v2",
   "mot_summary_schema_version": "drivesense-mot-summary-v2",
   "pinned_trackeval_commit": "12c8791b303e0a0b50f753af204249e622d0281a",
