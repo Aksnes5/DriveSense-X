@@ -132,3 +132,15 @@ def test_real_watchdog_b0_b1_cache_only_enrollment_and_resume(tmp_path, monkeypa
     negative_result = reuse.execute(negative, registry, run, watchdog_options=opts)
     assert negative_result["tasks"]["scientific-screen"]["scientific_status"] == "SCIENTIFIC_FAIL"
     assert reuse.execute(negative, registry, run, watchdog_options=opts) == negative_result
+    from shutil import copyfile
+
+    selected = result["tasks"]["b0-dev0"]
+    moved = {}
+    for name, artifact in selected["outputs"].items():
+        copy = tmp_path / f"migrated-{name}"
+        copyfile(artifact["path"], copy)
+        moved[name] = copy
+    registry.relocate(selected["key"], moved)
+    relocated = reuse.wave(request, registry.read())
+    assert all(v["action"] == "REUSE" for v in relocated.values())
+    assert relocated["b0-dev0"]["outputs"]["tracks.jsonl"]["path"] == str(moved["tracks.jsonl"])

@@ -187,6 +187,20 @@ def build_request(args, protocol, binding, cache_index, prepared):
     return {"protocol": reuse.PROTOCOL, "tasks": tasks}
 
 
+def verify_frozen_base(path):
+    pins = read_pins()
+    frozen = reuse.ROOT / pins["historical_base_config"]
+    verify_file(frozen, pins["historical_base_config_sha256"])
+
+    def contract(file):
+        data = read_json(file)
+        data.pop("device", None)
+        data["detector"].pop("weights", None)
+        return data
+
+    require(contract(path) == contract(frozen), "B0 tracking and detector settings differ from the frozen control")
+
+
 def prepare(args):
     if not args.cache_index or not args.cache_index_sha256:
         raise ValueError("Supply a trusted fixed-640 cache index after historical validation")
@@ -335,6 +349,7 @@ def main(argv=None):
             task(args)
             return 0
         require(args.producer == reuse.clean_producer(), "Use the approved V2.4 producer checkout")
+        verify_frozen_base(args.base)
         require(not (args.registry.is_relative_to(args.run) or args.run.is_relative_to(args.registry)),
                 "Keep the private catalog/key and the run/handoff separate")
         if not args.cache_index and not bind_historical(args):

@@ -1024,6 +1024,8 @@ class WatchdogDAGRunner:
                            "reasons": ["Confirmed stall teardown" if stalled_terminated else f"Non-zero exit code {rc}"]}
             else:
                 try:
+                    if task.get("v24_binding"):
+                        validate_binding(task)
                     verdict = validate_task_acceptance(task)
                 except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
                     verdict = {"engineering_ok": False, "engineering_status": "ENGINEERING_FAILED",

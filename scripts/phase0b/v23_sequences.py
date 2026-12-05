@@ -5,6 +5,7 @@ from dataclasses import replace
 from hashlib import sha256
 from itertools import groupby
 from pathlib import Path
+import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -106,9 +107,32 @@ def pin_cache(path, header):
     })
 
 
-def shard_receipt(path, binding, sequence, kind, config, source_sha=None):
+def producer_git_sha():
+    root = Path(__file__).resolve().parents[2]
+    return subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+
+
+def detector_projection(path, config):
+    cfg = load_config(config)
+    rows = read_lines(path)
+    try:
+        header = next(rows)
+        contract, models = validate_header(header)
+    finally:
+        rows.close()
+    expected = detector_contract(cfg, Namespace(source=contract["source"]["name"], source_kind="mot"))
+    expected["source"] = {"kind": "mot", "name": contract["source"]["name"]}
+    require(expected == contract, "Projected detector-only contract does not match this shard")
+    if cfg.detector.weights and Path(cfg.detector.weights).is_file():
+        verify_file(cfg.detector.weights, models["detector"]["sha256"])
+    return hash_value({"contract": contract, "models": models})
+
+
+def shard_receipt(path, binding, sequence, kind, config, source_sha=None, *, producer=None):
     return {"protocol": PROTOCOL, "scope_sha256": hash_value(binding), "sequence": sequence,
             "kind": kind, "config_sha256": digest(config), "sha256": digest(path), "source_sha256": source_sha,
+            "producer_git_sha": producer or producer_git_sha(),
+            "detector_projection_sha256": detector_projection(path, config) if kind == "detection_cache" else None,
             **binding["sequences"][sequence]}
 
 
@@ -118,7 +142,12 @@ def receipt_path(path):
 
 def admissible(path, binding, sequence, kind, config, source_sha):
     rec = read_json(receipt_path(path))
-    require(rec == shard_receipt(path, binding, sequence, kind, config, source_sha),
+    producer = rec.get("producer_git_sha")
+    require(bool(producer), "Legacy shard requires an independently trusted import")
+    expected = shard_receipt(path, binding, sequence, kind, config, source_sha, producer=producer)
+    if kind == "detection_cache":
+        expected["config_sha256"] = rec["config_sha256"]
+    require(rec == expected,
             f"Sequence bytes, config, dependency or scope changed for {sequence}")
     header = check_rows(path, binding, sequence, kind)
     if kind == "detection_cache":
@@ -142,9 +171,14 @@ def sequence_job(args, binding):
         source_sha = digest(args.cache)
     if args.output.exists() or receipt_path(args.output).exists():
         admissible(args.output, binding, sequence, kind, args.config, source_sha)
+        if kind == "tracks":
+            require(read_json(receipt_path(args.output))["producer_git_sha"] == producer_git_sha(),
+                    "Tracker producer differs; use the trusted cross-version registry")
         return "REUSED"
     if args.cache:
-        require(cfg.tracker_kind == "adaptive" and cfg.tracker.get("association") == "iou"
+        baseline = (getattr(args, "allow_motion_baseline", False) and cfg.tracker_kind in ("bytetrack", "ocsort")
+                    and cfg.run_profile == "baseline" and not cfg.baseline_weights and not cfg.event_audit)
+        require((baseline or cfg.tracker_kind == "adaptive" and cfg.tracker.get("association") == "iou")
                 and not any((cfg.encoder_checkpoint, cfg.association_checkpoint, cfg.refresh_encoder_checkpoint, cfg.v2)),
                 "Sequence replay currently supports the zero-appearance adaptive IoU controls")
         pin = args.cache.with_suffix(args.cache.suffix + ".pin.json")
@@ -181,6 +215,8 @@ def merge(args, binding):
         require(all(validate_header(header) == validate_header(first) for header in headers.values()),
                 "Mixed detector contract or weights in detection shards")
     else:
+        require(len({read_json(receipt_path(paths[name]))["producer_git_sha"] for name in names}) == 1,
+                "Mixed tracker producers across prediction shards")
         template = {k: v for k, v in first["manifest"].items() if k != "evaluation_scope"
                     and k != "detection_cache_sha256"}
         require(all({k: v for k, v in header["manifest"].items() if k not in
@@ -382,6 +418,7 @@ def main(argv=None):
     job.add_argument("--sequence", required=True)
     job.add_argument("--cache", type=Path)
     job.add_argument("--capture-detector-input", action="store_true")
+    job.add_argument("--allow-motion-baseline", action="store_true")
     union.add_argument("--shards", type=Path, required=True)
     union.add_argument("--dependencies", type=Path)
     union.add_argument("--kind", choices=("detection_cache", "tracks"), required=True)

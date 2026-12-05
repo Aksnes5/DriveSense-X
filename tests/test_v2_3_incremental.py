@@ -166,6 +166,11 @@ def test_resumable_cache_and_track_shards_merge(sequence_inputs, tmp_path, monke
     assert [task["id"] for task in scheduled["tasks"]] == ["detection_cache-dev2"]
     assert seq.sequence_job(job("dev2"), binding) == "COMPUTED"
     assert len(loads) == 2
+    b1 = tmp_path / "b1.json"
+    alt = read_json(cfg)
+    alt["tracker"]["geometry_recovery"] = True
+    write_json(b1, alt)
+    seq.admissible(job("dev1").output, binding, "dev1", "detection_cache", b1, None)
     inputs, deps = tmp_path / "shards.json", tmp_path / "dep.json"
     for name in ("dev1", "dev2"):
         assert seq.sequence_job(job(name, True), binding) == "COMPUTED"
@@ -177,6 +182,13 @@ def test_resumable_cache_and_track_shards_merge(sequence_inputs, tmp_path, monke
     assert header["manifest"]["evaluation_scope"]["sequences"] == ["dev1", "dev2"]
     assert [(f["frame"]["sequence"], f["tracks"][0]["track_id"]) for f in rows] == [
         ("dev1", 1), ("dev1", 1), ("dev2", 1), ("dev2", 1)]
+    receipt = seq.receipt_path(job("dev2", True).output)
+    changed = read_json(receipt)
+    changed["producer_git_sha"] = "0" * 40
+    write_json(receipt, changed)
+    with pytest.raises(ValueError, match="Mixed tracker producers"):
+        seq.merge(Namespace(shards=inputs, dependencies=deps, output=tmp_path / "mixed.jsonl",
+                            config=cfg, kind="tracks"), binding)
     damaged = job("dev1").output
     damaged.write_bytes(damaged.read_bytes() + b"\n")
     with pytest.raises(ValueError, match="changed"):

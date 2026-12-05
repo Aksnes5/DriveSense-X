@@ -1,0 +1,27 @@
+{
+  "candidate_status": {
+    "B2": "off with fixed stress-set negative result",
+    "B3": "not enrolled",
+    "appearance": "standalone synthetic-tested asset interface, no real embedding extraction",
+    "external": "fixed-cache adapter preparation, real BoxMOT dependency pending"
+  },
+  "conditioned_cpu_protocol": "B0/B1 only after approval and historical 640 validation",
+  "final_authorized": false,
+  "formal_gpu_authorized": false,
+  "local_validation": {
+    "passed": 686,
+    "seconds": 104.62,
+    "skip_reason": "Optional PyTorch unavailable",
+    "skipped": 3,
+    "subtests_passed": 18
+  },
+  "protocol": "drivesense-v2.4-readiness-v1",
+  "server_connected": false,
+  "server_remaining": [
+    "private cache/model/index authentication and full development scope",
+    "native Linux persistent execution and release environment",
+    "official real-data B0/B1 results and attribution"
+  ],
+  "server_validation": "SERVER_VALIDATION_PENDING",
+  "status": "READY_FOR_SERVER_REUSE_DRY_RUN_AFTER_AUTHORIZATION"
+}

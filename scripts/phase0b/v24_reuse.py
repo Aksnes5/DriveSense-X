@@ -3,6 +3,7 @@
 from hashlib import sha256
 import hmac
 from importlib import metadata
+from importlib.util import find_spec
 import os
 from pathlib import Path
 import platform
@@ -26,8 +27,14 @@ STAGES = ("detect", "appearance", "track", "evaluate", "statistics", "report", "
 def environment():
     packages = {dist.metadata["Name"].lower(): dist.version for dist in metadata.distributions()
                 if dist.metadata.get("Name")}
+    modules = {}
+    for name in ("numpy", "scipy", "PIL", "trackeval", "pycocotools", "torch", "ultralytics"):
+        spec = find_spec(name)
+        if spec is not None and spec.origin and Path(spec.origin).is_file():
+            modules[name] = digest(spec.origin)
     return {"python_binary_sha256": digest(sys.executable), "python": platform.python_version(),
             "platform": platform.platform(), "machine": platform.machine(), "packages": packages,
+            "critical_module_entry_sha256": modules,
             "visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
             "import_path": os.environ.get("PYTHONPATH")}
 
@@ -95,6 +102,8 @@ def validate_binding(task, *, require_runtime=True):
         verify_file(item["path"], item["sha256"])
     if job["inputs"]["scope"]["sha256"] != job["scope"]["sha256"]:
         raise ValueError("Scope file differs from the stage scope declaration")
+    if read_json(Path(job["inputs"]["scope"]["path"])).get("role") != "development":
+        raise ValueError("Registered stage scope must be development")
     if job["inputs"]["environment"]["sha256"] != job["environment"]:
         raise ValueError("Environment file differs from the stage identity")
     if require_runtime and (clean_producer() != job["producer"]
@@ -193,6 +202,22 @@ class Registry:
         wrapper = {"protocol": PROTOCOL, "entries": entries}
         wrapper["v24_authentication"] = authenticate(wrapper, self.key_file.read_bytes())
         write_json(self.catalog_file, wrapper)
+
+    def relocate(self, stage, outputs, original_receipt=None):
+        """Repoint an authenticated entry to copies with identical bytes."""
+        with SingleInstanceLock(self.root):
+            entries = self.read()
+            entry = entries[stage]
+            if set(outputs) != set(entry["outputs"]):
+                raise ValueError("Relocation must name the exact enrolled output set")
+            for name, path in outputs.items():
+                verify_file(path, entry["outputs"][name]["sha256"])
+            if original_receipt is not None:
+                verify_file(original_receipt, entry["original_receipt"]["sha256"])
+                entry["original_receipt"]["path"] = str(Path(original_receipt).resolve())
+            for name, path in outputs.items():
+                entry["outputs"][name]["path"] = str(Path(path).resolve())
+            self.write(entries)
 
 
 def execute(request, registry, run_root, *, watchdog_options=None, allow_gpu=False):

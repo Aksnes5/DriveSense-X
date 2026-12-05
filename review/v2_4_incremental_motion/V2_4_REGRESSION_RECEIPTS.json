@@ -1,0 +1,71 @@
+{
+  "b0_b1_cpu_rehearsal": {
+    "actual_synthetic_results": [
+      {
+        "artifact_sha256": "5028bb68d0a2ff13e76be781485891ee047ce562abef227b874d3115eba4a4e2",
+        "geometry_commits": 5,
+        "known_wrong": 0,
+        "scientific_status": "SCIENTIFIC_PASS"
+      },
+      {
+        "artifact_sha256": "c71f535f4dd585c7fd55e3bd5edd3f2830dced298d66547bafe6e2ee5c110e61",
+        "geometry_commits": 5,
+        "known_wrong": 5,
+        "scientific_status": "SCIENTIFIC_FAIL"
+      }
+    ],
+    "registered_tasks": 16,
+    "scope": "five synthetic sequences, fixed stub detector cache, official TrackEval and real Watchdog"
+  },
+  "bash_command_syntax": "PASSED",
+  "frozen_baseline_sha": "8ae507245f22487fc13f57f2a76e111584ed0fdf",
+  "full": {
+    "passed": 686,
+    "seconds": 104.62,
+    "skip_reason": "Optional PyTorch unavailable",
+    "skipped": 3,
+    "subtests_passed": 18
+  },
+  "history": {
+    "analysis_sha256": "973c4122f3c660cda8e58b81852eac920a24da08008283cb27678293c9581def",
+    "figure_sha256": "211972fcc3a4edaad9860b2c84b38eae4766add5710f817d9964939d1bab5cc8",
+    "pairs": 7,
+    "sources": 9
+  },
+  "measured_real_gpu_hours_saved": null,
+  "phase_commits": [
+    {
+      "git_sha": "9c7d434c57c3d179784e174788c02306229005d6",
+      "passed": 24,
+      "phase": "incremental"
+    },
+    {
+      "additional_oracle_reuse_check_passed": 1,
+      "git_sha": "bdf0b6d86e54a1e997a60d70a02bc28245c69959",
+      "passed": 43,
+      "phase": "offline"
+    },
+    {
+      "git_sha": "fc1c688e64e34568d9e5187f28245b5e86ef20b1",
+      "passed": 48,
+      "phase": "uncertainty"
+    }
+  ],
+  "platform": "Windows Python 3.11.9",
+  "production_python_inventory_sha256": "0c7fbbd1017056786a5f8ef469db41147a51a4bcd5a3d625594234b55a673001",
+  "protocol": "drivesense-v2.4-local-regression-v1",
+  "pycocotools": "2.0.10",
+  "stress": {
+    "B0_identity_changes": 12,
+    "B1_commits": 4,
+    "B1_identity_changes": 6,
+    "B2_commits": 0,
+    "B2_identity_changes": 12,
+    "held_out_seeds": [
+      104,
+      209
+    ],
+    "scenes": 18
+  },
+  "trackeval_commit": "12c8791b303e0a0b50f753af204249e622d0281a"
+}
