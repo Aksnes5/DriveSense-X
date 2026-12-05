@@ -340,7 +340,7 @@ def cache_detections(args, cfg: ExperimentConfig, detector_factory=create_detect
             "type": "detection_cache", "version": CACHE_VERSION, "manifest": manifest,
             "contract": contract, "detector_models": models,
         }) + "\n")
-        frames = ready_frames(args, cfg)
+        frames = ready_frames(args, cfg, getattr(args, "selected_sequences", None))
         try:
             for arrival, _, detections, choice, elapsed, batch_ms in detection_batches(frames, policy, args.source_kind):
                 frame = arrival.frame
@@ -645,7 +645,11 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
 
     writer = VideoWriter(args.video.resolve()) if args.video else None
     cache = None
-    frames = ready_frames(args, cfg, selected if cache_path is None else None, replay=replay)
+    scoped_cache = getattr(args, "prevalidated_scoped_cache", False)
+    if scoped_cache and (not cache_path or not getattr(args, "cache_pin", None) or not selected
+                         or scope.get("role") != "development"):
+        raise ValueError("Scoped cache replay requires a pinned development shard")
+    frames = ready_frames(args, cfg, selected if cache_path is None or scoped_cache else None, replay=replay)
     try:
         fps = video_rate(args, cfg) if writer else None
         if cache_path is not None:
@@ -776,6 +780,11 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                         {"class_id": item.class_id, "bbox": item.bbox, "confidence": item.confidence,
                          **tracker.last_detection_outcomes[index]}
                         for index, item in enumerate(detections)
+                    ]
+                if getattr(args, "capture_mot_detections", False):
+                    row["detector_input_to_tracking"] = [
+                        {"class_id": item.class_id, "bbox": item.bbox, "confidence": item.confidence}
+                        for item in detected
                     ]
                 if encoder is not None and cfg.tracker_kind == "adaptive":
                     extracted = encoder_crops - before
@@ -958,5 +967,8 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
     }
     if v2:
         result.update(v2.summary())
+    if adaptive and getattr(getattr(tracker, "config", None), "geometry_recovery", False):
+        result["geometry_recovery"] = {key: online_stats.get(f"geometry_recovery_{key}", 0)
+                                       for key in ("candidates", "committed")}
     write_json(output.with_suffix(".runtime.json"), result)
     return result

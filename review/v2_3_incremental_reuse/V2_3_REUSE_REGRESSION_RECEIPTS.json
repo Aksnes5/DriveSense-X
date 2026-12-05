@@ -1,0 +1,54 @@
+{
+  "base_sha": "9c16daaa704336610ba681512d2cd4466892a4e2",
+  "geometry_synthetic_case": {
+    "B0_return_track_id": 2,
+    "B1_auxiliary_commits": 1,
+    "B1_return_track_id": 1
+  },
+  "historical_chart": {
+    "arm_count": 28,
+    "chart_sha256": "e1dcd7bb7256b587a7769f299cfbea375f2a9e702ae69202e55080d2426038ef",
+    "e04_contrast": {
+      "CI95": [
+        0.0011434189121758433,
+        0.007930461371222384
+      ],
+      "aggregate_delta": 0.013031583296396115,
+      "paired_sequences": 100
+    },
+    "evidence": "PHASE0B_HISTORICAL_CACHE_REPLAY",
+    "source_sha256": {
+      "audits/e01b_cache_audit_dev.json": "c353bb3509539794aeca6597f263ec696f3179a6fec3f10172bb7e947754dd2c",
+      "audits/e07_bdd_det_ap.json": "bac89912011de768890430c9ac21130fe2292ff8f9ef7d27865bae615db2a770",
+      "exports/ARMS_28.csv": "5e7b95379e84569456e63dff416656c185806233cb9ca36ae9bff5443dbba0d2",
+      "metrics/arms/e02-no-appearance-heuristic/e02-no-appearance-heuristic.mot.json": "3cf1c9a47b689ac9286f752f138ff3031f78a44bd84352f82c9fc7490d1e73bb",
+      "metrics/arms/e04-v2-window-selective-corrected/e04-v2-window-selective-corrected.mot.json": "760490474248696f4d572381639ab1778bab90c15077f1c6b335ae133ae977a5"
+    }
+  },
+  "inventory_sha256": "fc50dab91dfc84e168b68018d4834fd3094418a372b778fb2aa8b04e49b145fa",
+  "local_verified": [
+    "V2.2 real evaluator and Watchdog regression",
+    "resolution, model, split and raw input invalidation",
+    "stage producer isolation for tracking, evaluation, Bootstrap and plot",
+    "untrusted or corrupted artifact rejection",
+    "negative scientific result reuse",
+    "interrupted sequence resume and minimal DAG",
+    "development-only merge",
+    "captured raw boxes converted to Cache V2 and replayed identically",
+    "official fixed-prediction Oracle",
+    "low confidence threshold below retained floor rejected",
+    "two-stage IoU recovery control and auxiliary commit"
+  ],
+  "official_pycocotools": "2.0.10",
+  "official_trackeval_sha": "12c8791b303e0a0b50f753af204249e622d0281a",
+  "platform": "Windows Python 3.11.9",
+  "production_python_inventory_sha256": "4d2733cf8885e89872893a968af7dcf0d650340a1307c9ae155da9be025e34b0",
+  "protocol": "drivesense-v2.3-local-regression-v1",
+  "skipped_reason": "Local optional PyTorch is not installed",
+  "tests": {
+    "pytest_passed": 652,
+    "pytest_skipped": 3,
+    "pytest_subtests_passed": 18,
+    "seconds": 103.1
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "frozen_v2_2_sha": "9c16daaa704336610ba681512d2cd4466892a4e2",
+  "historical_inventory_rows": 407,
+  "history_directly_usable_for": "read-only filed evidence and available offline reformulations",
+  "limitations": [
+    "private assets have not been inspected",
+    "no byte-verifiable per-crop DINO feature cache found in Git",
+    "version equivalence is admitted by the same immutable producer, not automatic judgments of changed source",
+    "stage catalog enrollment and final server dispatch require a trusted operator and separate authorization"
+  ],
+  "new_gpu_and_final_authorized": false,
+  "protocol": "drivesense-v2.3-readiness-v1",
+  "scope": "local code and fixed-evaluator synthetic validation only",
+  "server_connected": false,
+  "server_required": [
+    "private cache and trusted receipts",
+    "actual historical image bytes and clock",
+    "GPU shard versus live numeric parity before claiming equivalence",
+    "native Linux scheduling and packaging rehearsal"
+  ],
+  "server_validation": "SERVER_VALIDATION_PENDING",
+  "status": "READY_FOR_SERVER_REUSE_DRY_RUN_AFTER_AUTHORIZATION",
+  "status_details": {
+    "pytest_passed": 652,
+    "pytest_skipped": 3,
+    "pytest_subtests_passed": 18,
+    "seconds": 103.1
+  }
+}

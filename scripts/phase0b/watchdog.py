@@ -338,6 +338,8 @@ def compute_task_fingerprint(
         "all_terminal_upstream_receipts": all_term_receipts,
         "acceptance_spec": task.get("acceptance_spec") or {},
     }
+    if task.get("reuse_binding"):
+        payload["reuse_binding"] = task["reuse_binding"]
     return sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -836,6 +838,8 @@ class WatchdogDAGRunner:
             "acceptance_verdict": verdict,
             "recorded_at": _utc_now(),
         }
+        if task.get("reuse_binding"):
+            receipt["producer_git_sha"] = _git_head_sha(REPO_ROOT)
         rpath = self._receipt_path(tid)
         write_json(rpath, receipt)
         return rpath
@@ -853,6 +857,10 @@ class WatchdogDAGRunner:
 
     def _run_single_task(self, task: dict[str, Any]) -> str:
         tid = task["id"]
+        if declaration := task.get("reuse_binding"):
+            from scripts.phase0b.v23_reuse import validate_producer
+
+            validate_producer(task, Path(declaration), REPO_ROOT)
         rec = self.state["tasks"][tid]
         max_attempts = 1 + self.max_retries
         heartbeat_file = self.logs_dir / f"{tid}.heartbeat"

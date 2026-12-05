@@ -1,0 +1,27 @@
+{
+  "protocol": "drivesense-v2.3-stage-v1",
+  "default_mode": "dry_run",
+  "automatic_execution_authorized": false,
+  "scope_roles": ["development"],
+  "match_rule": "exact immutable stage producer and measured environment; original declaration, receipt, input and output bytes; recursively verified dependencies",
+  "failure_policy": "reject missing provenance; retain historical files",
+  "stages_order": ["detect", "appearance", "track", "evaluate", "statistics", "report"],
+  "change_to_first_affected_stage": {
+    "markdown_only": null,
+    "plot": "report",
+    "bootstrap": "statistics",
+    "evaluator": "evaluate",
+    "tracker": "track",
+    "appearance_association": "track",
+    "appearance_encoder_or_crop_contract": "appearance",
+    "resolution": "detect",
+    "detector_weights": "detect",
+    "image_content_or_split": "affected_input",
+    "unclassified_source_change": "new producer for every potentially affected stage"
+  },
+  "negative_result_reuse": "ALLOW_ENGINEERING_ACCEPTED_SCIENTIFIC_FAIL",
+  "historical_640": "SPECIAL_REPLAY_AND_DIAGNOSTIC_COMPATIBILITY_CHECK",
+  "live_performance": "V2.2_FROZEN_PROTOCOL_SEPARATE",
+  "actions": ["REUSE", "CPU_REPARSE", "CPU_STATISTICS", "CPU_EVALUATE", "CPU_REPLAY",
+              "GPU_DETECT", "GPU_APPEARANCE", "BLOCKED_MISSING_INPUT"]
+}

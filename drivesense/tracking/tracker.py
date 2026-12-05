@@ -54,6 +54,7 @@ class TrackerConfig:
     max_features: int | None = None
     feature_batch_size: int = 32
     record_candidates: bool = True
+    geometry_recovery: bool = False
 
     def __post_init__(self):
         if self.association not in ASSOCIATION_MODES or self.scheduler not in SCHEDULER_POLICIES:
@@ -84,6 +85,8 @@ class TrackerConfig:
         InferenceBudget(self.max_features, self.feature_batch_size)
         if type(self.record_candidates) is not bool:
             raise ValueError("record_candidates must be a boolean")
+        if type(self.geometry_recovery) is not bool or (self.geometry_recovery and self.association != "iou"):
+            raise ValueError("Geometry recovery is a separate IoU-only control")
 
 
 class _TrackState:
@@ -223,6 +226,8 @@ class AdaptiveTracker:
         if not all(isinstance(detection, Detection) for detection in detections):
             raise ValueError("Tracker detections must be Detection instances")
         embeddings = {index: detection.embedding for index, detection in enumerate(detections) if detection.embedding is not None}
+        if self.config.geometry_recovery and (encoder is not None or embeddings):
+            raise ValueError("Geometry recovery requires zero appearance")
         self._check_dimensions(embeddings)
         previous_tracks = self._tracks
         previous_debug = self.last_debug
@@ -343,6 +348,14 @@ class AdaptiveTracker:
             [track_id for track_id in track_ids if track_id not in assigned],
             low, detections, geometry, features, qualities, timestamp, "low", embeddings,
         )
+        if config.geometry_recovery:
+            from .geometry_recovery import recover
+
+            extra, statistics = recover(self._tracks, detections, high, high_matches, low_matches, geometry,
+                                        timestamp, config.confirm_hits)
+            high_matches += extra
+            for key, count in statistics.items():
+                self.online_stats[key] = self.online_stats.get(key, 0) + count
         return (
             high, selected, geometry, ambiguity, planned, features, feature_calls, qualities, high_matches, low_matches,
             crop_counts, write_margins or {},

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "research_protocol": "drivesense-v2.3-fixed-cache-geometry-development-v1",
+  "scope": "development_only",
+  "execution_authorized": false,
+  "frozen_live_v2_2_sha": "9c16daaa704336610ba681512d2cd4466892a4e2",
+  "cases": {
+    "b0-iou": {
+      "label": "B0 frozen zero-appearance IoU",
+      "cache": true,
+      "expect": {"association": "iou", "require_zero_appearance": true},
+      "overrides": {}
+    },
+    "b1-iou-geometry-recovery": {
+      "label": "B1 fixed-cache, auxiliary geometry recovery",
+      "cache": true,
+      "expect": {"association": "iou", "require_zero_appearance": true},
+      "overrides": {"tracker": {"geometry_recovery": true}}
+    }
+  },
+  "strict_ab_pairs": [{
+    "id": "geometry_only",
+    "raw": "b0-iou",
+    "treatment": "b1-iou-geometry-recovery",
+    "allowed_diff_keys": ["tracker.geometry_recovery"]
+  }],
+  "development_metrics": ["HOTA_HUMAN", "HOTA_VEHICLE", "AssA_HUMAN", "IDSW_HUMAN", "FP_HUMAN",
+                          "geometry_recovery_candidates", "geometry_recovery_committed"],
+  "optional_diagnostics": ["cache_threshold_sweep", "annotated_scene_strata", "oracle_identity_only"],
+  "candidate_detectors": {
+    "YOLO11s": {"state": "ASSET_AND_AUTHORIZATION_PENDING", "change": "same-family model capacity alone"},
+    "YOLO11m": {"state": "DEFERRED", "change": "same-family model capacity alone"},
+    "RT-DETR": {"state": "DEFERRED", "adapter": "Ultralytics RT-DETR"},
+    "RF-DETR": {"state": "DEFERRED", "adapter": "existing RF-DETR adapter"},
+    "road_domain": {"state": "UNVERIFIED_NO_EXECUTION", "requires": [
+      "weight origin and digest", "license", "training-data provenance and BDD evaluation leakage review",
+      "actual rider and traffic sign coverage", "class order", "preprocessor and runtime pin"
+    ]}
+  },
+  "final_authorized": false
+}

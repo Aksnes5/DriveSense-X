@@ -123,6 +123,7 @@ def parser():
         experiment.add_argument("--split-policy", type=Path)
         if name == "run-experiments":
             experiment.add_argument("--capture-detector-input", action="store_true")
+            experiment.add_argument("--capture-mot-detections", action="store_true")
             experiment.add_argument("--source", required=True)
             experiment.add_argument("--source-kind", choices=("video", "sequence", "mot"), required=True)
             experiment.add_argument("--ground-truth", type=Path)

@@ -271,6 +271,10 @@ def execute(args):
             if seal is not None and seal["cases"].get(name) != case_identity(case, cfg, args):
                 raise ValueError("Case config, checkpoint or cache changed after the final seal")
             use_cache = args.cache if case["cache"] else None
+            if getattr(args, "capture_mot_detections", False) and (
+                not scope or scope["role"] != "development" or use_cache or cfg.replay_fps is not None
+            ):
+                raise ValueError("Detector output capture requires a live offline development MOT run")
             options = Namespace(
                 source=args.source, source_kind=args.source_kind, output=prediction, cache=use_cache,
                 cache_pin=getattr(args, "cache_pin", None) if use_cache else None,
@@ -279,6 +283,7 @@ def execute(args):
                 expected_modules=case.get("expect", {}),
                 measure_source_identity="expect" in case,
                 capture_detector_input=getattr(args, "capture_detector_input", False),
+                capture_mot_detections=getattr(args, "capture_mot_detections", False),
             )
             metrics = infer(options, cfg)
             if args.ground_truth:
