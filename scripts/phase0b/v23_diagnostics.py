@@ -64,6 +64,23 @@ def scoped_rows(rows, gt_root, policy, *, superset=False):
     require(seen == policy["development"], "Incomplete development sequence scope")
 
 
+def oracle_geometry_digest(path):
+    """Stable digest of frames, row metadata and ordered predictions excluding only track_id."""
+    from hashlib import sha256
+
+    records = read_lines(path)
+    next(records)
+    result, frame_count, count = sha256(), 0, 0
+    for row in records:
+        tracks = row["tracks"]
+        require(len(tracks) == len({item["track_id"] for item in tracks}), "Duplicate within-frame predicted ID")
+        value = {**row, "tracks": [{k: v for k, v in item.items() if k != "track_id"} for item in tracks]}
+        result.update((json_line(value) + "\n").encode())
+        frame_count += 1
+        count += len(tracks)
+    return {"sha256": result.hexdigest(), "frames": frame_count, "predictions": count}
+
+
 def oracle(args):
     verify_file(args.tracks, args.tracks_sha256)
     rows = read_lines(args.tracks)
@@ -79,6 +96,14 @@ def oracle(args):
     o1, o2 = args.output / "O1.identity-only.tracks.jsonl", args.output / "O2.remove-unmatched.tracks.jsonl"
     counts = Counter()
     identity_map = {}
+    labels = {f"{name}.json": digest(args.gt / f"{file_name(name, 'GT sequence')}.json")
+              for name in sorted(policy["development"])}
+    gt_index = getattr(args, "gt_index", None)
+    if gt_index:
+        from drivesense.datasets.common import read_json
+
+        verify_file(gt_index, args.gt_index_sha256)
+        require(read_json(gt_index) == labels, "GT does not match its trusted scope/digests")
     with atomic_file(o1) as out1, atomic_file(o2) as out2:
         for file, case in ((out1, "O1_IDENTITY_ONLY"), (out2, "O2_IDENTITY_PLUS_REMOVE_UNMATCHED")):
             new_header = {**header, "manifest": {**header["manifest"], "oracle": {
@@ -100,15 +125,36 @@ def oracle(args):
             out1.write(json_line({**row, "tracks": new}) + "\n")
             out2.write(json_line({**row, "tracks": [new[index] for index in sorted(direct)]}) + "\n")
         verify_file(args.tracks, args.tracks_sha256)
+    invariant = oracle_geometry_digest(args.tracks)
+    require(oracle_geometry_digest(o1) == invariant, "O1 changed the ordered prediction geometry or non-identity data")
+    require(all(digest(args.gt / name) == expected for name, expected in labels.items()), "GT changed during Oracle generation")
     from drivesense.evaluation import evaluate_mot
     from scripts.phase0b.prepare_v2_2_detector_first import official_evaluators
 
     plan = read_pins()
     official_evaluators(args.trackeval_root.resolve(), args.trackeval_archive, plan)
+    retained_o0 = getattr(args, "o0_mot", None)
     for case, path in (("O0", args.tracks), ("O1", o1), ("O2", o2)):
-        evaluate_mot(Namespace(ground_truth=args.gt, predictions=path, output=args.output / f"{case}.mot.json"))
+        output = args.output / f"{case}.mot.json"
+        if case == "O0" and retained_o0:
+            from drivesense.datasets.common import read_json
+
+            verify_file(retained_o0, args.o0_mot_sha256)
+            report = read_json(retained_o0)
+            require(gt_index and report.get("trackeval_source_commit") == plan["trackeval_commit"]
+                    and report["annotation_sha256"] == labels
+                    and report["predictions_sha256"] == {args.tracks.name: args.tracks_sha256}
+                    and report["evaluator_schema_version"] == "drivesense-mot-eval-v2"
+                    and set(report["per_sequence"]) == policy["development"], "Cached O0 evaluation is incompatible")
+        else:
+            report = evaluate_mot(Namespace(ground_truth=args.gt, predictions=path, output=output))
+        write_json(output, {**report, "trackeval_source_commit": plan["trackeval_commit"]})
+    require(all(digest(args.gt / name) == expected for name, expected in labels.items()), "GT changed during evaluation")
     write_json(args.output / "oracle.json", {"diagnostic_only": True, "counts": dict(counts),
                "iou_threshold": .5, "input_sha256": args.tracks_sha256,
+               "fixed_prediction_set": invariant, "annotation_sha256": labels,
+               "trackeval_source_commit": plan["trackeval_commit"],
+               "reused_o0_mot_sha256": args.o0_mot_sha256 if retained_o0 else None,
                "note": "O1 changes track IDs only. Ambiguous optimal matches use the deterministic solver choice. "
                        "O2 removes predictions unmatched by the declared diagnostic rule."})
 
@@ -234,6 +280,10 @@ def main(argv=None):
     detector.add_argument("--high", type=float, default=.5)
     oracle_parser.add_argument("--trackeval-root", type=Path, required=True)
     oracle_parser.add_argument("--trackeval-archive", type=Path)
+    oracle_parser.add_argument("--o0-mot", type=Path)
+    oracle_parser.add_argument("--o0-mot-sha256")
+    oracle_parser.add_argument("--gt-index", type=Path)
+    oracle_parser.add_argument("--gt-index-sha256")
     args = parser.parse_args(argv)
     try:
         (oracle if args.command == "oracle" else threshold_diagnostic)(args)

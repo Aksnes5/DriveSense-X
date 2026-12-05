@@ -47,7 +47,12 @@ def recovery_audit(predictions, gt, policy):
                 continue
             tid = edge["track_id"]
             anchor = previous.get((seq, tid))
-            if tid not in current or anchor is None:
+            raw, ambiguous_gt, alternatives_gt = match(labels, [{"bbox": edge["detection_box"],
+                                                                 "class_id": edge["class_id"]}])
+            raw_identity = labels[raw[0][0]][0] if raw else None
+            if ambiguous_gt or alternatives_gt:
+                outcome = "ambiguous"
+            elif tid not in current or anchor is None or raw_identity is None or raw_identity != current[tid]:
                 outcome = "unattributable"
             elif frame - anchor[1] <= 0:
                 outcome = "ambiguous"
@@ -274,8 +279,10 @@ def task(args):
     if action in ("evaluate", "audit"):
         check_ground_truth(args.gt, args.gt_index)
         if action == "evaluate":
-            official_evaluators(args.trackeval_root, args.trackeval_archive, read_pins())
-            evaluate_mot(Namespace(ground_truth=args.gt, predictions=args.tracks, output=args.output))
+            pins = read_pins()
+            official_evaluators(args.trackeval_root, args.trackeval_archive, pins)
+            report = evaluate_mot(Namespace(ground_truth=args.gt, predictions=args.tracks, output=args.output))
+            write_json(args.output, {**report, "trackeval_source_commit": pins["trackeval_commit"]})
         else:
             write_json(args.output, recovery_audit(args.tracks, args.gt, load_policy(args.policy)))
         return check_ground_truth(args.gt, args.gt_index)

@@ -186,7 +186,7 @@ def test_resumable_cache_and_track_shards_merge(sequence_inputs, tmp_path, monke
         seq.sequence_job(job("final1"), binding)
 
 
-def test_live_capture_replays_exact_boxes_then_oracle_changes_only_id(sequence_inputs, tmp_path):
+def test_live_capture_replays_exact_boxes_then_oracle_changes_only_id(sequence_inputs, tmp_path, monkeypatch):
     source, policy, cfg_path, binding = sequence_inputs
     cfg = load_config(cfg_path)
     live = tmp_path / "live.jsonl"
@@ -252,3 +252,24 @@ def test_live_capture_replays_exact_boxes_then_oracle_changes_only_id(sequence_i
         assert [{k: v for k, v in t.items() if k != "track_id"} for t in a["tracks"]] == [
             {k: v for k, v in t.items() if k != "track_id"} for t in b["tracks"]]
     assert read_json(result / "O1.mot.json")["run_provenance"]["oracle"]["non_deployable"]
+    from drivesense import evaluation
+
+    original = evaluation.evaluate_mot
+    evaluated = []
+
+    def evaluate_only_oracles(args):
+        evaluated.append(args.predictions.name)
+        return original(args)
+
+    monkeypatch.setattr(evaluation, "evaluate_mot", evaluate_only_oracles)
+    archived = result / "O0.mot.json"
+    gt_index = tmp_path / "labels-proof.json"
+    write_json(gt_index, read_json(archived)["annotation_sha256"])
+    reuse_output = tmp_path / "oracle-reuse"
+    diagnostic.oracle(Namespace(tracks=live, tracks_sha256=reuse.digest(live), policy=policy, gt=gt,
+                                output=reuse_output, trackeval_root=Path(evaluator.origin).resolve().parents[1],
+                                trackeval_archive=Path(archive), o0_mot=archived, o0_mot_sha256=reuse.digest(archived),
+                                gt_index=gt_index, gt_index_sha256=reuse.digest(gt_index)))
+    assert evaluated == ["O1.identity-only.tracks.jsonl", "O2.remove-unmatched.tracks.jsonl"]
+    assert read_json(reuse_output / "O0.mot.json") == read_json(archived)
+    assert read_json(reuse_output / "oracle.json")["fixed_prediction_set"] == diagnostic.oracle_geometry_digest(live)
