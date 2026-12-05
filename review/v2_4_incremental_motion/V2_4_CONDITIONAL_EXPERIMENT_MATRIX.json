@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "research_protocol": "drivesense-v2.4-conditional-development-v1",
+  "executing_now": false,
+  "cases": {
+    "b0-iou": {"label": "B0 fixed IoU", "cache": true, "overrides": {}},
+    "b1-geometry": {"label": "B1 fixed geometry", "cache": true,
+      "overrides": {"tracker": {"geometry_recovery": true}}},
+    "b2-uncertainty": {"label": "B2 geometry and center uncertainty rejection", "cache": true,
+      "overrides": {"tracker": {"geometry_recovery": true, "uncertainty_aware_geometry_recovery": true}}}
+  },
+  "strict_ab_pairs": [
+    {"id": "geometry", "raw": "b0-iou", "treatment": "b1-geometry", "allowed_diff_keys": ["tracker.geometry_recovery"]},
+    {"id": "uncertainty", "raw": "b1-geometry", "treatment": "b2-uncertainty",
+      "allowed_diff_keys": ["tracker.uncertainty_aware_geometry_recovery"]}
+  ],
+  "separate_modes": {
+    "A0_A1": "Frozen V2.2 live offline only",
+    "A2": "Deferred same-family capacity comparison",
+    "B0_B1": "V2.4 CPU-only fixed 640 cache protocol",
+    "B2": "Candidate, separately authorized only after B0/B1 and an independent failure case",
+    "B3": "Closed until verified low-confidence continuation bottleneck",
+    "C0": "Zero appearance",
+    "C1": "Deferred appearance intervention",
+    "O0_O1_O2": "Offline geometry-controlled identity and false-positive hypotheses",
+    "paced": "Separate deadline-service protocol if authorized"
+  },
+  "final_authorized": false
+}

@@ -55,6 +55,7 @@ class TrackerConfig:
     feature_batch_size: int = 32
     record_candidates: bool = True
     geometry_recovery: bool = False
+    uncertainty_aware_geometry_recovery: bool = False
 
     def __post_init__(self):
         if self.association not in ASSOCIATION_MODES or self.scheduler not in SCHEDULER_POLICIES:
@@ -87,6 +88,9 @@ class TrackerConfig:
             raise ValueError("record_candidates must be a boolean")
         if type(self.geometry_recovery) is not bool or (self.geometry_recovery and self.association != "iou"):
             raise ValueError("Geometry recovery is a separate IoU-only control")
+        if (type(self.uncertainty_aware_geometry_recovery) is not bool
+                or (self.uncertainty_aware_geometry_recovery and not self.geometry_recovery)):
+            raise ValueError("Uncertainty-aware recovery requires the B1 geometry control")
 
 
 class _TrackState:
@@ -357,6 +361,7 @@ class AdaptiveTracker:
 
             extra, statistics, self.last_geometry_recovery = recover(
                 self._tracks, detections, high, high_matches, low_matches, geometry, timestamp, config.confirm_hits,
+                uncertainty_aware=config.uncertainty_aware_geometry_recovery,
             )
             high_matches += extra
             for key, count in statistics.items():
