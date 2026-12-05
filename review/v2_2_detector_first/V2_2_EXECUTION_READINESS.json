@@ -1,0 +1,43 @@
+{
+  "base_code_sha": "70522c68c6e7ec935cf3b8a0188bd9b25ead78ad",
+  "final_holdout_authorized": false,
+  "formal_blocked_until": [
+    "Explicit authorization",
+    "Pinned hardware/runtime/assets preflight",
+    "Independent accepted real GPU smoke with the same formal binding and environment"
+  ],
+  "formal_scope": {
+    "DET_development_keyframes": 100,
+    "MOT_development_sequences": 100,
+    "MOT_frames": 20030,
+    "arms": [
+      "a0-yolo11n-640-iou",
+      "a1-yolo11n-960-iou"
+    ]
+  },
+  "local": {
+    "full_pytest": {
+      "passed": 630,
+      "skip_reason": "Three existing optional tests require PyTorch, which is not installed in the Windows lightweight environment.",
+      "skipped": 3,
+      "subtests_passed": 18,
+      "wall_seconds": 110.07
+    },
+    "launcher_git_bash_syntax": "PASSED",
+    "local_blocking_defect_remaining": false,
+    "native_linux_systemd_and_setsid_execution": "SERVER_VALIDATION_PENDING",
+    "official_pycocotools_integration": "PASSED",
+    "official_trackeval_integration": "PASSED",
+    "platform": "Windows",
+    "python": "3.11.9",
+    "v22_real_interface_rehearsal": "PASSED_WITH_CPU_MODEL_STUB_ONLY"
+  },
+  "real_weights_full_data_and_performance": "SERVER_VALIDATION_PENDING",
+  "schema": "drivesense-v2.2-execution-readiness-v1",
+  "server_authorization_granted": false,
+  "server_connected_this_round": false,
+  "server_formal_experiment_authorized": false,
+  "server_preflight": "SERVER_VALIDATION_PENDING",
+  "server_real_gpu_smoke": "SERVER_VALIDATION_PENDING",
+  "status": "READY_FOR_SERVER_PREFLIGHT_AND_SMOKE"
+}

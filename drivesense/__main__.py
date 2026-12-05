@@ -41,7 +41,9 @@ def parser():
     doctor.add_argument("--require-cuda", action="store_true")
     doctor.add_argument("--storage", type=Path, default=Path.cwd())
 
-    source_arguments(sub.add_parser("cache-detections", help="Write frame-verified detection results"))
+    cache = sub.add_parser("cache-detections", help="Write frame-verified detection results")
+    source_arguments(cache)
+    cache.add_argument("--capture-detector-input", action="store_true")
     infer = sub.add_parser("infer", help="Track a video or image sequence")
     source_arguments(infer)
     infer.add_argument("--cache", type=Path)
@@ -120,6 +122,7 @@ def parser():
         experiment.add_argument("--cache-pin", type=Path)
         experiment.add_argument("--split-policy", type=Path)
         if name == "run-experiments":
+            experiment.add_argument("--capture-detector-input", action="store_true")
             experiment.add_argument("--source", required=True)
             experiment.add_argument("--source-kind", choices=("video", "sequence", "mot"), required=True)
             experiment.add_argument("--ground-truth", type=Path)

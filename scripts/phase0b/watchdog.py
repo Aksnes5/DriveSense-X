@@ -341,6 +341,33 @@ def compute_task_fingerprint(
     return sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def verify_task_receipt(task, receipt, fingerprint, code_sha256):
+    """Check a receipt against the current DAG task, inputs and all declared outputs."""
+    if (receipt.get("protocol") != "drivesense-v2_1-task-receipt-v1"
+            or receipt.get("task_id") != task["id"] or receipt.get("argv") != task["argv"]
+            or receipt.get("exit_code") != 0):
+        return False, "receipt_task_or_command_mismatch"
+    if receipt.get("task_fingerprint") != fingerprint:
+        return False, "task_fingerprint_changed_on_resume"
+    if receipt.get("code_sha256") != code_sha256:
+        return False, "code_sha256_changed_on_resume"
+    if receipt.get("input_digests") != compute_task_input_digests(task):
+        return False, "task_inputs_changed_on_resume"
+    if not (receipt.get("acceptance_verdict") or {}).get("engineering_ok"):
+        return False, "prior_acceptance_not_engineering_ok"
+    outputs = receipt.get("output_digests") or {}
+    for expected in task.get("expected_outputs") or []:
+        if expected not in outputs:
+            return False, f"expected_output_not_in_receipt:{expected}"
+    for output, expected_sha in outputs.items():
+        path = Path(output)
+        if not path.is_file():
+            return False, f"output_deleted:{output}"
+        if digest_file(path)["sha256"] != expected_sha:
+            return False, f"output_tampered:{output}"
+    return True, "verified"
+
+
 def _output_activity_signature(log_path: Path, expected_outputs: list[str], heartbeat_path: Path) -> tuple[tuple[str, int, float], ...]:
     sig = []
     for raw in [str(log_path), str(heartbeat_path), *expected_outputs]:
@@ -598,23 +625,7 @@ class WatchdogDAGRunner:
             receipt = read_json(rpath)
         except Exception:
             return False, "corrupt_atomic_receipt"
-        if receipt.get("task_fingerprint") != self.fingerprints[tid]:
-            return False, "task_fingerprint_changed_on_resume"
-        if receipt.get("code_sha256") != self.code_sha256:
-            return False, "code_sha256_changed_on_resume"
-        if not (receipt.get("acceptance_verdict") or {}).get("engineering_ok"):
-            return False, "prior_acceptance_not_engineering_ok"
-        out_digests = receipt.get("output_digests") or {}
-        for expected in self.tasks[tid].get("expected_outputs") or []:
-            if expected not in out_digests:
-                return False, f"expected_output_not_in_receipt:{expected}"
-        for out_file, expected_sha in out_digests.items():
-            p = Path(out_file)
-            if not p.is_file():
-                return False, f"output_deleted:{out_file}"
-            if digest_file(p)["sha256"] != expected_sha:
-                return False, f"output_tampered:{out_file}"
-        return True, "verified"
+        return verify_task_receipt(self.tasks[tid], receipt, self.fingerprints[tid], self.code_sha256)
 
     def _load_or_init_state(self) -> None:
         if self.state_file.is_file():
@@ -853,6 +864,10 @@ class WatchdogDAGRunner:
             log_path = self.logs_dir / f"{tid}.attempt{attempt}.log"
             # Remove stale expected outputs from a failed prior run before starting clean attempt
             self._cleanup_invalid_outputs(task)
+            input_digests = compute_task_input_digests(task)
+            self.fingerprints[tid] = compute_task_fingerprint(
+                task, code_sha256=self.code_sha256, upstream_fps=self.fingerprints, receipts_dir=self.receipts_dir,
+            )
 
             cmd = [self.python_executable, *task["argv"]]
             env = os.environ.copy()
@@ -976,15 +991,19 @@ class WatchdogDAGRunner:
                 self._save_state()
                 return "EXTERNAL_BLOCKED_TRANSIENT"
 
-            verdict = (
-                {"engineering_ok": False, "engineering_status": "STALL_TERMINATED", "scientific_status": INCONCLUSIVE, "reasons": ["Confirmed stall teardown"]}
-                if stalled_terminated
-                else (
-                    validate_task_acceptance(task)
-                    if rc == 0
-                    else {"engineering_ok": False, "engineering_status": "EXECUTION_FAILED", "scientific_status": INCONCLUSIVE, "reasons": [f"Non-zero exit code {rc}"]}
-                )
-            )
+            if stalled_terminated or rc != 0:
+                verdict = {"engineering_ok": False, "engineering_status": "STALL_TERMINATED" if stalled_terminated else "EXECUTION_FAILED",
+                           "scientific_status": INCONCLUSIVE,
+                           "reasons": ["Confirmed stall teardown" if stalled_terminated else f"Non-zero exit code {rc}"]}
+            else:
+                try:
+                    verdict = validate_task_acceptance(task)
+                except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+                    verdict = {"engineering_ok": False, "engineering_status": "ENGINEERING_FAILED",
+                               "scientific_status": INCONCLUSIVE, "reasons": [f"Invalid task artifact: {exc}"]}
+            if input_digests != compute_task_input_digests(task):
+                verdict = {"engineering_ok": False, "engineering_status": "ENGINEERING_FAILED",
+                           "scientific_status": INCONCLUSIVE, "reasons": ["Task inputs changed during execution"]}
             rec["history"].append({
                 "attempt": attempt, "exit_code": rc, "elapsed_seconds": elapsed,
                 "log": str(log_path), "stalled_terminated": stalled_terminated,

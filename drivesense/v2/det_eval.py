@@ -45,7 +45,8 @@ def _evaluate_with_pycocotools(images: list[dict[str, Any]], *, classes: tuple[s
     preds = []
     ann_id = 1
     for img_id, img in enumerate(images, start=1):
-        gt_dict["images"].append({"id": img_id, "file_name": img["name"], "width": 1280, "height": 720})
+        gt_dict["images"].append({"id": img_id, "file_name": img["name"],
+                                  "width": img.get("width", 1280), "height": img.get("height", 720)})
         for g in img["gt"]:
             if g["category"] not in cat_to_id:
                 continue
@@ -278,7 +279,8 @@ def evaluate_coco_protocol_numpy(images: list[dict[str, Any]], *, classes: tuple
 def evaluate_bdd_det_file(*, ground_truth: Path, predictions: Path, cache_pin: Path | None = None,
                           split_policy: Path | None = None, classes: tuple[str, ...] = DET_CLASSES,
                           operating_iou: float = 0.50, operating_conf: float = 0.45,
-                          allow_filtered_diagnostic: bool = False, output: Path | None = None) -> dict[str, Any]:
+                          allow_filtered_diagnostic: bool = False, require_exact_scope: bool = False,
+                          output: Path | None = None) -> dict[str, Any]:
     rows = read_lines(Path(predictions).resolve())
     header = next(rows, None)
     if not header or header.get("type") != "detection_cache":
@@ -294,15 +296,30 @@ def evaluate_bdd_det_file(*, ground_truth: Path, predictions: Path, cache_pin: P
         raise ValueError(f"Refusing standard AP on high-confidence-filtered cache (confidence={det_conf} > 0.05).")
     class_space = contract.get("class_space", header.get("manifest", {}).get("config", {}).get("detector", {}).get("class_space", "bdd"))
     supported = set(COCO_TO_BDD.values()) if class_space == "coco" else set(DET_CLASSES)
-    excluded = frozenset()
+    excluded, development = frozenset(), frozenset()
     if split_policy is not None:
         from ..datasets.partitions import load_policy
 
-        excluded = frozenset(name.casefold() for name in load_policy(split_policy)["final"])
-    pred_by_name = {row["frame"]["name"]: row for row in rows}
-    images = []
+        policy = load_policy(split_policy)
+        excluded = frozenset(name.casefold() for name in policy["final"])
+        development = frozenset(name.casefold() for name in policy["development"])
+    if require_exact_scope and (split_policy is None or cache_pin is None):
+        raise ValueError("Exact DET scope requires a split policy and a trusted cache pin")
+    pred_by_name = {}
+    for row in rows:
+        name = row["frame"]["name"]
+        if require_exact_scope and name in pred_by_name:
+            raise ValueError(f"Duplicate DET prediction frame {name!r}")
+        pred_by_name[name] = row
+    images, seen = [], set()
     for frame in frames(Path(ground_truth).resolve()):
         name = frame["name"]
+        if require_exact_scope:
+            video = (frame.get("videoName") or Path(name).stem).casefold()
+            if (name in seen or video not in development or Path(name).stem.casefold() in excluded
+                    or name not in pred_by_name):
+                raise ValueError(f"DET frame outside the exact development/cache scope: {name!r}")
+            seen.add(name)
         if Path(name).stem.casefold() in excluded or name not in pred_by_name:
             continue
         rec = pred_by_name[name]
@@ -323,7 +340,9 @@ def evaluate_bdd_det_file(*, ground_truth: Path, predictions: Path, cache_pin: P
             {"category": DET_CLASSES[int(d["class_id"])], "bbox": tuple(float(v) for v in d["bbox"]), "score": float(d["confidence"])}
             for d in (rec.get("detections") or []) if 0 <= int(d["class_id"]) < len(DET_CLASSES) and DET_CLASSES[int(d["class_id"])] in classes
         ]
-        images.append({"name": name, "gt": gt_items, "predictions": pr_items})
+        images.append({"name": name, "width": w, "height": h, "gt": gt_items, "predictions": pr_items})
+    if require_exact_scope and seen != pred_by_name.keys():
+        raise ValueError("DET cache has frames outside the GT keyframe set")
     if not images:
         raise ValueError("No overlapping DET frames found between ground truth and predictions")
     report = evaluate_coco_protocol_numpy(images, classes=tuple(classes), operating_iou=operating_iou, operating_conf=operating_conf)
@@ -336,6 +355,7 @@ def evaluate_bdd_det_file(*, ground_truth: Path, predictions: Path, cache_pin: P
         "supported_classes": sorted(supported & set(classes)),
         "unsupported_classes": sorted(set(classes) - supported),
         "frames_evaluated": len(images),
+        "evaluation_image_names": sorted(img["name"] for img in images),
         "provenance": {
             "ground_truth_sha256": digest_file(ground_truth)["sha256"],
             "predictions_sha256": digest_file(predictions)["sha256"],
@@ -358,6 +378,7 @@ def build_parser() -> ArgumentParser:
     parser.add_argument("--operating-iou", type=float, default=0.50)
     parser.add_argument("--operating-conf", type=float, default=0.45)
     parser.add_argument("--allow-filtered-diagnostic", action="store_true")
+    parser.add_argument("--require-exact-scope", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     return parser
 
@@ -368,7 +389,7 @@ def main(argv=None):
         ground_truth=args.ground_truth, predictions=args.predictions, cache_pin=args.cache_pin,
         split_policy=args.split_policy, classes=tuple(args.classes), operating_iou=args.operating_iou,
         operating_conf=args.operating_conf, allow_filtered_diagnostic=args.allow_filtered_diagnostic,
-        output=args.output,
+        require_exact_scope=args.require_exact_scope, output=args.output,
     )
     print(json.dumps({"distinction": report["distinction"], "frames_evaluated": report["frames_evaluated"],
                       "mAP50_95": report["overall"]["mAP50_95"], "AP50": report["overall"]["AP50"],

@@ -3,6 +3,15 @@
   "research_protocol": "drivesense-v2.2-detector-first-development-v1",
   "execution_authorized": false,
   "server_preflight": "PENDING_SERVER_ASSET_AND_ENVIRONMENT_VERIFICATION",
+  "server_evaluator_versions": {"ultralytics": "8.3.203", "pycocotools": "2.0.10"},
+  "smoke": {
+    "mot_prefix_sequences": 2,
+    "frames_per_sequence": 4,
+    "det_keyframes": 2,
+    "det_selection": "Ground-truth pedestrian presence first, then sorted filename. Add the selected keyframes' development videos to the MOT smoke scope.",
+    "accepted_for_formal_screen": false,
+    "formal_launch_requires_verified_smoke": true
+  },
   "frozen_phase0b_code_sha": "3727cce57639c401a827cde60954463ea6835ee3",
   "phase0b_handoff_sha": "da2609690a92c612f269db3ff16a5ded65f1b7dc",
   "scope": {

@@ -139,6 +139,51 @@ class UltralyticsDetector:
             ))
         return detections
 
+    def predict_with_input_sample(self, frames: list[Frame], resolution: int):
+        """Observe the first YOLO forward after predictor warmup without changing its inputs."""
+        if self.config.kind != "yolo" or self.weights.suffix.lower() != ".pt":
+            raise ValueError("Detector input capture requires PyTorch YOLO")
+        observed, handles = [], []
+
+        def capture(_backend, inputs):
+            image = inputs[0]
+            observed.append({"tensor_bchw": list(image.shape), "dtype": str(image.dtype), "device": str(image.device)})
+
+        def after_warmup(predictor):
+            handles.append(predictor.model.register_forward_pre_hook(capture))
+
+        callbacks = self.model.callbacks["on_predict_start"]
+        callbacks.append(after_warmup)
+        try:
+            detections = self.predict(frames, resolution)
+        finally:
+            callbacks.remove(after_warmup)
+            for handle in handles:
+                handle.remove()
+        if len(observed) != 1 or len(observed[0]["tensor_bchw"]) != 4:
+            raise ValueError("Expected one observed YOLO forward for the first detector batch")
+        predictor = self.model.predictor
+        height, width = observed[0]["tensor_bchw"][-2:]
+        geometries = []
+        for frame in frames:
+            src_h, src_w = frame.image.shape[:2]
+            gain = min(height / src_h, width / src_w)
+            resized_h, resized_w = round(src_h * gain), round(src_w * gain)
+            pad_h, pad_w = (height - resized_h) / 2, (width - resized_w) / 2
+            geometries.append({
+                "original_hw": [src_h, src_w], "resized_hw": [resized_h, resized_w], "scale": gain,
+                "computed_padding_ltrb": [round(pad_w - .1), round(pad_h - .1), round(pad_w + .1), round(pad_h + .1)],
+            })
+        return detections, {
+            **observed[0], "requested_resolution": resolution, "checked_imgsz": list(predictor.imgsz),
+            "stride": int(predictor.model.stride), "rect": bool(predictor.args.rect),
+            "confidence": float(predictor.args.conf), "nms_iou": float(predictor.args.iou),
+            "max_detections": int(predictor.args.max_det),
+            "source_to_bdd_class_indices": class_mapping(predictor.model.names, self.config.class_space),
+            "resize": "ultralytics_centered_letterbox_linear", "frames": geometries,
+            "box_coordinates": "ultralytics_scale_boxes_to_original_then_drivesense_clip",
+        }
+
 
 def assert_detector_backend(backend, suffix, device, half):
     flag = {".pt": "pt", ".onnx": "onnx", ".engine": "engine"}[suffix]

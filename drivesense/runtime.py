@@ -34,10 +34,12 @@ def frame_signature(frame: Frame) -> dict:
 class DetectorPolicy:
     """Select model and resolution from the previous frame's uncertainty proxies."""
 
-    def __init__(self, config: ExperimentConfig, timing: CudaMeasurements, factory=create_detector):
+    def __init__(self, config: ExperimentConfig, timing: CudaMeasurements, factory=create_detector,
+                 *, capture_detector_input=False):
         self.config = config
         self.timing = timing
         self.factory = factory
+        self.capture_detector_input = capture_detector_input
         self.models = {}
         self.fixed_identities = {}
         if config.routing:
@@ -127,13 +129,20 @@ class DetectorPolicy:
         if loaded:
             self.load_times.append(load_ms)
             self.cache_backend_loads[name] += 1
-        detections = self.models[name].predict(frames, resolution)
+        model = self.models[name]
+        input_sample = None
+        if self.capture_detector_input and loaded:
+            detections, input_sample = model.predict_with_input_sample(frames, resolution)
+        else:
+            detections = model.predict(frames, resolution)
         if len(detections) != len(frames):
             raise ValueError("Detector returned a different number of results than provided frames")
         self.timing.sync()
         self.model_calls[cfg.kind] += 1
         self.model_frames[cfg.kind] += len(frames)
         result = {"name": name, "resolution": resolution, "cold_load_ms": load_ms, "kind": cfg.kind}
+        if input_sample is not None:
+            result["input_sample"] = input_sample
         if route is not None:
             result.update({
                 "routing": route,
@@ -313,7 +322,10 @@ def cache_detections(args, cfg: ExperimentConfig, detector_factory=create_detect
     if "detector" not in models:
         raise ValueError("Cache creation requires a local detector artifact")
     timing = CudaMeasurements(cfg.device)
-    policy = DetectorPolicy(cfg, timing, detector_factory)
+    policy = DetectorPolicy(cfg, timing, detector_factory,
+                            capture_detector_input=getattr(args, "capture_detector_input", False))
+    if policy.capture_detector_input:
+        policy.fixed_identities = {"base": models["detector"]["sha256"]}
     manifest = runtime_manifest(cfg, include_models=False, include_tracking_models=False)
     manifest["models"] = models
     output = args.output.resolve()
@@ -558,7 +570,8 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
         if getattr(tracker.scorer, "feature_schema", None) != ASSOCIATION_FEATURE_SCHEMA:
             raise ValueError("Formal event attribution requires an association checkpoint built from the current feature schema")
     forecast = build_forecaster(cfg.forecast, cfg.device)
-    policy = DetectorPolicy(cfg, timing, detector_factory)
+    policy = DetectorPolicy(cfg, timing, detector_factory,
+                            capture_detector_input=getattr(args, "capture_detector_input", False))
     manifest = runtime_manifest(cfg, include_models=cache_path is None)
     if policy.router is None and cache_path is None:
         policy.fixed_identities = {slot: manifest["models"].get(key, {}).get("sha256")

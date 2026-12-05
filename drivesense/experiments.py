@@ -278,6 +278,7 @@ def execute(args):
                 expected_switches=case.get("expect", {}).get("require_switches", False),
                 expected_modules=case.get("expect", {}),
                 measure_source_identity="expect" in case,
+                capture_detector_input=getattr(args, "capture_detector_input", False),
             )
             metrics = infer(options, cfg)
             if args.ground_truth:

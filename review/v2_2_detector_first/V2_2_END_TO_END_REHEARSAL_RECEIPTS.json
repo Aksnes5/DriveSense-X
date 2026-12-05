@@ -1,0 +1,840 @@
+{
+  "actual": [
+    "decoded JPEG",
+    "production adapter/CLI",
+    "AdaptiveTracker IoU",
+    "TrackEval BDD100K evaluation",
+    "pycocotools AP",
+    "Watchdog subprocess and receipts",
+    "screen and Bootstrap",
+    "atomic package and offline recomputation"
+  ],
+  "failure_paths": {
+    "official_mot_evaluation_error": {
+      "completion": {
+        "experiment_status": "FAILED",
+        "handoff_manifest_sha256": "b6c7e1bf68654f9866521c77e56a1e54b36ed2fc3b334b9e71c94f2081844cb6",
+        "handoff_status": "PACKAGED",
+        "scientific_status": "INCONCLUSIVE",
+        "watchdog_exit_code": 1,
+        "worker_exit_code": 1
+      },
+      "scientific_status": "INCONCLUSIVE",
+      "task_statuses": {
+        "V22_development_summary": "INCONCLUSIVE",
+        "a0-yolo11n-640-iou-det-ap": "SCIENTIFIC_PASS",
+        "a0-yolo11n-640-iou-det-cache": "SCIENTIFIC_PASS",
+        "a0-yolo11n-640-iou-det-pedestrian-ap": "SCIENTIFIC_PASS",
+        "a0-yolo11n-640-iou-mot": "FAILED",
+        "a1-yolo11n-960-iou-det-ap": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-det-cache": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-det-pedestrian-ap": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-mot": "FAILED"
+      },
+      "unavailable_task_ids": [
+        "a0-yolo11n-640-iou-mot",
+        "a1-yolo11n-960-iou-mot"
+      ]
+    },
+    "official_pedestrian_ap_unavailable": {
+      "scientific_status": "INCONCLUSIVE",
+      "task_statuses": {
+        "V22_development_summary": "INCONCLUSIVE",
+        "a0-yolo11n-640-iou-det-ap": "SCIENTIFIC_PASS",
+        "a0-yolo11n-640-iou-det-cache": "SCIENTIFIC_PASS",
+        "a0-yolo11n-640-iou-det-pedestrian-ap": "FAILED",
+        "a0-yolo11n-640-iou-mot": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-det-ap": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-det-cache": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-det-pedestrian-ap": "FAILED",
+        "a1-yolo11n-960-iou-mot": "SCIENTIFIC_PASS"
+      },
+      "unavailable_task_ids": [
+        "a0-yolo11n-640-iou-det-pedestrian-ap",
+        "a1-yolo11n-960-iou-det-pedestrian-ap"
+      ]
+    }
+  },
+  "outcomes": {
+    "PROMISING_DEVELOPMENT_SIGNAL": {
+      "exercise_receipt_digest": "dd82cb6ec09cb082136a19325ced41c01886d0495c80c83ac48f8eec9a1adcb2",
+      "mot_and_det": {
+        "a0-yolo11n-640-iou": {
+          "decoded_mot_sha256": "b278ea1dfa05527cc6004823f497fa806d1aa58590a12b0e84e6eb9a5fbeaac9",
+          "det_input_observation": {
+            "box_coordinates": "ultralytics_scale_boxes_to_original_then_drivesense_clip",
+            "checked_imgsz": [
+              640,
+              640
+            ],
+            "confidence": 0.001,
+            "device": "cpu",
+            "dtype": "torch.float32",
+            "frames": [
+              {
+                "computed_padding_ltrb": [
+                  0,
+                  106,
+                  0,
+                  107
+                ],
+                "original_hw": [
+                  64,
+                  96
+                ],
+                "resized_hw": [
+                  427,
+                  640
+                ],
+                "scale": 6.666666666666667
+              }
+            ],
+            "max_detections": 300,
+            "nms_iou": 0.7,
+            "rect": false,
+            "requested_resolution": 640,
+            "resize": "ultralytics_centered_letterbox_linear",
+            "source_to_bdd_class_indices": {
+              "0": 0,
+              "1": 7,
+              "2": 2,
+              "3": 6,
+              "4": 4,
+              "5": 5,
+              "6": 3,
+              "7": 8
+            },
+            "stride": 32,
+            "tensor_bchw": [
+              1,
+              3,
+              640,
+              640
+            ]
+          },
+          "encoded_crops": 0,
+          "encoder_calls": 0,
+          "human_fp": 20,
+          "human_hota": 0.0,
+          "mot_input_observation": {
+            "box_coordinates": "ultralytics_scale_boxes_to_original_then_drivesense_clip",
+            "checked_imgsz": [
+              640,
+              640
+            ],
+            "confidence": 0.1,
+            "device": "cpu",
+            "dtype": "torch.float32",
+            "frames": [
+              {
+                "computed_padding_ltrb": [
+                  0,
+                  106,
+                  0,
+                  107
+                ],
+                "original_hw": [
+                  64,
+                  96
+                ],
+                "resized_hw": [
+                  427,
+                  640
+                ],
+                "scale": 6.666666666666667
+              }
+            ],
+            "max_detections": 300,
+            "nms_iou": 0.7,
+            "rect": false,
+            "requested_resolution": 640,
+            "resize": "ultralytics_centered_letterbox_linear",
+            "source_to_bdd_class_indices": {
+              "0": 0,
+              "1": 7,
+              "2": 2,
+              "3": 6,
+              "4": 4,
+              "5": 5,
+              "6": 3,
+              "7": 8
+            },
+            "stride": 32,
+            "tensor_bchw": [
+              1,
+              3,
+              640,
+              640
+            ]
+          },
+          "official_all_class_ap50": 0.25,
+          "official_all_class_small_ap": 0.225,
+          "official_mot_json_sha256": "7d12f85067ee53b7cb03a60a3267ad6997b059d5ecfc263274765a6ba94c0bcc",
+          "official_pedestrian_ap50": 0.0,
+          "vehicle_hota": 0.9473684210526315
+        },
+        "a1-yolo11n-960-iou": {
+          "decoded_mot_sha256": "b278ea1dfa05527cc6004823f497fa806d1aa58590a12b0e84e6eb9a5fbeaac9",
+          "det_input_observation": {
+            "box_coordinates": "ultralytics_scale_boxes_to_original_then_drivesense_clip",
+            "checked_imgsz": [
+              960,
+              960
+            ],
+            "confidence": 0.001,
+            "device": "cpu",
+            "dtype": "torch.float32",
+            "frames": [
+              {
+                "computed_padding_ltrb": [
+                  0,
+                  160,
+                  0,
+                  160
+                ],
+                "original_hw": [
+                  64,
+                  96
+                ],
+                "resized_hw": [
+                  640,
+                  960
+                ],
+                "scale": 10.0
+              }
+            ],
+            "max_detections": 300,
+            "nms_iou": 0.7,
+            "rect": false,
+            "requested_resolution": 960,
+            "resize": "ultralytics_centered_letterbox_linear",
+            "source_to_bdd_class_indices": {
+              "0": 0,
+              "1": 7,
+              "2": 2,
+              "3": 6,
+              "4": 4,
+              "5": 5,
+              "6": 3,
+              "7": 8
+            },
+            "stride": 32,
+            "tensor_bchw": [
+              1,
+              3,
+              960,
+              960
+            ]
+          },
+          "encoded_crops": 0,
+          "encoder_calls": 0,
+          "human_fp": 20,
+          "human_hota": 0.6698906348083082,
+          "mot_input_observation": {
+            "box_coordinates": "ultralytics_scale_boxes_to_original_then_drivesense_clip",
+            "checked_imgsz": [
+              960,
+              960
+            ],
+            "confidence": 0.1,
+            "device": "cpu",
+            "dtype": "torch.float32",
+            "frames": [
+              {
+                "computed_padding_ltrb": [
+                  0,
+                  160,
+                  0,
+                  160
+                ],
+                "original_hw": [
+                  64,
+                  96
+                ],
+                "resized_hw": [
+                  640,
+                  960
+                ],
+                "scale": 10.0
+              }
+            ],
+            "max_detections": 300,
+            "nms_iou": 0.7,
+            "rect": false,
+            "requested_resolution": 960,
+            "resize": "ultralytics_centered_letterbox_linear",
+            "source_to_bdd_class_indices": {
+              "0": 0,
+              "1": 7,
+              "2": 2,
+              "3": 6,
+              "4": 4,
+              "5": 5,
+              "6": 3,
+              "7": 8
+            },
+            "stride": 32,
+            "tensor_bchw": [
+              1,
+              3,
+              960,
+              960
+            ]
+          },
+          "official_all_class_ap50": 0.5,
+          "official_all_class_small_ap": 0.45,
+          "official_mot_json_sha256": "b2ac937adc832b3f488e5657768f0d1a076c57b9efcf5a35117a8ebef40976e1",
+          "official_pedestrian_ap50": 1.0,
+          "vehicle_hota": 0.9473684210526315
+        }
+      },
+      "paired_bootstrap": {
+        "available": true,
+        "ci95_high": 0.6698906348083082,
+        "ci95_low": 0.6698906348083082,
+        "empty_no_gt_no_pred_sequences": [],
+        "excluded_non_finite_sequences": [],
+        "expected_dev_coverage": 1.0,
+        "fp_only_no_gt_sequences": [],
+        "gt_denominator_mismatch_sequences": [],
+        "invalid_reasons": [],
+        "losses": 0,
+        "mean_delta": 0.6698906348083082,
+        "min_sequences_required": 5,
+        "missing_category_sequences": [],
+        "missing_expected_dev_sequences": [],
+        "only_in_control_sequences": [],
+        "only_in_treatment_sequences": [],
+        "sequence_equal_weight_mean_delta": 0.6698906348083082,
+        "sequence_mean_not_equivalent_to_trackeval_aggregate": true,
+        "sequences": 5,
+        "statistic_type": "sequence_equal_weight_paired_mean_delta",
+        "statistically_valid_for_gate": true,
+        "status": "VALID",
+        "ties": 0,
+        "trackeval_aggregate_delta": 0.6698906348083082,
+        "wins": 5
+      },
+      "scientific_status": "PROMISING_DEVELOPMENT_SIGNAL",
+      "screen_conditions": {
+        "human_aggregate_hota_increased": true,
+        "human_fp_within_limit": true,
+        "human_sequence_equal_ci_lower_positive": true,
+        "pedestrian_ap50_increased": true,
+        "vehicle_aggregate_hota_within_limit": true
+      },
+      "source_binding_sha256": "7c17b0d36f6c5037b5455adcc179e06dbc55b4457c6ad9d2ab33213753178100",
+      "task_statuses": {
+        "V22_development_summary": "SCIENTIFIC_PASS",
+        "a0-yolo11n-640-iou-det-ap": "SCIENTIFIC_PASS",
+        "a0-yolo11n-640-iou-det-cache": "SCIENTIFIC_PASS",
+        "a0-yolo11n-640-iou-det-pedestrian-ap": "SCIENTIFIC_PASS",
+        "a0-yolo11n-640-iou-mot": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-det-ap": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-det-cache": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-det-pedestrian-ap": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-mot": "SCIENTIFIC_PASS"
+      },
+      "tasks": {
+        "V22_development_summary": {
+          "exit_code": 0,
+          "output_sha256": {
+            "V2_2_DEVELOPMENT_SUMMARY.json": "eab302333b0566c05189c0fbfd8338767a7d7743481d0c78734c0a1ca50b05d1"
+          },
+          "recorded_at": "2026-12-05T05:30:02.462725+00:00",
+          "task_fingerprint": "8f66bbd844dd242834e2a8bdbee1ff8b704a51a0f50e89016a674262bd607550",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a0-yolo11n-640-iou-det-ap": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a0-yolo11n-640-iou.ap.json": "c2137fd5d0f2b782c6f34f283950f250ce4e915d4a94b763682567d8ac443bad"
+          },
+          "recorded_at": "2026-12-05T05:29:56.340218+00:00",
+          "task_fingerprint": "9ccfa065063c0efc98f5acdba567da649d0394153aa6ccdb0a46cb1ec268ef85",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a0-yolo11n-640-iou-det-cache": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a0-yolo11n-640-iou.jsonl": "83d1edb51bceeeebede00ebd63ccda449d313acff7ecbf4f841fd5c07b79eaa5",
+            "a0-yolo11n-640-iou.jsonl.pin.json": "fcfa3e479530dc62f1b38dd2421b71105db517d58dd5c74353e7bdda5656fbe2"
+          },
+          "recorded_at": "2026-12-05T05:29:55.292558+00:00",
+          "task_fingerprint": "517fb5dd2251a119da6d79fa951c9d2d354a66f948afdc667d0a45b8d95151b2",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a0-yolo11n-640-iou-det-pedestrian-ap": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a0-yolo11n-640-iou.pedestrian-ap.json": "5aa599bcdfaa3deaf676d4a233c87c9fbd9fe2022b0c252cff5bc8649dc4cbfe"
+          },
+          "recorded_at": "2026-12-05T05:29:57.210770+00:00",
+          "task_fingerprint": "a7f2b689d44eacf25e1d859ad06c81fc5abd1ed7e31a3313267238f9f48a17b2",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a0-yolo11n-640-iou-mot": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a0-yolo11n-640-iou.config.json": "67f524593f247d6f02b98a06c8a6e8765873a1cfc5c9a0a0f881258fc644613c",
+            "a0-yolo11n-640-iou.events.json": "4ae9d632b0c52b96fc74aeddef42b0d487f60b3105b2168a4a95ba2387811fde",
+            "a0-yolo11n-640-iou.mot.json": "7d12f85067ee53b7cb03a60a3267ad6997b059d5ecfc263274765a6ba94c0bcc",
+            "a0-yolo11n-640-iou.tracks.jsonl": "5e22903b2a6d6c568d91d346e60d0f8d22aaba2727bea7fa98069871991b1efe",
+            "a0-yolo11n-640-iou.tracks.runtime.json": "cd4099966d96ebc60358c150443aadd200fd51556a628f5ac6489a11352f4b45",
+            "results.json": "41f6afee9aefaabbda94e4b7e294ed641eb16f2b698109b6201ba6ba2cb244cc"
+          },
+          "recorded_at": "2026-12-05T05:29:54.371441+00:00",
+          "task_fingerprint": "3f31aeb82af7f3462ec8f6f8bcdec7585fd3e3694e5538fb4f16dabdcf3a2fe4",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a1-yolo11n-960-iou-det-ap": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a1-yolo11n-960-iou.ap.json": "f38482f8285981b057166364948d2986ccd3639b323570c9638c7af7aed56ffd"
+          },
+          "recorded_at": "2026-12-05T05:30:00.214357+00:00",
+          "task_fingerprint": "bd7e2dc3032172b1a7050c08a46b2501991efa6e3db51c0575235b5cfea467f1",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a1-yolo11n-960-iou-det-cache": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a1-yolo11n-960-iou.jsonl": "87b053fd423dd8ae175cc19a70591e104588abef61b07b155a701514c1737b76",
+            "a1-yolo11n-960-iou.jsonl.pin.json": "5ebda8ee0add993a291721838865c3d6c10a21840d91b0af02d796086cf8a0ef"
+          },
+          "recorded_at": "2026-12-05T05:29:59.344376+00:00",
+          "task_fingerprint": "b2e5b0fdb7e586394f30bb2b73106d4876796d7c7731be736e6cf31eb0c9fcaf",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a1-yolo11n-960-iou-det-pedestrian-ap": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a1-yolo11n-960-iou.pedestrian-ap.json": "22546097a9e332a22d8574cd112e21161dcbb71d5e364380401869f9856be5f6"
+          },
+          "recorded_at": "2026-12-05T05:30:01.102164+00:00",
+          "task_fingerprint": "8f39a9d724284893d67ffdd0efc15e35a2863801a9c3509307381d33708ba726",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a1-yolo11n-960-iou-mot": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a1-yolo11n-960-iou.config.json": "0360e8a568ed7a350055204f960d653106b3f1b61b398883c9eee86bffd548d7",
+            "a1-yolo11n-960-iou.events.json": "7928e183adbee15de1f60ece6156881064059966a15af0dd844cebbb38bb29a1",
+            "a1-yolo11n-960-iou.mot.json": "b2ac937adc832b3f488e5657768f0d1a076c57b9efcf5a35117a8ebef40976e1",
+            "a1-yolo11n-960-iou.tracks.jsonl": "904859c0cf2e92b13bb355d144cecd45d8f6cf0f93c6ab62303592d13c2fb835",
+            "a1-yolo11n-960-iou.tracks.runtime.json": "dc954b2381149c414e75da66c23baa8892cbd86154345b759d8e30a21c6d0d59",
+            "results.json": "19d099d2698fe1e0bb8a663df23da11fead260711cce463a81b3501d89919a2d"
+          },
+          "recorded_at": "2026-12-05T05:29:58.372343+00:00",
+          "task_fingerprint": "21fd95c9c1ec6a09023f225fb8693cab2903e21fb3f1a73cc62513a5bb271e1a",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        }
+      }
+    },
+    "RETAIN_A0_ON_DEVELOPMENT": {
+      "exercise_receipt_digest": "bd0003c5ec19faf9179c239b5863bb04aea7a4bc102f5d5cf0d6f4d9e09405a2",
+      "mot_and_det": {
+        "a0-yolo11n-640-iou": {
+          "decoded_mot_sha256": "b278ea1dfa05527cc6004823f497fa806d1aa58590a12b0e84e6eb9a5fbeaac9",
+          "det_input_observation": {
+            "box_coordinates": "ultralytics_scale_boxes_to_original_then_drivesense_clip",
+            "checked_imgsz": [
+              640,
+              640
+            ],
+            "confidence": 0.001,
+            "device": "cpu",
+            "dtype": "torch.float32",
+            "frames": [
+              {
+                "computed_padding_ltrb": [
+                  0,
+                  106,
+                  0,
+                  107
+                ],
+                "original_hw": [
+                  64,
+                  96
+                ],
+                "resized_hw": [
+                  427,
+                  640
+                ],
+                "scale": 6.666666666666667
+              }
+            ],
+            "max_detections": 300,
+            "nms_iou": 0.7,
+            "rect": false,
+            "requested_resolution": 640,
+            "resize": "ultralytics_centered_letterbox_linear",
+            "source_to_bdd_class_indices": {
+              "0": 0,
+              "1": 7,
+              "2": 2,
+              "3": 6,
+              "4": 4,
+              "5": 5,
+              "6": 3,
+              "7": 8
+            },
+            "stride": 32,
+            "tensor_bchw": [
+              1,
+              3,
+              640,
+              640
+            ]
+          },
+          "encoded_crops": 0,
+          "encoder_calls": 0,
+          "human_fp": 20,
+          "human_hota": 0.0,
+          "mot_input_observation": {
+            "box_coordinates": "ultralytics_scale_boxes_to_original_then_drivesense_clip",
+            "checked_imgsz": [
+              640,
+              640
+            ],
+            "confidence": 0.1,
+            "device": "cpu",
+            "dtype": "torch.float32",
+            "frames": [
+              {
+                "computed_padding_ltrb": [
+                  0,
+                  106,
+                  0,
+                  107
+                ],
+                "original_hw": [
+                  64,
+                  96
+                ],
+                "resized_hw": [
+                  427,
+                  640
+                ],
+                "scale": 6.666666666666667
+              }
+            ],
+            "max_detections": 300,
+            "nms_iou": 0.7,
+            "rect": false,
+            "requested_resolution": 640,
+            "resize": "ultralytics_centered_letterbox_linear",
+            "source_to_bdd_class_indices": {
+              "0": 0,
+              "1": 7,
+              "2": 2,
+              "3": 6,
+              "4": 4,
+              "5": 5,
+              "6": 3,
+              "7": 8
+            },
+            "stride": 32,
+            "tensor_bchw": [
+              1,
+              3,
+              640,
+              640
+            ]
+          },
+          "official_all_class_ap50": 0.25,
+          "official_all_class_small_ap": 0.225,
+          "official_mot_json_sha256": "ccc9a32516ea5fa8f1be4dfef3889dedfaed995b28987902366dbf72acea2736",
+          "official_pedestrian_ap50": 0.0,
+          "vehicle_hota": 0.9473684210526315
+        },
+        "a1-yolo11n-960-iou": {
+          "decoded_mot_sha256": "b278ea1dfa05527cc6004823f497fa806d1aa58590a12b0e84e6eb9a5fbeaac9",
+          "det_input_observation": {
+            "box_coordinates": "ultralytics_scale_boxes_to_original_then_drivesense_clip",
+            "checked_imgsz": [
+              960,
+              960
+            ],
+            "confidence": 0.001,
+            "device": "cpu",
+            "dtype": "torch.float32",
+            "frames": [
+              {
+                "computed_padding_ltrb": [
+                  0,
+                  160,
+                  0,
+                  160
+                ],
+                "original_hw": [
+                  64,
+                  96
+                ],
+                "resized_hw": [
+                  640,
+                  960
+                ],
+                "scale": 10.0
+              }
+            ],
+            "max_detections": 300,
+            "nms_iou": 0.7,
+            "rect": false,
+            "requested_resolution": 960,
+            "resize": "ultralytics_centered_letterbox_linear",
+            "source_to_bdd_class_indices": {
+              "0": 0,
+              "1": 7,
+              "2": 2,
+              "3": 6,
+              "4": 4,
+              "5": 5,
+              "6": 3,
+              "7": 8
+            },
+            "stride": 32,
+            "tensor_bchw": [
+              1,
+              3,
+              960,
+              960
+            ]
+          },
+          "encoded_crops": 0,
+          "encoder_calls": 0,
+          "human_fp": 20,
+          "human_hota": 0.0,
+          "mot_input_observation": {
+            "box_coordinates": "ultralytics_scale_boxes_to_original_then_drivesense_clip",
+            "checked_imgsz": [
+              960,
+              960
+            ],
+            "confidence": 0.1,
+            "device": "cpu",
+            "dtype": "torch.float32",
+            "frames": [
+              {
+                "computed_padding_ltrb": [
+                  0,
+                  160,
+                  0,
+                  160
+                ],
+                "original_hw": [
+                  64,
+                  96
+                ],
+                "resized_hw": [
+                  640,
+                  960
+                ],
+                "scale": 10.0
+              }
+            ],
+            "max_detections": 300,
+            "nms_iou": 0.7,
+            "rect": false,
+            "requested_resolution": 960,
+            "resize": "ultralytics_centered_letterbox_linear",
+            "source_to_bdd_class_indices": {
+              "0": 0,
+              "1": 7,
+              "2": 2,
+              "3": 6,
+              "4": 4,
+              "5": 5,
+              "6": 3,
+              "7": 8
+            },
+            "stride": 32,
+            "tensor_bchw": [
+              1,
+              3,
+              960,
+              960
+            ]
+          },
+          "official_all_class_ap50": 0.25,
+          "official_all_class_small_ap": 0.225,
+          "official_mot_json_sha256": "6bcf69294a26bdc173ccc04d609e9b9512c7ae04becd62ff9d60d5ba5c97ed7a",
+          "official_pedestrian_ap50": 0.0,
+          "vehicle_hota": 0.9473684210526315
+        }
+      },
+      "paired_bootstrap": {
+        "available": true,
+        "ci95_high": 0.0,
+        "ci95_low": 0.0,
+        "empty_no_gt_no_pred_sequences": [],
+        "excluded_non_finite_sequences": [],
+        "expected_dev_coverage": 1.0,
+        "fp_only_no_gt_sequences": [],
+        "gt_denominator_mismatch_sequences": [],
+        "invalid_reasons": [],
+        "losses": 0,
+        "mean_delta": 0.0,
+        "min_sequences_required": 5,
+        "missing_category_sequences": [],
+        "missing_expected_dev_sequences": [],
+        "only_in_control_sequences": [],
+        "only_in_treatment_sequences": [],
+        "sequence_equal_weight_mean_delta": 0.0,
+        "sequence_mean_not_equivalent_to_trackeval_aggregate": true,
+        "sequences": 5,
+        "statistic_type": "sequence_equal_weight_paired_mean_delta",
+        "statistically_valid_for_gate": true,
+        "status": "VALID",
+        "ties": 5,
+        "trackeval_aggregate_delta": 0.0,
+        "wins": 0
+      },
+      "scientific_status": "RETAIN_A0_ON_DEVELOPMENT",
+      "screen_conditions": {
+        "human_aggregate_hota_increased": false,
+        "human_fp_within_limit": true,
+        "human_sequence_equal_ci_lower_positive": false,
+        "pedestrian_ap50_increased": false,
+        "vehicle_aggregate_hota_within_limit": true
+      },
+      "source_binding_sha256": "5fe5bde71628fa671fa53b3f84f752313720b661474f7ec816df9a123ede2c63",
+      "task_statuses": {
+        "V22_development_summary": "SCIENTIFIC_FAIL",
+        "a0-yolo11n-640-iou-det-ap": "SCIENTIFIC_PASS",
+        "a0-yolo11n-640-iou-det-cache": "SCIENTIFIC_PASS",
+        "a0-yolo11n-640-iou-det-pedestrian-ap": "SCIENTIFIC_PASS",
+        "a0-yolo11n-640-iou-mot": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-det-ap": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-det-cache": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-det-pedestrian-ap": "SCIENTIFIC_PASS",
+        "a1-yolo11n-960-iou-mot": "SCIENTIFIC_PASS"
+      },
+      "tasks": {
+        "V22_development_summary": {
+          "exit_code": 0,
+          "output_sha256": {
+            "V2_2_DEVELOPMENT_SUMMARY.json": "7510d9a59b587833302ae0864631d5cbd03a0a0f2445eb1a83934dbc3fb81b35"
+          },
+          "recorded_at": "2026-12-05T05:30:15.583364+00:00",
+          "task_fingerprint": "626f8e40850c1f66c3b75523cb9ef329eb75ce993d3afbcdd89219ed504036a7",
+          "watchdog_scientific_status": "SCIENTIFIC_FAIL"
+        },
+        "a0-yolo11n-640-iou-det-ap": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a0-yolo11n-640-iou.ap.json": "cc13ae2d741d073501224b34c03d8e7b179e7520b2c566b5b6c31ea0e09eb7a4"
+          },
+          "recorded_at": "2026-12-05T05:30:09.402477+00:00",
+          "task_fingerprint": "54794941c080d3d3b6a5d1d6c98d5334181bca9c0cf235eb911d7248ebca59de",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a0-yolo11n-640-iou-det-cache": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a0-yolo11n-640-iou.jsonl": "811d5a44aca34fc07850743c41eb48d1b3cf83284c5d5bf047aa81df6db1d467",
+            "a0-yolo11n-640-iou.jsonl.pin.json": "8a2c6c6b973ba542766b5d47c85018a57a09941f1d5c28f70d146f0596045c9a"
+          },
+          "recorded_at": "2026-12-05T05:30:08.474708+00:00",
+          "task_fingerprint": "f5df543c1cf8064ea928bfe2c5f85daef835816c1a988a5d50bda4ba6d672842",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a0-yolo11n-640-iou-det-pedestrian-ap": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a0-yolo11n-640-iou.pedestrian-ap.json": "e04ee1dcc690425390242d2e0afc8e01ac3bc0a7f99c0a34c0877b401ab2c173"
+          },
+          "recorded_at": "2026-12-05T05:30:10.269852+00:00",
+          "task_fingerprint": "99349cb5dbf03a284c9a41e78096194eb597b07ef290276781eda4c78614d2a2",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a0-yolo11n-640-iou-mot": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a0-yolo11n-640-iou.config.json": "4f46720767ab1561a3ea0c53b77618b052fcffff44f245a8a04700f5b2519831",
+            "a0-yolo11n-640-iou.events.json": "6931825235f99fc8472b7c405fb532cc7dd7ec6aaaf9d6c4e87cead8214b8c33",
+            "a0-yolo11n-640-iou.mot.json": "ccc9a32516ea5fa8f1be4dfef3889dedfaed995b28987902366dbf72acea2736",
+            "a0-yolo11n-640-iou.tracks.jsonl": "a460bb3f412fabdb646b34b85679c05a54f5e6119a1140f021024dd89beb0f60",
+            "a0-yolo11n-640-iou.tracks.runtime.json": "927be5a46871eb4a54ae15a18692942ac77dc5d27855b6a4a551f0bc875771b4",
+            "results.json": "e48e1f6bc54f3bb8bec385cd5789c05d0d741f9ee9691476babf4d8837789125"
+          },
+          "recorded_at": "2026-12-05T05:30:07.448294+00:00",
+          "task_fingerprint": "5cdbe544adc3f1e3e093435742fe26002573c55f5f731016cd074601bda18fa2",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a1-yolo11n-960-iou-det-ap": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a1-yolo11n-960-iou.ap.json": "a211edfa3c24dfe82e72f87dca301ab574396d77494aa2d3f206d7577d7b865f"
+          },
+          "recorded_at": "2026-12-05T05:30:13.316007+00:00",
+          "task_fingerprint": "69768b1a5b3231aceec088930bf2020023a83aae8707a4212dedac8a9a7733ee",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a1-yolo11n-960-iou-det-cache": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a1-yolo11n-960-iou.jsonl": "7b373b66c01e7046b8d6beb72e8e192b1b78d2e6db7fbb8a79d89f8e68ae4115",
+            "a1-yolo11n-960-iou.jsonl.pin.json": "58bc9dac9a9e7adb8da8011ea83cc60ed672b1f733178f690bd1718787f667c2"
+          },
+          "recorded_at": "2026-12-05T05:30:12.445844+00:00",
+          "task_fingerprint": "90bb859680d76b7fc5992fc258f8f90c181f08105d3788c3fa28ef4d8203ba1c",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a1-yolo11n-960-iou-det-pedestrian-ap": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a1-yolo11n-960-iou.pedestrian-ap.json": "21900f33077d66508d49e20e664a2204163802611eb252d45b3c012f056ea7e8"
+          },
+          "recorded_at": "2026-12-05T05:30:14.183893+00:00",
+          "task_fingerprint": "d63b69f3240b07d21fde4da101c48278fa115ecb8d7892c1b852b3f8602bba11",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        },
+        "a1-yolo11n-960-iou-mot": {
+          "exit_code": 0,
+          "output_sha256": {
+            "a1-yolo11n-960-iou.config.json": "6503f3bcdf472a2bbf05845201225588e1fc27ac14319211d2afb4172b3130e5",
+            "a1-yolo11n-960-iou.events.json": "27eac49ed063a311ecca0b2501e52211e8db33687354628d2b5c99677aa8acd4",
+            "a1-yolo11n-960-iou.mot.json": "6bcf69294a26bdc173ccc04d609e9b9512c7ae04becd62ff9d60d5ba5c97ed7a",
+            "a1-yolo11n-960-iou.tracks.jsonl": "28f6cada3c1eef4111b1ee7be4a457d2f6256840c9e6f1b5d3f524044faa70ef",
+            "a1-yolo11n-960-iou.tracks.runtime.json": "dec27402a6ac5b459ef53cc4e6dba313df8dc0c4827082c0012450c901e49f39",
+            "results.json": "b6da9a8af7d85994b3a7cab5d24bd57c58fbd58d81c469a2d4a9ee79318ef9f7"
+          },
+          "recorded_at": "2026-12-05T05:30:11.526935+00:00",
+          "task_fingerprint": "cf5f57bc5d644a36ac4379936616641dbf47d19ebfafb0e78086294082f19572",
+          "watchdog_scientific_status": "SCIENTIFIC_PASS"
+        }
+      }
+    }
+  },
+  "production_python_inventory_sha256": "df2ef2fca003501fbf7ddfd61fab33ad49a615f550791d963418168b285965a2",
+  "pycocotools": "2.0.10",
+  "replaced": [
+    "Ultralytics model library and device adapter selection"
+  ],
+  "schema": "drivesense-v2.2-local-rehearsal-evidence-v1",
+  "scope": "SYNTHETIC_CPU_ONLY",
+  "synthetic_scope": {
+    "det_keyframes": 2,
+    "mot_frames": 20,
+    "mot_sequences": 5
+  },
+  "tamper_cases_rejected": [
+    "argv",
+    "task fingerprint",
+    "missing A1 receipt",
+    "modified DET cache",
+    "DET AP artifact swap",
+    "same-name image pixels changed",
+    "generated configuration changed"
+  ],
+  "trackeval_archive_sha256": "d8c191692095d900e781f3be9c11310518808156228f59df2ce01e40c943666c",
+  "trackeval_commit": "12c8791b303e0a0b50f753af204249e622d0281a",
+  "worker_without_smoke": {
+    "experiment_status": "PREFLIGHT_BLOCKED",
+    "handoff_manifest_sha256": "30909def69c810128146531647f32f6d52b15060fe8c1c7312097d931aa78af6",
+    "handoff_status": "PACKAGED",
+    "watchdog_started": false,
+    "worker_exit_code": 2
+  }
+}

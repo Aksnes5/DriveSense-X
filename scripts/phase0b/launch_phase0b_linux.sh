@@ -9,6 +9,13 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+V22_MODE=false
+UNIT_PREFIX=drivesense-phase0b
+if [[ "${1:-}" == "--v22" ]]; then
+  V22_MODE=true
+  UNIT_PREFIX=drivesense-v22
+  shift
+fi
 
 # Prefer active VIRTUAL_ENV or repo .venv without modifying/reinstalling anything
 if [ -n "${VIRTUAL_ENV:-}" ] && [ -x "${VIRTUAL_ENV}/bin/python" ]; then
@@ -16,6 +23,10 @@ if [ -n "${VIRTUAL_ENV:-}" ] && [ -x "${VIRTUAL_ENV}/bin/python" ]; then
 elif [ -x "${REPO_ROOT}/.venv/bin/python" ]; then
   PY="${REPO_ROOT}/.venv/bin/python"
 else
+  if "${V22_MODE}"; then
+    echo "Activate the approved virtual environment or provide the checkout .venv" >&2
+    exit 2
+  fi
   PY="$(command -v python3)"
 fi
 
@@ -24,7 +35,7 @@ if [ "$#" -ge 2 ] && { [ "$1" = "--status" ] || [ "$1" = "--stop" ]; }; then
   OUTPUT_DIR="$2"
   ABS_OUT="$(cd "${OUTPUT_DIR}" && pwd)"
   DIR_HASH="$(printf '%s' "${ABS_OUT}" | sha256sum | cut -c1-12)"
-  UNIT="drivesense-phase0b-${DIR_HASH}"
+  UNIT="${UNIT_PREFIX}-${DIR_HASH}"
   PID_FILE="${ABS_OUT}/watchdog/launcher.pid"
   if [ "${ACTION}" = "--status" ]; then
     echo "=== Phase 0B Status (${ABS_OUT}) ==="
@@ -69,6 +80,15 @@ ASSET_ROOT="$1"
 OUTPUT_DIR="$2"
 shift 2
 
+if "${V22_MODE}"; then
+  if [[ ! "${ASSET_ROOT}" =~ ^[0-9a-f]{40}$ ]] || [[ "$(git -C "${REPO_ROOT}" rev-parse HEAD)" != "${ASSET_ROOT}" ]] \
+      || [[ -n "$(git -C "${REPO_ROOT}" status --porcelain --untracked-files=normal)" ]] \
+      || [[ ! -f "${OUTPUT_DIR}/resolved_assets.json" || ! -f "${OUTPUT_DIR}/dag.json" ]]; then
+    echo "V2.2 requires the approved clean SHA and a prepared run directory" >&2
+    exit 2
+  fi
+fi
+
 mkdir -p "${OUTPUT_DIR}/watchdog"
 ABS_OUT="$(cd "${OUTPUT_DIR}" && pwd)"
 DIR_HASH="$(printf '%s' "${ABS_OUT}" | sha256sum | cut -c1-12)"
@@ -77,7 +97,7 @@ LOG_FILE="${ABS_OUT}/watchdog/launcher.log"
 LOCK_FILE="${ABS_OUT}/watchdog/.launcher.flock"
 PID_FILE="${ABS_OUT}/watchdog/launcher.pid"
 RECEIPT_FILE="${ABS_OUT}/watchdog/launcher_receipt.json"
-UNIT="drivesense-phase0b-${DIR_HASH}"
+UNIT="${UNIT_PREFIX}-${DIR_HASH}"
 
 # Refuse duplicate launch if existing launcher PID is alive
 if [ -f "${PID_FILE}" ]; then
@@ -88,9 +108,20 @@ if [ -f "${PID_FILE}" ]; then
   fi
 fi
 
-CMD=("${PY}" "${REPO_ROOT}/scripts/phase0b/run_phase0b.py" --asset-root "${ASSET_ROOT}" --output-dir "${ABS_OUT}" "$@")
+SYSTEMD_ENV=()
+if "${V22_MODE}"; then
+  CMD=("${PY}" "${REPO_ROOT}/scripts/phase0b/prepare_v2_2_detector_first.py" worker
+       --expected-code-sha "${ASSET_ROOT}" --output-dir "${ABS_OUT}" "$@")
+  SYSTEMD_ENV+=(--setenv="PYTHONPATH=${PYTHONPATH:-}")
+  if [[ -v CUDA_VISIBLE_DEVICES ]]; then
+    SYSTEMD_ENV+=(--setenv="CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}")
+  fi
+else
+  CMD=("${PY}" "${REPO_ROOT}/scripts/phase0b/run_phase0b.py" --asset-root "${ASSET_ROOT}" --output-dir "${ABS_OUT}" "$@")
+fi
 
-if command -v systemd-run >/dev/null 2>&1 && systemctl --user is-active default.target >/dev/null 2>&1; then
+if command -v systemd-run >/dev/null 2>&1 && systemctl --user is-active default.target >/dev/null 2>&1 \
+    && { ! "${V22_MODE}" || [[ "$(loginctl show-user "$(id -u)" -p Linger --value 2>/dev/null)" == yes ]]; }; then
   if systemctl --user is-active "${UNIT}.service" >/dev/null 2>&1; then
     echo "DUPLICATE_SYSTEMD_UNIT_REFUSED: ${UNIT}.service is already active for ${ABS_OUT}" >&2
     exit 3
@@ -98,6 +129,7 @@ if command -v systemd-run >/dev/null 2>&1 && systemctl --user is-active default.
   systemd-run --user --unit="${UNIT}" --working-directory="${REPO_ROOT}" \
     --property="StandardOutput=append:${LOG_FILE}" \
     --property="StandardError=append:${LOG_FILE}" \
+    "${SYSTEMD_ENV[@]}" \
     flock -n "${LOCK_FILE}" "${CMD[@]}"
   printf '{"mode":"systemd-user","unit":"%s","python":"%s","lock":"%s","log":"%s","repo":"%s"}\n' \
     "${UNIT}" "${PY}" "${LOCK_FILE}" "${LOG_FILE}" "${REPO_ROOT}" > "${RECEIPT_FILE}"

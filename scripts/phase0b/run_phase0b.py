@@ -52,10 +52,17 @@ def package_handoff(
     *,
     max_file_bytes: int = MAX_HANDOFF_FILE_BYTES,
     required_files: tuple[str, ...] = REQUIRED_HANDOFF_FILES,
+    exclude_file=None,
+    replace_existing: bool = True,
+    required_file_sha256=None,
 ) -> dict[str, Any]:
     """Atomically assemble verified compact handoff bundle AFTER final summaries exist (Section 14)."""
     out = Path(output_dir).resolve()
     dest = Path(handoff_dir).resolve()
+    if (out.is_relative_to(dest) or (not replace_existing and dest.is_relative_to(out))):
+        raise ValueError("Handoff and run paths must be disjoint")
+    if dest.exists() and not replace_existing:
+        raise ValueError("Handoff destination already exists")
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     missing_required = [rel for rel in required_files if not (out / rel).is_file()]
@@ -83,6 +90,7 @@ def package_handoff(
                 or rel.endswith(".tracks.jsonl")
                 or rel.startswith("e07_det/dev_subset/images/")
                 or ".lock" in path.name
+                or (exclude_file is not None and exclude_file(rel))
             )
             if is_private_or_large:
                 unuploaded.append({
@@ -107,6 +115,12 @@ def package_handoff(
 
         if sensitive_hits:
             raise ValueError(f"HANDOFF_SENSITIVE_CONTENT_BLOCKED: {sensitive_hits}")
+        missing_staged = [rel for rel in required_files if rel not in manifest]
+        if missing_staged:
+            raise ValueError(f"HANDOFF_REQUIRED_FILES_EXCLUDED: {missing_staged}")
+        for rel, expected in (required_file_sha256 or {}).items():
+            if manifest.get(rel, {}).get("sha256") != expected:
+                raise ValueError(f"HANDOFF_STAGED_SHA_MISMATCH: {rel}")
 
         write_json(staging / "UNUPLOADED_LARGE_ASSETS.json", {
             "protocol": "drivesense-v2_1-unuploaded-assets-v1",
@@ -131,6 +145,8 @@ def package_handoff(
 
         # Atomic swap into final destination
         if dest.exists():
+            if not replace_existing:
+                raise ValueError("Handoff destination already exists")
             shutil.rmtree(dest)
         staging.rename(dest)
 

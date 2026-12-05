@@ -220,6 +220,9 @@ def validate_tracking_arm(task: dict[str, Any]) -> dict[str, Any]:
         elif int(mr["aux_candidates_generated"]) < 50 or int(mr.get("aux_matched_committed") or 0) < 20:
             sci_status = INCONCLUSIVE
 
+    if spec.get("v22_root"):
+        reasons.extend(v22_contract_reasons(task))
+
     ok = not reasons
     return _verdict(
         ok,
@@ -290,13 +293,28 @@ def validate_e07_det(task: dict[str, Any]) -> dict[str, Any]:
             reasons.append("DET AP provenance missing final_split_excluded=True")
         if overall.get("AP50") is None or overall.get("mAP50_95") is None:
             reasons.append("DET AP JSON missing AP50 or mAP50_95")
+        if spec.get("v22_root"):
+            reasons.extend(v22_contract_reasons(task))
         ok = not reasons
         return _verdict(ok, engineering_status=ENGINEERING_VALIDATED if ok else "ENGINEERING_FAILED",
                         scientific_status=SCIENTIFIC_PASS if ok else INCONCLUSIVE,
                         reasons=reasons or ["Standard BDD DET AP verified"],
                         metrics={"AP50": overall.get("AP50"), "mAP50_95": overall.get("mAP50_95"), "engine": data.get("evaluation_engine")})
     # Raw cache step
-    return _verdict(True, engineering_status=ENGINEERING_VALIDATED, scientific_status=SCIENTIFIC_PASS, reasons=["DET raw cache and pin exist"])
+    reasons = v22_contract_reasons(task) if spec.get("v22_root") else []
+    return _verdict(not reasons, engineering_status="ENGINEERING_FAILED" if reasons else ENGINEERING_VALIDATED,
+                    scientific_status=INCONCLUSIVE if reasons else SCIENTIFIC_PASS,
+                    reasons=reasons or ["DET raw cache and pin verified"])
+
+
+def v22_contract_reasons(task):
+    from scripts.phase0b.v22_evidence import validate_v22_task
+
+    try:
+        validate_v22_task(task)
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, StopIteration) as exc:
+        return [f"V2.2 evidence rejected: {exc}"]
+    return []
 
 
 def validate_e08_synthesis(task: dict[str, Any]) -> dict[str, Any]:
@@ -355,6 +373,16 @@ def validate_task_acceptance(task: dict[str, Any]) -> dict[str, Any]:
         return validate_e07_det(task)
     if kind == "e08_synthesis":
         return validate_e08_synthesis(task)
+    if kind == "v22_summary":
+        report = read_json(Path(task["expected_outputs"][0]))
+        outcome = report["status"]
+        science = {"PROMISING_DEVELOPMENT_SIGNAL": SCIENTIFIC_PASS,
+                   "RETAIN_A0_ON_DEVELOPMENT": SCIENTIFIC_FAIL, "INCONCLUSIVE": INCONCLUSIVE}
+        if outcome not in science or not isinstance(report.get("unavailable"), dict):
+            return _verdict(False, engineering_status="ENGINEERING_FAILED", scientific_status=INCONCLUSIVE,
+                            reasons=["Invalid V2.2 summary status or evidence ledger"])
+        return _verdict(True, engineering_status=ENGINEERING_VALIDATED, scientific_status=science[outcome],
+                        reasons=[outcome])
     # Default: verify all expected outputs exist and any JSON outputs parse cleanly
     reasons = []
     for p_str in task.get("expected_outputs") or []:
