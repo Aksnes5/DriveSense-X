@@ -357,6 +357,12 @@ def validate_e08_synthesis(task: dict[str, Any]) -> dict[str, Any]:
 def validate_task_acceptance(task: dict[str, Any]) -> dict[str, Any]:
     """Dispatch machine-executable acceptance validation for a DAG task."""
     kind = (task.get("acceptance_spec") or {}).get("validator")
+    if kind == "v24_scientific":
+        result = read_json(Path(task["expected_outputs"][0]))
+        status = result.get("status")
+        ok = status in (SCIENTIFIC_PASS, SCIENTIFIC_FAIL, INCONCLUSIVE)
+        return _verdict(ok, engineering_status=ENGINEERING_VALIDATED if ok else "ENGINEERING_FAILED",
+                        scientific_status=status if ok else INCONCLUSIVE, reasons=[str(status)])
     if kind == "e00_pytest":
         return validate_e00_pytest(task)
     if kind == "e01a_road_schema":

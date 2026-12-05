@@ -786,6 +786,8 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                         {"class_id": item.class_id, "bbox": item.bbox, "confidence": item.confidence}
                         for item in detected
                     ]
+                if cfg.tracker_kind == "adaptive" and getattr(getattr(tracker, "config", None), "geometry_recovery", False):
+                    row["geometry_recovery"] = tracker.last_geometry_recovery
                 if encoder is not None and cfg.tracker_kind == "adaptive":
                     extracted = encoder_crops - before
                     eligible = tracker.last_feature_candidates

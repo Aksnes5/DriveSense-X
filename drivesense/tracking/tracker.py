@@ -146,6 +146,7 @@ class AdaptiveTracker:
         self.last_debug: list[dict] = []
         self.last_candidates: list[AssociationCandidate] = []
         self.last_assignments: dict[int, int] = {}
+        self.last_geometry_recovery = []
         self.last_detection_outcomes: dict[int, dict] = {}
         self.last_feature_candidates = 0
         self.last_feature_budget = None
@@ -235,6 +236,8 @@ class AdaptiveTracker:
         previous_learned_pairs = self.learned_pairs
         previous_temporal = self.temporal_visual_pairs, self.last_temporal
         previous_online_stats = dict(self.online_stats)
+        previous_recovery = self.last_geometry_recovery
+        self.last_geometry_recovery = []
         self.last_temporal = {}
         self.last_debug = []
         self.last_candidates = []
@@ -248,6 +251,7 @@ class AdaptiveTracker:
             self.learned_pairs = previous_learned_pairs
             self.temporal_visual_pairs, self.last_temporal = previous_temporal
             self.online_stats = previous_online_stats
+            self.last_geometry_recovery = previous_recovery
             raise
 
         (high, selected, geometry, ambiguity, planned, features, feature_calls, qualities, high_matches, low_matches,
@@ -351,8 +355,9 @@ class AdaptiveTracker:
         if config.geometry_recovery:
             from .geometry_recovery import recover
 
-            extra, statistics = recover(self._tracks, detections, high, high_matches, low_matches, geometry,
-                                        timestamp, config.confirm_hits)
+            extra, statistics, self.last_geometry_recovery = recover(
+                self._tracks, detections, high, high_matches, low_matches, geometry, timestamp, config.confirm_hits,
+            )
             high_matches += extra
             for key, count in statistics.items():
                 self.online_stats[key] = self.online_stats.get(key, 0) + count

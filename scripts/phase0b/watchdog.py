@@ -340,6 +340,8 @@ def compute_task_fingerprint(
     }
     if task.get("reuse_binding"):
         payload["reuse_binding"] = task["reuse_binding"]
+    if task.get("v24_binding"):
+        payload["v24_binding"] = task["v24_binding"]
     return sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -840,6 +842,12 @@ class WatchdogDAGRunner:
         }
         if task.get("reuse_binding"):
             receipt["producer_git_sha"] = _git_head_sha(REPO_ROOT)
+        if task.get("v24_binding"):
+            from scripts.phase0b.v24_reuse import authenticate
+
+            receipt["producer_git_sha"] = _git_head_sha(REPO_ROOT)
+            receipt["v24_binding_sha256"] = digest_file(Path(task["v24_binding"]))["sha256"]
+            receipt["v24_authentication"] = authenticate(receipt, self.v24_origin_key)
         rpath = self._receipt_path(tid)
         write_json(rpath, receipt)
         return rpath
@@ -862,6 +870,17 @@ class WatchdogDAGRunner:
 
             validate_producer(task, Path(declaration), REPO_ROOT)
         rec = self.state["tasks"][tid]
+        if task.get("v24_binding"):
+            from scripts.phase0b.v24_reuse import validate_binding
+
+            try:
+                if not getattr(self, "v24_origin_key", None):
+                    raise ValueError("V2.4 task requires its authenticated catalog controller")
+                validate_binding(task)
+            except (ValueError, OSError, KeyError) as exc:
+                rec.update(status="FAILED", last_error=str(exc))
+                self._save_state()
+                return "FAILED"
         max_attempts = 1 + self.max_retries
         heartbeat_file = self.logs_dir / f"{tid}.heartbeat"
         expected_outputs = list(task.get("expected_outputs") or [])

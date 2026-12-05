@@ -1,0 +1,29 @@
+{
+  "protocol": "drivesense-v2.4-fixed-640-geometry-development-v1",
+  "authorization": "PENDING_INDEPENDENT_SERVER_APPROVAL",
+  "population": {"role": "development", "mot_sequences": 100, "frames": 20030},
+  "fixed_input": "Phase 0B YOLO11n 640 cache or byte-verified compatible derived sequence artifacts",
+  "comparison": {"control": "b0", "treatment": "b1", "only_difference": "tracker.geometry_recovery"},
+  "primary": "official TrackEval aggregate HUMAN HOTA, strict positive B1 minus B0",
+  "bootstrap": {
+    "category": "HUMAN",
+    "metric": "HOTA",
+    "resamples": 2000,
+    "seed": 19,
+    "min_sequences": 5,
+    "min_expected_coverage": 1.0
+  },
+  "screen": {
+    "max_fp_increase": 0.05,
+    "max_fn_increase": 0.005,
+    "max_idsw_increase": 0.05,
+    "max_vehicle_hota_drop": 0.005,
+    "max_wrong_recovery_rate": 0.10,
+    "min_commits": 20,
+    "min_resolved_fraction": 0.80
+  },
+  "finite_evidence_required": true,
+  "missing_evidence": "INCONCLUSIVE",
+  "gpu_detector": "NOT_PART_OF_THIS_PROTOCOL",
+  "final_authorized": false
+}
