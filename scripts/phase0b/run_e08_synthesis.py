@@ -25,14 +25,16 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from drivesense.datasets.common import digest_file, read_json, write_json
+from drivesense.datasets.common import digest_file, file_name, read_json, write_json
 from drivesense.datasets.partitions import load_policy
 from drivesense.v2.equal_count_random import (
     EVIDENCE_LEVEL_CLOSED_LOOP,
     EVIDENCE_LEVEL_FIXED_COUNT4,
     EVIDENCE_LEVEL_PLAN_ONLY,
 )
-from drivesense.v2.pareto import analyze_pareto, extract_mot_summary, load_arms_from_run_dir, write_pareto_report
+from drivesense.v2.pareto import (
+    CAUSAL_ONLINE, OFFLINE_DIAGNOSTIC, analyze_pareto, extract_mot_summary, load_arm_record, write_pareto_report,
+)
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -72,8 +74,10 @@ def load_gate_spec(path: Path | None = None) -> dict[str, Any]:
 
 def build_verified_receipt_index(receipts_dir: Path | None) -> dict[str, dict[str, Any]] | None:
     """Return map of resolved output file path -> receipt metadata ONLY for engineering_ok receipts whose SHA matches on disk."""
-    if receipts_dir is None or not Path(receipts_dir).is_dir():
+    if receipts_dir is None:
         return None
+    if not Path(receipts_dir).is_dir():
+        raise ValueError("The requested E08 receipt directory does not exist")
     verified: dict[str, dict[str, Any]] = {}
     for rf in sorted(Path(receipts_dir).glob("*.receipt.json")):
         try:
@@ -97,6 +101,8 @@ def build_verified_receipt_index(receipts_dir: Path | None) -> dict[str, dict[st
                     "task_id": rec.get("task_id"),
                     "receipt_file": str(rf.resolve()),
                     "recorded_at": rec.get("recorded_at"),
+                    "argv": rec.get("argv"),
+                    "input_digests": rec.get("input_digests"),
                 }
     return verified
 
@@ -452,9 +458,36 @@ def summarize_road_events(events_payload: dict[str, Any], measurement_mode: str 
 # ---------------------------------------------------------------------------
 
 
+def _arm_receipt_matches(aid, result_path, mot_path, verified_index, bound_inputs):
+    receipt = verified_index.get(str(result_path.resolve()))
+    if receipt is None or receipt != verified_index.get(str(mot_path.resolve())):
+        return False
+    argv, inputs = receipt.get("argv"), receipt.get("input_digests")
+    expected_task = f"{aid.split('-', 1)[0].upper()}_arm_{aid}"
+    if receipt["task_id"] != expected_task or not isinstance(argv, list) or not isinstance(inputs, dict):
+        return False
+
+    def option(name):
+        return argv[argv.index(name) + 1] if argv.count(name) == 1 and argv.index(name) + 1 < len(argv) else None
+
+    bound_config = option("--config")
+    if (option("--case") != aid or option("--evaluation-role") != "development"
+            or not isinstance(bound_config, str)):
+        return False
+    config_path = Path(bound_config)
+    for flag, (path, signature) in bound_inputs.items():
+        declared = option(flag)
+        if not isinstance(declared, str) or Path(declared).resolve() != path or inputs.get(declared) != signature:
+            return False
+    return config_path.is_file() and digest_file(config_path)["sha256"] == inputs.get(bound_config)
+
+
 def _collect_arm_artifacts(
     arms_root: Path,
     verified_index: dict[str, dict[str, Any]] | None,
+    matrix_path: Path,
+    registered: set[str],
+    split_policy_path: Path | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], dict[str, dict[str, Any]], dict[str, dict[str, Any]], list[str]]:
     arms: list[dict[str, Any]] = []
     mot_by_arm: dict[str, dict[str, Any]] = {}
@@ -462,22 +495,40 @@ def _collect_arm_artifacts(
     runtime_by_arm: dict[str, dict[str, Any]] = {}
     skipped_unreceipted: list[str] = []
     seen: set[str] = set()
+    bound_inputs = {}
+    if verified_index is not None:
+        if split_policy_path is None:
+            raise ValueError("Receipt-backed E08 requires the original development split policy")
+        bound_inputs = {flag: (path.resolve(), digest_file(path)["sha256"])
+                        for flag, path in (("--matrix", matrix_path), ("--split-policy", split_policy_path))}
     candidates = [arms_root] + sorted(p for p in arms_root.iterdir() if p.is_dir()) if arms_root.is_dir() else []
     for d in candidates:
         res_f = d / "results.json"
-        if res_f.is_file() and not _is_verified_file(res_f, verified_index):
+        if not res_f.is_file():
+            continue
+        if not _is_verified_file(res_f, verified_index):
             skipped_unreceipted.append(str(res_f))
             continue
-        for arm in load_arms_from_run_dir(d):
-            aid = arm["arm_id"]
-            if aid in seen:
+        for entry in read_json(res_f):
+            aid = entry.get("case")
+            if aid not in registered or entry.get("status") != "passed":
                 continue
             mot_f = d / f"{aid}.mot.json"
-            if mot_f.is_file() and not _is_verified_file(mot_f, verified_index):
-                skipped_unreceipted.append(str(mot_f))
+            if verified_index is not None and not _arm_receipt_matches(aid, res_f, mot_f, verified_index, bound_inputs):
+                skipped_unreceipted.append(f"{aid}: results/MOT receipt or bound inputs do not match")
                 continue
+            if aid in seen:
+                raise ValueError(f"Duplicate verified result for registered case {aid!r}")
             seen.add(aid)
-            arms.append(arm)
+            runtime = entry.get("result") or {}
+            runtime_by_arm[aid] = runtime
+            category = OFFLINE_DIAGNOSTIC if any(word in aid for word in ("offline", "random", "oracle")) else CAUSAL_ONLINE
+            road_file = d / f"{aid}.road.json"
+            arms.append(load_arm_record(
+                aid, runtime_data=runtime, mot_path=mot_f, use_embedded_mot=verified_index is None,
+                road_service_path=road_file if _is_verified_file(road_file, verified_index) else None,
+                arm_category=category,
+            ))
             if mot_f.is_file():
                 raw_mot = read_json(mot_f)
                 # Always normalize summary through schema-v2 extract_mot_summary so historical or legacy-v1 files are accurate
@@ -485,13 +536,14 @@ def _collect_arm_artifacts(
                 raw_mot["summary"] = extract_mot_summary(raw_mot)
                 mot_by_arm[aid] = raw_mot
             ev_f = d / f"{aid}.events.json"
-            if ev_f.is_file():
+            if _is_verified_file(ev_f, verified_index):
                 events_by_arm[aid] = read_json(ev_f)
-            if res_f.is_file():
-                for entry in read_json(res_f):
-                    if entry.get("case") == aid and entry.get("status") == "passed":
-                        runtime_by_arm[aid] = entry.get("result") or {}
-    return arms, mot_by_arm, events_by_arm, runtime_by_arm, skipped_unreceipted
+            else:
+                if ev_f.is_file():
+                    skipped_unreceipted.append(str(ev_f))
+                if isinstance(runtime.get("events"), dict):
+                    events_by_arm[aid] = runtime["events"]
+    return sorted(arms, key=lambda arm: arm["arm_id"]), mot_by_arm, events_by_arm, runtime_by_arm, skipped_unreceipted
 
 
 # ---------------------------------------------------------------------------
@@ -1056,10 +1108,16 @@ def synthesize_e08(
     out.mkdir(parents=True, exist_ok=True)
     spec = load_gate_spec(gate_spec_path)
     verified_index = build_verified_receipt_index(receipts_dir)
-    expected_sequences = set(load_policy(split_policy_path)["development"]) if (split_policy_path and Path(split_policy_path).is_file()) else None
+    matrix_path = Path(matrix_path).resolve()
+    matrix_data = read_json(matrix_path)
+    cases = matrix_data.get("cases")
+    if not isinstance(cases, dict) or not cases:
+        raise ValueError("E08 requires a registered matrix with case IDs")
+    registered = {file_name(aid, "E08 case ID") for aid in cases}
+    expected_sequences = set(load_policy(split_policy_path)["development"]) if split_policy_path is not None else None
 
     arms, mot_by_arm, events_by_arm, runtime_by_arm, skipped_unreceipted = _collect_arm_artifacts(
-        Path(arms_root).resolve(), verified_index,
+        Path(arms_root).resolve(), verified_index, matrix_path, registered, split_policy_path,
     )
     arms_by_id = {a["arm_id"]: a for a in arms}
 
@@ -1074,7 +1132,6 @@ def synthesize_e08(
     pareto_report = analyze_pareto(arms) if arms else {"frontier_causal_online": [], "frontier_all": [], "arms": []}
     write_pareto_report(pareto_report, json_path=out / "e08_pareto_frontier.json", csv_path=out / "e08_pareto_frontier.csv")
 
-    matrix_data = read_json(matrix_path)
     paired_stats: dict[str, dict[str, Any]] = {}
     g5a_spec = spec["gates"]["G5"]["subgate_G5A_motion_recovery"]
     for pair in matrix_data.get("strict_ab_pairs") or []:

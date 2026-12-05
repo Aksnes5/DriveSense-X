@@ -10,6 +10,7 @@ Every output is strictly ``DIAGNOSTIC_ONLY_NOT_FOR_DEPLOYMENT``:
 from argparse import ArgumentParser
 from collections import defaultdict
 import json
+from math import isfinite
 from pathlib import Path
 from typing import Any, Callable
 
@@ -230,16 +231,20 @@ def load_paired_cache_and_gt(cache_path: Path, ground_truth_dir: Path, *, sequen
         raise ValueError(f"Expected a detection_cache JSONL at {cache_path}")
     cached_by_seq: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
     for row in rows:
-        seq = row["frame"]["sequence"]
+        frame = row["frame"]
+        seq = frame["sequence"]
         if sequences is not None and seq not in sequences:
             continue
+        timestamp = frame.get("time_seconds")
+        if type(timestamp) not in (int, float) or not isfinite(timestamp) or timestamp < 0:
+            raise ValueError(f"Invalid detection cache time_seconds for {seq}/{frame['name']}")
         dets = [
             {"category": TRACK_CLASSES[int(d["class_id"])], "bbox": tuple(float(v) for v in d["bbox"]), "confidence": float(d["confidence"])}
             for d in (row.get("detections") or []) if 0 <= int(d["class_id"]) < len(TRACK_CLASSES)
         ]
-        cached_by_seq[seq][row["frame"]["name"]] = {
-            "timestamp": float(row["frame"].get("timestamp", 0.0)),
-            "width": int(row["frame"].get("width", 1280)), "height": int(row["frame"].get("height", 720)),
+        cached_by_seq[seq][frame["name"]] = {
+            "timestamp": float(timestamp),
+            "width": int(frame.get("width", 1280)), "height": int(frame.get("height", 720)),
             "detections": dets,
         }
     gt_dir = Path(ground_truth_dir).resolve()

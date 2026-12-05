@@ -1,0 +1,133 @@
+{
+  "all_embedded_event_summaries_match_history": true,
+  "arms_count": 28,
+  "compact_G5A": "INCONCLUSIVE",
+  "compact_G5B": "INCONCLUSIVE",
+  "compact_aggregate_pair_deltas": {
+    "e03_d1_bce_full": {
+      "AssA_HUMAN": 0.033685168261347126,
+      "HOTA_HUMAN": 0.014296472952414346,
+      "IDF1_HUMAN": 0.020466294364889087
+    },
+    "e03_d1_bce_selective": {
+      "AssA_HUMAN": 0.10881199391793914,
+      "HOTA_HUMAN": 0.054522481556760594,
+      "IDF1_HUMAN": 0.06907738383306943
+    },
+    "e03_d1_rank_full": {
+      "AssA_HUMAN": 0.0373396002844521,
+      "HOTA_HUMAN": 0.01703687169833984,
+      "IDF1_HUMAN": 0.021592781043926867
+    },
+    "e03_d1_rank_selective": {
+      "AssA_HUMAN": 0.0633556338618759,
+      "HOTA_HUMAN": 0.034406628395271296,
+      "IDF1_HUMAN": 0.039940991081386684
+    },
+    "e04_v2_window_full": {
+      "AssA_HUMAN": 0.040228118345618624,
+      "HOTA_HUMAN": 0.017464928347963843,
+      "IDF1_HUMAN": 0.024562670090754496
+    },
+    "e04_v2_window_selective": {
+      "AssA_HUMAN": 0.0397760287840673,
+      "HOTA_HUMAN": 0.01702082603716254,
+      "IDF1_HUMAN": 0.023951149074232653
+    },
+    "e05_ambiguity_motion": {
+      "AssA_HUMAN": 0.013498756405006473,
+      "HOTA_HUMAN": 0.005131750095581283,
+      "IDF1_HUMAN": 0.006245235033679658
+    },
+    "e05_uncertainty_motion": {
+      "AssA_HUMAN": 0.016153737901227788,
+      "HOTA_HUMAN": 0.006382162208159625,
+      "IDF1_HUMAN": 0.008170723619190884
+    }
+  },
+  "compact_gate_verdicts": {
+    "G1": "PASS",
+    "G2": "PASS",
+    "G3": "FAIL",
+    "G4": "INCONCLUSIVE",
+    "G5": "INCONCLUSIVE",
+    "G6": "INCONCLUSIVE"
+  },
+  "compact_independent_flags": {
+    "CALIBRATED_ASSOCIATION_SUPPORTED": true,
+    "CONDITIONAL_MOTION_SUPPORTED": false,
+    "DETECTOR_REMEDIATION_REQUIRED": false,
+    "MOTION_RECOVERY_SUPPORTED": false,
+    "RESOURCE_SCHEDULING_SUPPORTED": false,
+    "ROAD_SEMANTICS_SCHEMA_CONFIRMED_NON_BLOCKING": false,
+    "SELECTIVE_TEMPORAL_SUPPORTED": false
+  },
+  "compact_phase1_decision": "OPTION_C_PARTIAL_SUPPORT",
+  "compact_strict_pairs_missing_per_sequence": [
+    "e03_d1_bce_selective",
+    "e03_d1_rank_full",
+    "e03_d1_rank_selective",
+    "e04_v2_window_full",
+    "e04_v2_window_selective",
+    "e05_ambiguity_motion",
+    "e05_uncertainty_motion"
+  ],
+  "compact_strict_pairs_recomputed": [
+    "e03_d1_bce_full"
+  ],
+  "decision_consistent": true,
+  "failure_count": 1,
+  "frontier_causal_online": [
+    "e02-no-appearance-iou"
+  ],
+  "frozen_and_compact_pareto_counts": {
+    "compact": {
+      "arm_count": 28,
+      "causal_arm_count": 27,
+      "offline_diagnostic_count": 1
+    },
+    "historical": {
+      "arm_count": 56,
+      "causal_arm_count": 54,
+      "offline_diagnostic_count": 2
+    }
+  },
+  "gate_verdicts": {
+    "G1": "PASS",
+    "G2": "PASS",
+    "G3": "FAIL",
+    "G4": "INCONCLUSIVE",
+    "G5": "INCONCLUSIVE",
+    "G6": "INCONCLUSIVE"
+  },
+  "handoff_commit": "da2609690a92c612f269db3ff16a5ded65f1b7dc",
+  "historical_G5A": "PASS",
+  "historical_arm_rows": 56,
+  "independent_decisions": {
+    "CALIBRATED_ASSOCIATION_SUPPORTED": true,
+    "CONDITIONAL_MOTION_SUPPORTED": false,
+    "DETECTOR_REMEDIATION_REQUIRED": false,
+    "MOTION_RECOVERY_SUPPORTED": true,
+    "RESOURCE_SCHEDULING_SUPPORTED": false,
+    "ROAD_SEMANTICS_SCHEMA_CONFIRMED_NON_BLOCKING": false,
+    "SELECTIVE_TEMPORAL_SUPPORTED": false
+  },
+  "integrity": {
+    "base_commit": "3727cce57639c401a827cde60954463ea6835ee3",
+    "checksums_verified": 140,
+    "git_only_unlisted_files": [
+      "SERVER_ONLY_LARGE_ASSETS.json"
+    ],
+    "manifest_files": 139
+  },
+  "local_rechecked_phase1_decision": "OPTION_C_PARTIAL_SUPPORT",
+  "local_source_fix_required_tasks": [],
+  "observed_scope_note": "Original split-policy bytes, original arm receipts, full detection/track/event rows and most paired per-sequence MOT artifacts unavailable; compact reparse is not a newly authorized experiment.",
+  "original_arm_receipts_reverified": false,
+  "original_split_policy_reverified": false,
+  "protocol": "drivesense-v2_1-local-handoff-analysis-v1",
+  "reparse_scope": "COMPACT_AGGREGATES_AND_AVAILABLE_PER_SEQUENCE_MOT",
+  "server_phase1_decision": "OPTION_C_PARTIAL_SUPPORT",
+  "server_run_status": "PASSED",
+  "source_read_only_preserved": true
+}

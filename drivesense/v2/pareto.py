@@ -115,6 +115,7 @@ def load_arm_record(
     runtime_data: dict[str, Any] | None = None,
     runtime_path: Path | None = None,
     mot_path: Path | None = None,
+    use_embedded_mot: bool = False,
     road_service_path: Path | None = None,
     arm_category: str = CAUSAL_ONLINE,
     budget_tier: str | None = None,
@@ -125,7 +126,9 @@ def load_arm_record(
     runtime = dict(runtime_data) if runtime_data is not None else (
         read_json(runtime_path) if runtime_path is not None and Path(runtime_path).is_file() else {}
     )
-    mot = read_json(mot_path) if mot_path is not None and Path(mot_path).is_file() else {}
+    mot = read_json(mot_path) if mot_path is not None and Path(mot_path).is_file() else (
+        {"metrics": runtime.get("mot")} if use_embedded_mot else {}
+    )
     road_service = read_json(road_service_path) if road_service_path is not None and Path(road_service_path).is_file() else {}
     mot_summary = extract_mot_summary(mot)
     modules = runtime.get("effective_modules") or {}
@@ -190,25 +193,38 @@ def load_arms_from_run_dir(run_dir: Path) -> list[dict[str, Any]]:
     """Load arms from ``results.json`` (written by ``drivesense run-experiments``) and/or standalone ``*.runtime.json``."""
     root = Path(run_dir).resolve()
     arms: dict[str, dict[str, Any]] = {}
+    declared_cases: set[str] = set()
     results_file = root / "results.json"
     if results_file.is_file():
         for entry in read_json(results_file):
+            arm_id = str(entry["case"])
+            if arm_id in declared_cases:
+                raise ValueError(f"Duplicate case {arm_id!r} in {results_file}")
+            declared_cases.add(arm_id)
             if entry.get("status") != "passed":
                 continue
-            arm_id = str(entry["case"])
             category = OFFLINE_DIAGNOSTIC if ("offline" in arm_id or "random" in arm_id or "oracle" in arm_id) else CAUSAL_ONLINE
             mot_file = root / f"{arm_id}.mot.json"
             road_file = root / f"{arm_id}.road.json"
             arms[arm_id] = load_arm_record(
                 arm_id, runtime_data=entry.get("result") or {},
                 mot_path=mot_file if mot_file.is_file() else None,
+                use_embedded_mot=True,
                 road_service_path=road_file if road_file.is_file() else None,
                 arm_category=category,
             )
+    standalone: dict[str, Path] = {}
     for runtime_file in sorted(root.glob("*.runtime.json")):
-        arm_id = runtime_file.name[:-len(".runtime.json")]
-        if arm_id in arms:
+        suffix = ".tracks.runtime.json" if runtime_file.name.endswith(".tracks.runtime.json") else ".runtime.json"
+        arm_id = runtime_file.name[:-len(suffix)]
+        if arm_id in declared_cases:
             continue
+        if arm_id in standalone:
+            if read_json(standalone[arm_id]) != read_json(runtime_file):
+                raise ValueError(f"Conflicting runtime files for case {arm_id!r}")
+            continue
+        standalone[arm_id] = runtime_file
+    for arm_id, runtime_file in standalone.items():
         category = OFFLINE_DIAGNOSTIC if ("offline" in arm_id or "random" in arm_id or "oracle" in arm_id) else CAUSAL_ONLINE
         mot_file = root / f"{arm_id}.mot.json"
         road_file = root / f"{arm_id}.road.json"

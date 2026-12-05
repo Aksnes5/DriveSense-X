@@ -8,15 +8,16 @@ resource-accuracy Pareto summary, failure inventory, and independent frozen-gate
 
 from argparse import ArgumentParser
 import csv
+from hashlib import sha256
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import sys
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from drivesense.datasets.common import atomic_file, read_json, write_json
-from scripts.phase0b.run_e08_synthesis import compute_phase1_decisions
+from scripts.phase0b.run_e08_synthesis import compute_phase1_decisions, synthesize_e08
 
 
 LOCAL_ANALYSIS_PROTOCOL = "drivesense-v2_1-local-handoff-analysis-v1"
@@ -38,12 +39,64 @@ def _fmt(val: Any, digits: int = 4) -> str:
     return str(val)
 
 
+def verify_compact_manifest(src: Path) -> dict[str, Any]:
+    manifest = read_json(src / "HANDOFF_MANIFEST.json")
+    if manifest.get("protocol") != "drivesense-v2_1-phase0b-handoff-v1":
+        raise ValueError("Unsupported Phase 0B handoff manifest")
+    entries = {entry["path"]: entry for entry in manifest["files"]}
+    if len(entries) != len(manifest["files"]):
+        raise ValueError("Duplicate handoff manifest entries")
+    checksums = {}
+    for line in (src / "checksums.sha256").read_text(encoding="utf-8").splitlines():
+        signature, sep, relative = line.partition("  ")
+        path = PurePosixPath(relative)
+        if (not sep or len(signature) != 64 or any(c not in "0123456789abcdef" for c in signature)
+                or path.is_absolute() or ".." in path.parts or not path.parts
+                or path.as_posix() != relative or "\\" in relative or ":" in relative or relative in checksums):
+            raise ValueError("Invalid or duplicate handoff checksum entry")
+        checksums[relative] = signature
+    if set(checksums) != set(entries) | {"HANDOFF_MANIFEST.json"}:
+        raise ValueError("Handoff checksum entries differ from the manifest")
+    present = {p.relative_to(src).as_posix() for p in src.rglob("*") if p.is_file()}
+    known_unlisted = {"SERVER_ONLY_LARGE_ASSETS.json"}
+    unmanaged = present - set(checksums) - {"checksums.sha256"}
+    if not unmanaged <= known_unlisted:
+        raise ValueError("Unregistered files in compact handoff")
+    for name, signature in checksums.items():
+        local = src / name
+        if not local.resolve().is_relative_to(src.resolve()):
+            raise ValueError(f"Handoff path escapes source: {name}")
+        raw = local.read_bytes()
+        if sha256(raw).hexdigest() != signature:
+            raise ValueError(f"Handoff checksum mismatch: {name}")
+        entry = entries.get(name)
+        if entry is not None and (entry["bytes"] != len(raw) or entry["sha256"] != signature):
+            raise ValueError(f"Handoff manifest mismatch: {name}")
+    return {"base_commit": manifest["base_commit"], "manifest_files": len(entries),
+            "checksums_verified": len(checksums), "git_only_unlisted_files": sorted(unmanaged)}
+
+
+def _pair_deltas(matrix, arms):
+    by_arm = {arm["arm_id"]: arm for arm in arms}
+    deltas = {}
+    for pair in matrix["strict_ab_pairs"]:
+        baseline, candidate = (by_arm.get(pair[key], {}) for key in ("raw", "treatment"))
+        metrics = {}
+        for name in ("HOTA_HUMAN", "AssA_HUMAN", "IDF1_HUMAN"):
+            before, after = baseline.get(name), candidate.get(name)
+            metrics[name] = after - before if before is not None and after is not None else None
+        deltas[pair["id"]] = metrics
+    return deltas
+
+
 def analyze_handoff_bundle(handoff_dir: Path, output_dir: Path) -> dict[str, Any]:
     """Read-only analysis of a server handoff bundle producing local tables, gate recheck & report."""
     src = Path(handoff_dir).resolve()
     out = Path(output_dir).resolve()
     if out == src or src in out.parents:
         raise ValueError("output_dir must be separate from handoff_dir so raw server artifacts are never modified")
+    manifest_present = any((src / name).exists() for name in ("HANDOFF_MANIFEST.json", "checksums.sha256"))
+    integrity = verify_compact_manifest(src) if manifest_present else None
     out.mkdir(parents=True, exist_ok=True)
 
     adj_path = src / "audits/e08_scientific_adjudication.json"
@@ -52,9 +105,17 @@ def analyze_handoff_bundle(handoff_dir: Path, output_dir: Path) -> dict[str, Any
     adj = read_json(adj_path) if adj_path.is_file() else {}
     pareto = read_json(pareto_path) if pareto_path.is_file() else (adj.get("pareto_frontier") or {})
     run_sum = read_json(summary_path) if summary_path.is_file() else {}
+    historical_count = len(pareto.get("arms") or [])
+    matrix_path = src / "configs/matrix.phase0b.bound.json"
+    local = None
+    if integrity is not None:
+        local = synthesize_e08(arms_root=src / "metrics/arms", audits_dir=src / "audits", matrix_path=matrix_path,
+                               output_dir=out / "compact_e08", gate_spec_path=src / "configs/scientific_gates.v2_1.json")
+        pareto = local["pareto_frontier"]
 
     arms = list(pareto.get("arms") or [])
-    arms_sorted = sorted(arms, key=lambda a: (-(a.get("HOTA_HUMAN") or -1.0), a.get("encoded_crops") or 10**9))
+    arms_sorted = sorted(arms, key=lambda a: (a.get("HOTA_HUMAN") is None, -(a.get("HOTA_HUMAN") or 0.0),
+                                            a.get("encoded_crops") is None, a.get("encoded_crops") or 0, a["arm_id"]))
 
     # 1. Cross-arm comparison CSV (LF-only)
     csv_path = out / "comparison_table.csv"
@@ -83,6 +144,7 @@ def analyze_handoff_bundle(handoff_dir: Path, output_dir: Path) -> dict[str, Any
         "source_read_only_preserved": True,
         "server_run_status": run_sum.get("status"),
         "arms_count": len(arms_sorted),
+        "historical_arm_rows": historical_count,
         "frontier_causal_online": pareto.get("frontier_causal_online") or [],
         "server_phase1_decision": adj.get("phase1_decision"),
         "local_rechecked_phase1_decision": rechecked_decision,
@@ -92,10 +154,24 @@ def analyze_handoff_bundle(handoff_dir: Path, output_dir: Path) -> dict[str, Any
         "failure_count": len(failures),
         "local_source_fix_required_tasks": [f["task_id"] for f in failures if f.get("local_source_fix_required")],
     }
+    if local is not None:
+        recheck.update({
+            "integrity": integrity,
+            "reparse_scope": "COMPACT_AGGREGATES_AND_AVAILABLE_PER_SEQUENCE_MOT",
+            "original_arm_receipts_reverified": False,
+            "original_split_policy_reverified": False,
+            "compact_phase1_decision": local["phase1_decision"],
+            "compact_gate_verdicts": {key: value["verdict"] for key, value in local["gates"].items()},
+            "compact_G5A": local["gates"]["G5"]["G5A_motion_recovery"]["verdict"],
+            "compact_G5B": local["gates"]["G5"]["G5B_conditional_motion_calibration"]["verdict"],
+            "compact_strict_pairs_recomputed": [key for key, val in local["paired_ab_statistics"].items() if val["complete"]],
+            "compact_strict_pairs_missing_per_sequence": [key for key, val in local["paired_ab_statistics"].items() if not val["complete"]],
+            "compact_aggregate_pair_deltas": _pair_deltas(read_json(matrix_path), arms),
+        })
     write_json(out / "local_gate_recheck.json", recheck)
 
     # 4. Ablation deltas Markdown
-    paired = adj.get("paired_ab_statistics") or {}
+    paired = (local if local is not None else adj).get("paired_ab_statistics") or {}
     ab_lines = [
         "# Local Ablation & Paired Bootstrap Delta Summary",
         "",
@@ -121,7 +197,7 @@ def analyze_handoff_bundle(handoff_dir: Path, output_dir: Path) -> dict[str, Any
         "",
         f"- **Source Handoff (read-only)**: `{src}`",
         f"- **Server Run Status**: `{run_sum.get('status')}`",
-        f"- **Phase 1 Advisory Decision (Server / Local Recheck)**: `{adj.get('phase1_decision')}` / `{rechecked_decision}` (consistent=`{decision_matches_server}`)",
+        f"- **Phase 1 Advisory Decision (Server / Frozen Verdict Aggregation)**: `{adj.get('phase1_decision')}` / `{rechecked_decision}` (consistent=`{decision_matches_server}`)",
         f"- **Evaluated Arms**: `{len(arms_sorted)}` | **Causal Online Frontier**: `{pareto.get('frontier_causal_online', [])}`",
         f"- **Failure Diagnostics**: `{len(failures)}` (local source fix required: `{recheck['local_source_fix_required_tasks']}`)",
         "",
@@ -129,6 +205,11 @@ def analyze_handoff_bundle(handoff_dir: Path, output_dir: Path) -> dict[str, Any
         "| Arm | HOTA_HUMAN | HOTA_VEH | HOTA_MACRO | HOTA_DET_W | Crops | Ratio vs Full | Causal Pareto |",
         "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
+    if local is not None:
+        rep_lines[6:6] = [
+            f"- Historical rows / canonical compact arms: {historical_count} / {len(arms_sorted)}",
+            f"- Compact reparse: `{local['phase1_decision']}` (original split-policy bytes and arm receipts unavailable)",
+        ]
     for a in arms_sorted:
         rep_lines.append(
             f"| `{a.get('arm_id')}` | `{_fmt(a.get('HOTA_HUMAN'))}` | `{_fmt(a.get('HOTA_VEHICLE'))}` | "

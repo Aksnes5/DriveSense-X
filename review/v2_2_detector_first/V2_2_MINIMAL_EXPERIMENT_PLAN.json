@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "research_protocol": "drivesense-v2.2-detector-first-development-v1",
+  "execution_authorized": false,
+  "server_preflight": "PENDING_SERVER_ASSET_AND_ENVIRONMENT_VERIFICATION",
+  "frozen_phase0b_code_sha": "3727cce57639c401a827cde60954463ea6835ee3",
+  "phase0b_handoff_sha": "da2609690a92c612f269db3ff16a5ded65f1b7dc",
+  "scope": {
+    "evaluation_role": "development",
+    "mot_sequences": 100,
+    "mot_frames": 20030,
+    "det_keyframes": 100,
+    "public_existing_ground_truth": true,
+    "new_human_annotations": 0,
+    "human_adjudications": 0,
+    "final_authorized": false,
+    "reused_development_is_independent_validation": false
+  },
+  "pins": {
+    "historical_base_config": "research_handoff/v2_1_phase0b_20261204/metrics/arms/e02-no-appearance-iou/e02-no-appearance-iou.config.json",
+    "historical_base_config_sha256": "5f67335c21954435b63728b6a4cb90f97f08dfcf0abd2e5422f566069438e8cb",
+    "detector_weights_sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+    "split_policy_sha256": "eae1e49c93cf7188f36dfc31a81e9c766332215d889b3012b2a3dd735c149a26",
+    "det_development_annotations_sha256": "486bd158ff711e0834197cf58b5756532114da5108ed71464c32cc1e9dc11715",
+    "trackeval_commit": "12c8791b303e0a0b50f753af204249e622d0281a",
+    "trackeval_archive_sha256": "d8c191692095d900e781f3be9c11310518808156228f59df2ce01e40c943666c",
+    "historical_mot_cache_sha256_for_reference_only": "8d1c5be57d2142560702913b6588cf2db4e44f5cc7da31a09d50b822f032df81",
+    "historical_mot_cache_pin_sha256_for_reference_only": "8c5aee2b71749a381f2c635186cc9b64e6b6a8546dd763ff152ec1667dd296aa"
+  },
+  "cases": {
+    "a0-yolo11n-640-iou": {
+      "label": "A0 and B0: fresh fixed YOLO11n 640 with zero-appearance IoU",
+      "cache": false,
+      "expect": {"association": "iou", "require_zero_appearance": true},
+      "overrides": {}
+    },
+    "a1-yolo11n-960-iou": {
+      "label": "A1: change only the fixed resolution to 960",
+      "cache": false,
+      "expect": {"association": "iou", "require_zero_appearance": true},
+      "overrides": {"detector": {"resolution": 960}}
+    }
+  },
+  "strict_ab_pairs": [
+    {
+      "id": "a1-vs-a0-resolution",
+      "raw": "a0-yolo11n-640-iou",
+      "treatment": "a1-yolo11n-960-iou",
+      "allowed_diff_keys": ["detector.resolution"]
+    }
+  ],
+  "nonexecuting_candidates": {
+    "B0": {"status": "ALIAS", "case": "a0-yolo11n-640-iou"},
+    "A2": {
+      "status": "ASSET_UNVERIFIED",
+      "candidate": "Official same-family pretrained YOLO11s, COCO, 640",
+      "only_allowed_diff_from_a0": ["detector.weights"],
+      "activation": "A separately approved exact file digest, publisher/source, redistribution/use terms, documented training-data scope with no undisclosed BDD evaluation overlap, and explicit revised preregistration."
+    },
+    "A3": {
+      "status": "DEFERRED",
+      "activation": "A lawfully available road-focused checkpoint with documented training data, no undisclosed evaluation overlap and a verified label ordering. Report common-class and full-class cohorts separately if coverage changes."
+    },
+    "B1": {
+      "status": "BLOCKED_BY_GEOMETRY_ONLY_RECOVERY_INTERFACE",
+      "activation": "A separately approved zero-appearance adaptation must demonstrate a confirmed, previously unmatched old track actually commits an auxiliary match under fixed IoU control, while negative class, ambiguity and false-revival examples remain blocked."
+    },
+    "B2": {
+      "status": "DEFERRED",
+      "activation": "B1 must first be a valid strongest-reference control. Then target a documented residual failure with the same detector, motion, costs, thresholds and evaluation scope, varying only verified supplemental appearance."
+    }
+  },
+  "evaluation": {
+    "mot_measurement_mode": "offline_live_detector",
+    "mot_detector_confidence": 0.1,
+    "det_candidate_confidence": 0.001,
+    "det_operating_confidence": 0.45,
+    "det_operating_iou": 0.5,
+    "det_primary": "official single-category pycocotools pedestrian AP50 from the same receipted DET cache",
+    "det_diagnostics": ["mAP50_95", "AP50", "AP_small", "AR100", "per_class", "unsupported_classes", "operating_point"],
+    "mot_primary": "official TrackEval aggregate HOTA_HUMAN",
+    "mot_diagnostics": ["HOTA_VEHICLE", "HOTA_DETECTION_WEIGHTED", "DetA_HUMAN", "AssA_HUMAN", "IDF1_HUMAN", "FP_HUMAN", "FN_HUMAN", "IDSW_HUMAN"],
+    "bootstrap": {"category": "HUMAN", "metric": "HOTA", "resamples": 2000, "seed": 19, "min_sequences": 5, "min_expected_coverage": 1.0},
+    "screen": {
+      "minimum_pedestrian_ap50_delta_exclusive": 0.0,
+      "minimum_aggregate_human_hota_delta_exclusive": 0.0,
+      "minimum_sequence_equal_ci95_lower_exclusive": 0.0,
+      "maximum_vehicle_hota_drop": 0.005,
+      "maximum_human_fp_relative_increase": 0.05
+    },
+    "timing_fields": {
+      "offline_live_wall_ms": "ready_to_result_latency",
+      "cuda_synchronized_detector_wall_ms": "detector_batch_latency",
+      "gpu_kernel_only_ms": "UNMEASURED_WITH_CURRENT_RUNNER",
+      "paced_e2e_deadline_latency": "UNMEASURED_WITH_CURRENT_RUNNER",
+      "encoded_crops": "Require exact zero"
+    }
+  },
+  "first_batch": {"executable_configurations": 2, "absolute_limit": 8, "authorization": "WAIT_FOR_EXPLICIT_SERVER_EXECUTION_APPROVAL"}
+}

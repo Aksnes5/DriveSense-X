@@ -120,12 +120,12 @@ def _make_synthetic_server_root(tmp_path: Path) -> tuple[Path, dict[str, Path]]:
     detector_models = {"detector": {"backend": "pytorch", "sha256": det_sha}}
     lines = [
         json_line({"type": "detection_cache", "version": 2, "contract": contract, "detector_models": detector_models, "manifest": {"config": {"detector": contract}}}),
-        json_line({"frame": {"sequence": "seq_dev_1", "name": "f0000.jpg", "index": 0, "timestamp": 0.0, "width": 64, "height": 64},
+        json_line({"frame": {"sequence": "seq_dev_1", "name": "f0000.jpg", "index": 0, "time_seconds": 0.0, "width": 64, "height": 64},
                    "detections": [
                        {"bbox": [10.0, 10.0, 30.0, 50.0], "confidence": 0.90, "class_id": 0},
                        {"bbox": [45.0, 45.0, 60.0, 60.0], "confidence": 0.80, "class_id": 0},  # FP box
                    ]}),
-        json_line({"frame": {"sequence": "seq_dev_1", "name": "f0001.jpg", "index": 1, "timestamp": 0.2, "width": 64, "height": 64},
+        json_line({"frame": {"sequence": "seq_dev_1", "name": "f0001.jpg", "index": 1, "time_seconds": 0.2, "width": 64, "height": 64},
                    "detections": [
                        {"bbox": [12.0, 10.0, 32.0, 50.0], "confidence": 0.88, "class_id": 0},
                    ]}),
