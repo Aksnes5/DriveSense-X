@@ -291,6 +291,29 @@ def extract_live(args, binding):
     verify_file(args.live, args.live_sha256)
 
 
+def project_historical_shard(path, header, rows, binding, name, config, origin_sha):
+    """Recover missing metadata only after matching the pinned origin's exact projection."""
+    lines = [json_line(header), *(json_line(row) for row in rows)]
+    expected = sha256()
+    for line in lines:
+        expected.update((line + "\n").encode())
+    pin = path.with_suffix(path.suffix + ".pin.json")
+    proof = receipt_path(path)
+    if not path.exists():
+        require(not pin.exists() and not proof.exists(), f"Historical shard is missing but metadata exists: {name}")
+        with atomic_file(path) as out:
+            for line in lines:
+                out.write(line + "\n")
+    verify_file(path, expected.hexdigest())
+    if pin.exists():
+        validate_header(header, read_cache_pin(pin, path))
+    else:
+        pin_cache(path, header)
+    if not proof.exists():
+        write_json(proof, shard_receipt(path, binding, name, "detection_cache", config, origin_sha))
+    admissible(path, binding, name, "detection_cache", config, origin_sha)
+
+
 def historical_cache(args, binding):
     """Check the two published Phase 0B digests before accessing private cache rows."""
     plan = read_json(Path(__file__).resolve().parents[2] /
@@ -342,18 +365,9 @@ def historical_cache(args, binding):
             if name not in coverage:
                 continue
             path = args.shards_dir / f"{file_name(name, 'sequence')}.jsonl"
-            if path.exists():
-                admissible(path, binding, name, "detection_cache", args.config,
-                           pins["historical_mot_cache_sha256_for_reference_only"])
-                continue
-            with atomic_file(path) as out:
-                out.write(json_line(header) + "\n")
-                for row in group:
-                    out.write(json_line(row) + "\n")
-            check_rows(path, binding, name, "detection_cache")
-            pin_cache(path, header)
-            write_json(receipt_path(path), shard_receipt(path, binding, name, "detection_cache", args.config,
-                                                       pins["historical_mot_cache_sha256_for_reference_only"]))
+            project_historical_shard(path, header, group, binding, name, args.config,
+                                     pins["historical_mot_cache_sha256_for_reference_only"])
+        verify_file(cache, pins["historical_mot_cache_sha256_for_reference_only"])
 
 
 def schedule(args, binding):

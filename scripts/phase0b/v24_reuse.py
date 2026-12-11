@@ -12,16 +12,17 @@ import subprocess
 import sys
 from tempfile import mkdtemp
 
-from drivesense.datasets.common import file_name, json_line, read_json, write_json
+from drivesense.datasets.common import atomic_file, file_name, json_line, read_json, write_json
 from scripts.phase0b.v23_reuse import digest, hash_value, verify_file
 from scripts.phase0b.watchdog import (
-    SingleInstanceLock, WatchdogDAGRunner, compute_task_fingerprint, verify_task_receipt,
+    SingleInstanceLock, WatchdogDAGRunner, compute_task_fingerprint, is_same_live_process, verify_task_receipt,
 )
 
 
 ROOT = Path(__file__).resolve().parents[2]
 PROTOCOL = "drivesense-v2.4-watchdog-stage-v1"
 STAGES = ("detect", "appearance", "track", "evaluate", "statistics", "report", "diagnostic")
+ORIGIN_KEY_BYTES = 32
 
 
 def environment():
@@ -119,11 +120,11 @@ def authenticate(receipt, key):
 
 def enroll(task, receipt_path, origin_key):
     """Admit only an authenticated original Watchdog receipt and verified files."""
-    binding = validate_binding(task, require_runtime=False)
     receipt = read_json(receipt_path)
     expected = authenticate(receipt, origin_key)
     if not hmac.compare_digest(receipt.get("v24_authentication", ""), expected):
         raise ValueError("Receipt was not emitted by the trusted Watchdog")
+    binding = validate_binding(task, require_runtime=False)
     fp = compute_task_fingerprint(task, code_sha256=receipt["code_sha256"], upstream_fps={})
     ok, reason = verify_task_receipt(task, receipt, fp, receipt["code_sha256"])
     if not ok or receipt.get("producer_git_sha") != binding["job"]["producer"]:
@@ -167,6 +168,7 @@ def wave(request, catalog):
         try:
             outputs = verify_enrolled(catalog[key], key)
             statuses[tid] = {"action": "REUSE", "key": key, "outputs": outputs,
+                             "original_receipt": catalog[key]["original_receipt"],
                              "scientific_status": catalog[key]["scientific_status"]}
         except (KeyError, ValueError, OSError) as exc:
             statuses[tid] = {"action": "GPU" if job["resource"] == "gpu" else f"CPU_{job['stage'].upper()}",
@@ -183,24 +185,31 @@ class Registry:
         self.catalog_file = self.root / "catalog.json"
         self.key_file = self.root / ".watchdog-origin.key"
 
+    def origin_key(self):
+        key = self.key_file.read_bytes()
+        if len(key) != ORIGIN_KEY_BYTES:
+            raise ValueError("Incomplete Watchdog key; restore the original key")
+        return key
+
     def read(self):
         if not self.catalog_file.exists():
             return {}
         wrapper = read_json(self.catalog_file)
-        if not hmac.compare_digest(wrapper["v24_authentication"], authenticate(wrapper, self.key_file.read_bytes())):
+        if not hmac.compare_digest(wrapper["v24_authentication"], authenticate(wrapper, self.origin_key())):
             raise ValueError("Catalog authentication failed")
         return wrapper["entries"]
 
     def initialize(self):
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         if not self.key_file.exists():
-            fd = os.open(self.key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "wb") as file:
-                file.write(token_bytes(32))
+            if self.catalog_file.exists():
+                raise ValueError("An existing catalog requires its original Watchdog key")
+            with atomic_file(self.key_file, binary=True) as file:
+                file.write(token_bytes(ORIGIN_KEY_BYTES))
 
     def write(self, entries):
         wrapper = {"protocol": PROTOCOL, "entries": entries}
-        wrapper["v24_authentication"] = authenticate(wrapper, self.key_file.read_bytes())
+        wrapper["v24_authentication"] = authenticate(wrapper, self.origin_key())
         write_json(self.catalog_file, wrapper)
 
     def relocate(self, stage, outputs, original_receipt=None):
@@ -220,14 +229,60 @@ class Registry:
             self.write(entries)
 
 
+def recover_waves(run_root, registry, catalog, origin_key):
+    """Re-enroll authenticated receipts written before a controller interruption."""
+    recovered = []
+    for attempt in sorted(run_root.glob("wave-*")):
+        if not attempt.is_dir() or attempt.is_symlink():
+            continue
+        dag_path = attempt / "dag.json"
+        if not dag_path.is_file():
+            continue  # Preparation stopped before Watchdog could start.
+        dag = read_json(dag_path)
+        if dag.get("protocol") != PROTOCOL:
+            continue
+        state_path = attempt / "watchdog" / "watchdog_state.json"
+        if state_path.is_file():
+            for tid, row in read_json(state_path)["tasks"].items():
+                if row["status"] == "RUNNING" and is_same_live_process(row.get("pid"), row.get("process_start_time")):
+                    raise RuntimeError(f"Previous Watchdog task is still running: {tid}. Retry after it exits.")
+        for task in dag["tasks"]:
+            try:
+                tid = file_name(task["id"], "task")
+                control = Path(task["v24_binding"]).resolve()
+                if control != (attempt / f"{tid}.binding.json").resolve() or not control.is_relative_to(attempt.resolve()):
+                    continue
+                key = read_json(control)["key"]
+                if key in catalog:
+                    try:
+                        verify_enrolled(catalog[key], key)
+                    except (ValueError, OSError, KeyError):
+                        pass  # Try to recover the original representation of this stage.
+                    else:
+                        continue
+                receipt = attempt / "watchdog" / "receipts" / f"{tid}.receipt.json"
+                if not receipt.is_file():
+                    continue
+                entry = enroll(task, receipt, origin_key)
+            except (ValueError, OSError, KeyError, TypeError):
+                continue  # Incomplete, changed or unauthenticated evidence stays on disk.
+            catalog[entry["key"]] = entry
+            registry.write(catalog)
+            recovered.append(tid)
+    return recovered
+
+
 def execute(request, registry, run_root, *, watchdog_options=None, allow_gpu=False):
     """Schedule one ready wave at a time. Successful outputs survive sibling failures."""
-    registry.initialize()
+    registry.root.mkdir(parents=True, exist_ok=True, mode=0o700)
     run_root.mkdir(parents=True, exist_ok=True)
     failed = set()
     producer = clean_producer()
     with SingleInstanceLock(registry.root):
+        registry.initialize()
         catalog = registry.read()
+        origin_key = registry.origin_key()
+        recovered = recover_waves(run_root, registry, catalog, origin_key)
         while True:
             statuses = wave(request, catalog)
             jobs, scheduled = [], set()
@@ -251,7 +306,7 @@ def execute(request, registry, run_root, *, watchdog_options=None, allow_gpu=Fal
             dag = attempt / "dag.json"
             write_json(dag, {"protocol": PROTOCOL, "tasks": tasks})
             runner = WatchdogDAGRunner(dag, attempt / "watchdog", **(watchdog_options or {}))
-            runner.v24_origin_key = registry.key_file.read_bytes()
+            runner.v24_origin_key = origin_key
             result = runner.execute()
             for task in tasks:
                 tid = task["id"]
@@ -269,4 +324,7 @@ def execute(request, registry, run_root, *, watchdog_options=None, allow_gpu=Fal
         status = statuses[job["id"]]
         if status["action"] not in ("REUSE", "BLOCKED_INPUT", "WAIT_FOR_VERIFIED_UPSTREAM") and job["producer"] != producer:
             status.update(action="BLOCKED_PRODUCER_CHECKOUT", required_producer=job["producer"])
-    return {"tasks": statuses, "failed_this_session": sorted(failed)}
+    report = {"tasks": statuses, "failed_this_session": sorted(failed)}
+    if recovered:
+        report["recovered_from_prior_waves"] = recovered
+    return report

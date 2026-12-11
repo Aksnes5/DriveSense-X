@@ -198,6 +198,39 @@ def test_resumable_cache_and_track_shards_merge(sequence_inputs, tmp_path, monke
         seq.sequence_job(job("final1"), binding)
 
 
+def test_historical_projection_resumes_matching_shard_and_rejects_corruption(sequence_inputs, tmp_path, monkeypatch):
+    source, policy, cfg, binding = sequence_inputs
+
+    class Tiny:
+        def __init__(self, *_):
+            pass
+
+        def predict(self, frames, resolution):
+            return [[box(2)] for _ in frames]
+
+    monkeypatch.setattr(seq, "cache_detections", lambda args, config: cache_detections(args, config, Tiny))
+    parent = tmp_path / "original.jsonl"
+    seq.sequence_job(Namespace(sequence="dev1", config=cfg, policy=policy, source=source, output=parent,
+                               cache=None, capture_detector_input=False), binding)
+    header, *rows = read_lines(parent)
+    origin = reuse.digest(parent)
+    resumed = tmp_path / "resumed.jsonl"
+    resumed.write_bytes(parent.read_bytes())
+    body_sha = reuse.digest(resumed)
+    seq.project_historical_shard(resumed, header, rows, binding, "dev1", cfg, origin)
+    assert resumed.with_suffix(".jsonl.pin.json").is_file()
+    proof = seq.receipt_path(resumed)
+    proof_sha = reuse.digest(proof)
+    seq.project_historical_shard(resumed, header, rows, binding, "dev1", cfg, origin)
+    assert reuse.digest(resumed) == body_sha and reuse.digest(proof) == proof_sha
+    damaged = tmp_path / "damaged.jsonl"
+    damaged.write_bytes(resumed.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="SHA-256"):
+        seq.project_historical_shard(damaged, header, rows, binding, "dev1", cfg, origin)
+    assert not damaged.with_suffix(".jsonl.pin.json").exists()
+    assert not seq.receipt_path(damaged).exists()
+
+
 def test_live_capture_replays_exact_boxes_then_oracle_changes_only_id(sequence_inputs, tmp_path, monkeypatch):
     source, policy, cfg_path, binding = sequence_inputs
     cfg = load_config(cfg_path)

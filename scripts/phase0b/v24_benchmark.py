@@ -5,27 +5,40 @@ from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 import re
+import shutil
 import sys
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from drivesense.cache_contract import detector_contract, read_cache_pin, validate_header
 from drivesense.core import load_config, read_lines
-from drivesense.datasets.common import file_name, read_json, write_json
+from drivesense.datasets.common import file_name, json_line, read_json, write_json
 from drivesense.datasets.partitions import load_policy
 from drivesense.evaluation import evaluate_mot
 from scripts.phase0b import v23_sequences as sequences, v24_reuse as reuse
 from scripts.phase0b.prepare_v2_2_detector_first import official_evaluators
+from scripts.phase0b.v22_evidence import strict_read
 from scripts.phase0b.run_e08_synthesis import paired_sequence_bootstrap
 from scripts.phase0b.run_phase0b import package_handoff
 from scripts.phase0b.v23_diagnostics import match, read_pins, scoped_rows
 from scripts.phase0b.v23_reuse import digest, verify_file
 from scripts.phase0b.v23_sequences import require
+from scripts.phase0b.watchdog import SingleInstanceLock
 
 
 SCRIPT = "scripts/phase0b/v24_benchmark.py"
 PLAN = reuse.ROOT / "review/v2_4_incremental_motion/B0_B1_EXECUTION_PLAN.json"
 ARMS = ("b0", "b1")
+HANDOFF_TASKS = ("b0-evaluate", "b1-evaluate", "recovery-audit", "scientific-screen")
+HANDOFF_OUTPUTS = ("b0-evaluate-mot.json", "b1-evaluate-mot.json", "recovery-audit-audit.json",
+                   "scientific-screen-screen.json")
+
+
+def screen_job(request):
+    jobs = [job for job in request["tasks"] if job["id"] == "scientific-screen"]
+    require(len(jobs) == 1, "Handoff requires exactly one scientific screen declaration")
+    return jobs[0]
 
 
 def recovery_audit(predictions, gt, policy):
@@ -305,20 +318,109 @@ def task(args):
 
 
 def handoff(result, run, dest):
-    required = ("V2_4_RUN_SUMMARY.json", "request.json")
-    required_hashes = {}
-    for tid in ("b0-evaluate", "b1-evaluate", "recovery-audit", "scientific-screen"):
-        status = result["tasks"].get(tid) or {}
-        for name, item in status.get("outputs", {}).items():
-            artifact = Path(item["path"])
-            verify_file(artifact, item["sha256"])
-            relative = f"deliverables/{tid}-{name}"
-            from drivesense.datasets.common import atomic_file
-            with atomic_file(run / relative, binary=True) as handle:
-                handle.write(artifact.read_bytes())
-            required_hashes[relative] = item["sha256"]
-    return package_handoff(run, dest, required_files=(*required, *required_hashes),
-                           required_file_sha256=required_hashes, replace_existing=False)
+    run, dest = run.resolve(), dest.resolve()
+    require(not (run.is_relative_to(dest) or dest.is_relative_to(run)) and not dest.exists(),
+            "Handoff destination must be disjoint and new")
+    with TemporaryDirectory(prefix=".v24-handoff-", dir=run.parent) as folder:
+        staging = Path(folder)
+        required = {}
+
+        def copy(relative, item):
+            verify_file(item["path"], item["sha256"])
+            target = staging / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(item["path"], target)
+            required[relative] = item["sha256"]
+
+        for name in ("V2_4_RUN_SUMMARY.json", "request.json"):
+            copy(name, reuse.source(run / name))
+        screen = screen_job(read_json(run / "request.json"))
+        for name in ("scope", "protocol"):
+            copy(f"review-inputs/{name}.json", screen["inputs"][name])
+        for tid in HANDOFF_TASKS:
+            status = result["tasks"].get(tid) or {}
+            for name, item in status.get("outputs", {}).items():
+                copy(f"deliverables/{tid}-{file_name(name, 'handoff output')}", item)
+        for tid, status in result["tasks"].items():
+            if "original_receipt" in status:
+                copy(f"receipts/{file_name(tid, 'task')}.json", status["original_receipt"])
+        for attempt in sorted(run.glob("wave-*")):
+            if attempt.is_symlink():
+                continue
+            watchdog = attempt / "watchdog"
+            state = watchdog / "watchdog_state.json"
+            if state.is_file():
+                copy(f"watchdog/{attempt.name}.json", reuse.source(state))
+            for diagnostic in sorted((watchdog / "failure_diagnostics").glob("*.failure.json")):
+                if diagnostic.is_file() and not diagnostic.is_symlink():
+                    copy(f"watchdog/{attempt.name}/failures/{diagnostic.name}", reuse.source(diagnostic))
+        return package_handoff(staging, dest, required_files=tuple(required),
+                               required_file_sha256=required, replace_existing=False)
+
+
+def verify_handoff(root, expected_manifest_sha256=None):
+    root = root.resolve()
+    manifest_path = root / "HANDOFF_MANIFEST.json"
+    if expected_manifest_sha256 is not None:
+        verify_file(manifest_path, expected_manifest_sha256)
+    manifest = strict_read(manifest_path)
+    files = manifest["files"]
+    require(manifest["protocol"] == "drivesense-v2_1-phase0b-handoff-v2"
+            and manifest["file_count"] == len(files), "Handoff manifest protocol or count differs")
+
+    def member(name):
+        require(name in files, f"Required evidence is absent from manifest: {name}")
+        return strict_read(root / name)
+
+    for name, item in files.items():
+        path = (root / name).resolve(strict=True)
+        require(path.is_relative_to(root) and path.is_file() and path.stat().st_size == item["bytes"],
+                f"Invalid handoff member: {name}")
+        verify_file(path, item["sha256"])
+    summary = member("V2_4_RUN_SUMMARY.json")
+    request = member("request.json")
+    require(request["protocol"] == reuse.PROTOCOL, "Handoff request protocol differs")
+    screen = screen_job(request)
+    jobs = {job["id"]: job for job in request["tasks"]}
+    tasks = summary["tasks"]
+    require(len(jobs) == len(request["tasks"]) and jobs.keys() == tasks.keys(), "Handoff summary task set differs")
+    for name in ("scope", "protocol"):
+        relative = f"review-inputs/{name}.json"
+        require(files[relative]["sha256"] == screen["inputs"][name]["sha256"], "Screen input binding differs")
+    for tid, status in tasks.items():
+        if status["action"] == "REUSE":
+            relative = f"receipts/{file_name(tid, 'task')}.json"
+            receipt = member(relative)
+            job = jobs[tid]
+            inputs = {item["sha256"] for item in job["inputs"].values()}
+            inputs.update(tasks[dep]["outputs"][name]["sha256"] for dep, name in job["dependencies"].values())
+            require(files[relative]["sha256"] == status["original_receipt"]["sha256"]
+                    and receipt["task_id"] == tid and receipt["exit_code"] == 0
+                    and receipt["producer_git_sha"] == job["producer"]
+                    and inputs <= set(receipt["input_digests"].values())
+                    and receipt["acceptance_verdict"]["engineering_ok"]
+                    and receipt["acceptance_verdict"]["scientific_status"] == status["scientific_status"]
+                    and Counter(item["sha256"] for item in status["outputs"].values())
+                    == Counter(receipt["output_digests"].values()), f"Receipt differs from declared stage: {tid}")
+    status = summary["scientific_status"]
+    replayed = False
+    for tid, name in zip(HANDOFF_TASKS, HANDOFF_OUTPUTS, strict=True):
+        stage = tasks[tid]
+        path = f"deliverables/{name}"
+        if stage["action"] == "REUSE":
+            artifact, = stage["outputs"].values()
+            require(files[path]["sha256"] == artifact["sha256"], f"Stage output differs: {tid}")
+        else:
+            require(path not in files, f"Unaccepted stage output was packaged: {tid}")
+    if tasks["scientific-screen"]["action"] == "REUSE":
+        a, b, audit, verdict = (member(f"deliverables/{name}") for name in HANDOFF_OUTPUTS)
+        recomputed = synthesize(a, b, audit, member("review-inputs/scope.json"), member("review-inputs/protocol.json"))
+        require(recomputed == verdict and recomputed["status"] == status, "Offline scientific verdict differs")
+        replayed = True
+    else:
+        require(status == "INCONCLUSIVE", "Partial handoff must report INCONCLUSIVE")
+    return {"manifest_sha256": digest(manifest_path), "verified_files": len(files),
+            "scientific_status": status, "screen_recomputed": replayed}
 
 
 def main(argv=None):
@@ -343,8 +445,14 @@ def main(argv=None):
     evaluation.add_argument("--trackeval-archive", type=Path)
     for flag in ("tracks", "proofs"):
         merge.add_argument("--" + flag, nargs="+", type=Path, required=True)
+    verify = commands.add_parser("verify-handoff")
+    verify.add_argument("--handoff", type=Path, required=True)
+    verify.add_argument("--expected-manifest-sha256")
     args = parser.parse_args(argv)
     try:
+        if args.command == "verify-handoff":
+            print(json_line(verify_handoff(args.handoff, args.expected_manifest_sha256)))
+            return 0
         if args.command != "run":
             task(args)
             return 0
@@ -352,21 +460,22 @@ def main(argv=None):
         verify_frozen_base(args.base)
         require(not (args.registry.is_relative_to(args.run) or args.run.is_relative_to(args.registry)),
                 "Keep the private catalog/key and the run/handoff separate")
-        if not args.cache_index and not bind_historical(args):
-            return 0
-        request = prepare(args)
-        registry = reuse.Registry(args.registry)
-        initial = reuse.wave(request, registry.read())
-        write_json(args.run / "reuse-dry-run.json", {"tasks": initial, "gpu_tasks_required": 0, "estimated_gpu_hours": None})
-        if not args.execute_cpu:
-            return 0
-        result = reuse.execute(request, registry, args.run, watchdog_options={"device": "cpu"})
-        status = result["tasks"]["scientific-screen"].get("scientific_status", "INCONCLUSIVE")
-        write_json(args.run / "V2_4_RUN_SUMMARY.json", {**result, "scientific_status": status, "gpu_tasks_executed": 0})
-        if args.handoff:
-            handoff(result, args.run, args.handoff)
-        return int(bool(result["failed_this_session"]) or result["tasks"]["scientific-screen"]["action"] != "REUSE")
-    except (ValueError, KeyError, OSError, TypeError, ImportError) as exc:
+        with SingleInstanceLock(args.run):
+            if not args.cache_index and not bind_historical(args):
+                return 0
+            request = prepare(args)
+            registry = reuse.Registry(args.registry)
+            initial = reuse.wave(request, registry.read())
+            write_json(args.run / "reuse-dry-run.json", {"tasks": initial, "gpu_tasks_required": 0, "estimated_gpu_hours": None})
+            if not args.execute_cpu:
+                return 0
+            result = reuse.execute(request, registry, args.run, watchdog_options={"device": "cpu"})
+            status = result["tasks"]["scientific-screen"].get("scientific_status", "INCONCLUSIVE")
+            write_json(args.run / "V2_4_RUN_SUMMARY.json", {**result, "scientific_status": status, "gpu_tasks_executed": 0})
+            if args.handoff:
+                handoff(result, args.run, args.handoff)
+            return int(bool(result["failed_this_session"]) or result["tasks"]["scientific-screen"]["action"] != "REUSE")
+    except (ValueError, KeyError, OSError, TypeError, ImportError, RuntimeError) as exc:
         parser.error(str(exc))
 
 
