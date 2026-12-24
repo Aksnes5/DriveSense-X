@@ -34,6 +34,7 @@ from drivesense.v2.motion import (
 from scripts.v3_showcase.generate_paper_assets import generate_all_assets
 from scripts.v3_showcase.render_showcase_demo import render_multipanel_demo, select_best_demo_sequences
 from scripts.v3_showcase.run_a6000_suite import (
+    _check_gpu_safe,
     build_base_mot_config,
     build_parser as build_suite_parser,
     build_v3_baselines_matrix,
@@ -399,3 +400,51 @@ def test_launch_a6000_shell_script_uses_lf_and_valid_shebang():
     raw = sh.read_bytes()
     assert raw.startswith(b"#!/usr/bin/env bash\n")
     assert b"\r\n" not in raw
+
+
+def test_check_gpu_safe_uses_watchdog_guard_and_blocks_foreign_process():
+    # Idle A6000 -> available
+    idle_snap = lambda idx: {
+        "present": True, "index": idx, "total_mib": 49140, "free_mib": 49107,
+        "utilization_pct": 0, "processes": [],
+    }
+    ok = _check_gpu_safe(0, min_free_mib=16000, allow_shared=False, snapshot_provider=idle_snap)
+    assert ok["available"] is True and ok["reason"] == "GPU_READY"
+
+    # Foreign VideoLLaMA2 process holding VRAM at 0% util -> MUST block
+    foreign_snap = lambda idx: {
+        "present": True, "index": idx, "total_mib": 49140, "free_mib": 32000,
+        "utilization_pct": 0, "processes": [{"pid": 999999, "used_mib": 17000, "process_name": "python", "cmdline": "python videollama2_infer.py"}],
+    }
+    blocked = _check_gpu_safe(0, min_free_mib=16000, allow_shared=False, snapshot_provider=foreign_snap)
+    assert blocked["available"] is False and "FOREIGN" in blocked["reason"]
+
+    # Insufficient free memory -> MUST block
+    low_mem_snap = lambda idx: {
+        "present": True, "index": idx, "total_mib": 49140, "free_mib": 8000,
+        "utilization_pct": 0, "processes": [],
+    }
+    low = _check_gpu_safe(0, min_free_mib=16000, allow_shared=False, snapshot_provider=low_mem_snap)
+    assert low["available"] is False and "INSUFFICIENT" in low["reason"]
+
+
+def test_check_stage_fails_closed_when_gpu_unavailable(tmp_path: Path, monkeypatch):
+    bdd = tmp_path / "bdd100k"
+    bdd.mkdir()
+    pol = tmp_path / "policy.json"
+    write_json(pol, {"train": ["a"], "development": ["b"], "final": ["c"]})
+    out = tmp_path / "run_out"
+
+    monkeypatch.setattr(
+        "scripts.v3_showcase.run_a6000_suite._check_gpu_safe",
+        lambda *a, **kw: {"available": False, "reason": "GPU_OCCUPIED_BY_FOREIGN_PROCESSES"},
+    )
+    args = build_suite_parser().parse_args([
+        "--stage", "check", "--output-dir", str(out),
+        "--bdd-root", str(bdd), "--split-policy", str(pol),
+    ])
+    with pytest.raises(RuntimeError, match="GPU preflight blocked"):
+        execute_suite(args)
+    assert (out / "env_and_assets.json").is_file()
+    assert not (out / "receipts/check.receipt.json").exists()
+

@@ -62,19 +62,96 @@ def _log(msg: str) -> None:
     print(f"[{datetime.now().strftime('%H:%M:%S')}] [v3-a6000] {msg}", flush=True)
 
 
-def _check_gpu_safe(gpu_index: int, min_free_mib: int = 12000, *, allow_shared: bool = False) -> dict[str, Any]:
-    """Reuse existing conservative GPU protection probe so other projects are never disturbed."""
-    try:
-        from scripts.phase0b.watchdog import default_gpu_probe
+def _fallback_torch_proc_gpu_snapshot(gpu_index: int) -> dict[str, Any]:
+    """Conservative fallback when host nvidia-smi hits NVML library mismatch.
 
-        status = default_gpu_probe(
-            gpu_index=gpu_index,
-            min_free_mib=min_free_mib,
-            require_exclusive=not allow_shared,
-        )
-        return status
+    Queries real VRAM via ``torch.cuda.mem_get_info`` and inspects Linux ``/proc/*/fd``
+    for any process holding ``/dev/nvidia<gpu_index>`` so foreign GPU jobs are still protected.
+    """
+    try:
+        import torch
+
+        if not torch.cuda.is_available() or gpu_index >= torch.cuda.device_count():
+            return {"present": False, "query_error": f"torch CUDA device {gpu_index} unavailable"}
+        free_b, total_b = torch.cuda.mem_get_info(gpu_index)
+        name = torch.cuda.get_device_name(gpu_index)
     except Exception as exc:
-        return {"available": False, "reason": f"gpu_probe_error: {exc}"}
+        return {"present": False, "query_error": f"torch_cuda_fallback_error: {exc}"}
+
+    processes: list[dict[str, Any]] = []
+    proc_root = Path("/proc")
+    if proc_root.is_dir():
+        target_dev = f"/dev/nvidia{gpu_index}"
+        for entry in proc_root.iterdir():
+            if not entry.name.isdigit():
+                continue
+            pid = int(entry.name)
+            fd_dir = entry / "fd"
+            holds_gpu = False
+            try:
+                for fd in fd_dir.iterdir():
+                    try:
+                        link = os.readlink(fd)
+                    except OSError:
+                        continue
+                    if link == target_dev:
+                        holds_gpu = True
+                        break
+            except OSError:
+                continue
+            if holds_gpu:
+                comm = ""
+                try:
+                    comm = (entry / "comm").read_text(encoding="utf-8", errors="ignore").strip()
+                except OSError:
+                    pass
+                processes.append({"pid": pid, "used_mib": 0, "process_name": comm})
+
+    return {
+        "present": True,
+        "index": int(gpu_index),
+        "uuid": f"torch-cuda-{gpu_index}",
+        "name": str(name),
+        "total_mib": int(total_b // (1024 * 1024)),
+        "free_mib": int(free_b // (1024 * 1024)),
+        "utilization_pct": 0,
+        "processes": processes,
+        "probe_source": "torch_cuda_and_proc_fd_fallback",
+    }
+
+
+def _check_gpu_safe(
+    gpu_index: int,
+    min_free_mib: int = 12000,
+    *,
+    allow_shared: bool = False,
+    snapshot_provider=None,
+) -> dict[str, Any]:
+    """Reuse existing conservative GPU protection guard so other projects are never disturbed."""
+    from scripts.phase0b.watchdog import evaluate_gpu_guard, query_nvidia_smi_snapshot
+
+    device = f"cuda:{gpu_index}"
+    snapshot = snapshot_provider(gpu_index) if snapshot_provider is not None else query_nvidia_smi_snapshot(gpu_index)
+    if snapshot.get("query_error") and snapshot_provider is None:
+        err_text = str(snapshot["query_error"]).lower()
+        if any(tok in err_text for tok in ("mismatch", "nvml", "library", "failed to initialize")):
+            fallback = _fallback_torch_proc_gpu_snapshot(gpu_index)
+            if fallback.get("present") and not fallback.get("query_error"):
+                fallback["nvidia_smi_error"] = snapshot["query_error"]
+                snapshot = fallback
+    result = evaluate_gpu_guard(
+        snapshot,
+        min_free_mib=min_free_mib,
+        require_exclusive=not allow_shared,
+        device=device,
+        gpu_index=gpu_index,
+        own_pids={os.getpid()},
+    )
+    if snapshot.get("probe_source"):
+        result["probe_source"] = snapshot["probe_source"]
+    if snapshot.get("nvidia_smi_error"):
+        result["nvidia_smi_error"] = snapshot["nvidia_smi_error"]
+    return result
 
 
 def _wait_for_gpu(gpu_index: int, min_free_mib: int, *, allow_shared: bool, wait_seconds: int = 600, max_wait_rounds: int = 12) -> None:
@@ -973,6 +1050,8 @@ def execute_suite(args: argparse.Namespace) -> dict[str, Any]:
                 raise FileNotFoundError(
                     f"Missing required --bdd-root or --split-policy. Discovered: {json.dumps(assets, indent=2)}"
                 )
+            if not gpu.get("available"):
+                raise RuntimeError(f"GPU preflight blocked (fail-closed): {gpu.get('reason')}")
             _write_receipt(out_dir, stage, info)
             results["stages"][stage] = info
 
