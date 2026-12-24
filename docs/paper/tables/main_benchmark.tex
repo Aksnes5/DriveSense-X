@@ -1,0 +1,20 @@
+\begin{table*}[t]
+\centering
+\caption{Verified Phase 0B BDD100K MOT Development Results (100 sequences, 20,030 frames, COCO YOLO11n@640 cache).}
+\label{tab:main_phase0b}
+\small
+\begin{tabular}{lccccccc}
+\toprule
+Method & $\text{HOTA}_{\text{H}}$ (\%) & $\text{AssA}_{\text{H}}$ (\%) & $\text{IDF1}_{\text{H}}$ (\%) & $\text{IDSW}_{\text{H}}$ & $\text{HOTA}_{\text{V}}$ (\%) & $\text{HOTA}_{\text{det}}$ (\%) & Crops \\
+\midrule
+e02-no-appearance-iou & 19.17 & 24.40 & 18.89 & 1,529 & 34.96 & 33.41 & 0 \\
+e02-selective-ambiguity-heuristic & 18.42 & 22.33 & 18.09 & 1,732 & 34.27 & 32.72 & 27,427 \\
+e02-cap4-uncertainty & 18.43 & 22.31 & 18.04 & 1,747 & 34.22 & 32.68 & 28,066 \\
+e02-historical-value & 18.43 & 22.31 & 18.00 & 1,750 & 34.27 & 32.73 & 41,019 \\
+e02-fixed-count4-random & 17.98 & 21.31 & 17.38 & 1,763 & 34.17 & 32.60 & 50,812 \\
+e02-full-heuristic & 18.43 & 22.33 & 18.03 & 1,744 & 34.32 & 32.77 & 63,515 \\
+e05-uncertainty-motion-recovery & 19.02 & 23.84 & 18.80 & 1,684 & 34.33 & 32.82 & 31,464 \\
+e04-v2-window-selective-corrected & 18.43 & 22.39 & 18.02 & 1,651 & 34.32 & 32.77 & 27,432 \\
+\bottomrule
+\end{tabular}
+\end{table*}

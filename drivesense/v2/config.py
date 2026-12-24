@@ -6,8 +6,8 @@ from pathlib import Path
 from . import PROTOCOL
 
 ARTIFACT_FIELDS = (
-    "temporal_checkpoint", "temporal_calibration_sidecar", "motion_checkpoint", "value_checkpoint", "cost_profile",
-    "road_replay", "road_head", "road_backbone",
+    "temporal_checkpoint", "temporal_calibration_sidecar", "motion_checkpoint", "conditional_motion_checkpoint",
+    "value_checkpoint", "cost_profile", "road_replay", "road_head", "road_backbone",
 )
 
 
@@ -22,6 +22,7 @@ class V2Options:
     temporal_calibration_sidecar: str | None = None
     motion: str = "off"
     motion_checkpoint: str | None = None
+    conditional_motion_checkpoint: str | None = None
     crop_policy: str = "baseline"
     crop_random_count: int | None = None
     crop_optimizer: str = "greedy"
@@ -106,6 +107,8 @@ class V2Options:
             raise ValueError("V2 temporal checkpoint would be unused")
         if self.motion == "off" and self.motion_checkpoint:
             raise ValueError("V2 motion checkpoint would be unused")
+        if self.conditional_motion_checkpoint and not self.motion_checkpoint:
+            raise ValueError("V2 conditional_motion_checkpoint requires motion_checkpoint")
         if self.crop_policy == "value" and (not self.value_checkpoint or not self.cost_profile):
             raise ValueError("Value scheduling requires value and profiled cost artifacts")
         if self.crop_policy != "value" and self.value_checkpoint:

@@ -111,9 +111,17 @@ def make_tracker(cfg, *, args=None, inputs=None, legacy_scorer=None):
             raise ValueError("V2 checkpoint mask, relations or appearance differ from configuration")
     motion = None
     if options.motion_checkpoint:
-        from .motion import ProbabilityMotion
+        from .motion import ConditionalProbabilityMotion, ProbabilityMotion
 
-        motion = ProbabilityMotion.load(options.motion_checkpoint, expected_contract=motion_inputs(cfg, inputs))
+        base_motion = ProbabilityMotion.load(options.motion_checkpoint, expected_contract=motion_inputs(cfg, inputs))
+        if options.conditional_motion_checkpoint:
+            motion = ConditionalProbabilityMotion.load(
+                options.conditional_motion_checkpoint,
+                base_model=base_motion,
+                expected_base_sha256=base_motion.provenance["checkpoint_sha256"],
+            )
+        else:
+            motion = base_motion
     elif options.motion not in ("off", "shadow"):
         raise ValueError("Motion feedback requires a trained motion checkpoint")
     value, cost = None, None
@@ -143,10 +151,19 @@ def verify_scope(tracker, scope, *, formal):
     if tracker.v2_options.temporal != "off":
         scorer = tracker.scorer
         models.append(("temporal", scorer.split_policy_sha256, scorer.training_sequences))
-    motion = getattr(tracker.motion_model, "provenance", None)
+    motion_obj = tracker.motion_model
+    motion = getattr(motion_obj, "provenance", None)
     if motion:
-        models.append(("motion", motion["split_policy_sha256"],
-                       motion["training_sequences"] + motion["calibration_sequences"]))
+        if "training_sequences" in motion:
+            models.append(("motion", motion["split_policy_sha256"],
+                           motion["training_sequences"] + motion.get("calibration_sequences", [])))
+        else:
+            base_prov = getattr(getattr(motion_obj, "base_model", None), "provenance", None)
+            if base_prov:
+                models.append(("motion", base_prov["split_policy_sha256"],
+                               base_prov["training_sequences"] + base_prov.get("calibration_sequences", [])))
+            models.append(("conditional motion", motion["split_policy_sha256"],
+                           list(motion.get("calibration_sequences", []))))
     if formal and tracker.v2_options.crop_policy != "baseline":
         from .value import ENCODER_COST_SCOPE
 

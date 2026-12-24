@@ -56,6 +56,8 @@ class TrackerConfig:
     record_candidates: bool = True
     geometry_recovery: bool = False
     uncertainty_aware_geometry_recovery: bool = False
+    random_crop_rate: float | None = None
+    random_seed: int = 19
 
     def __post_init__(self):
         if self.association not in ASSOCIATION_MODES or self.scheduler not in SCHEDULER_POLICIES:
@@ -91,6 +93,13 @@ class TrackerConfig:
         if (type(self.uncertainty_aware_geometry_recovery) is not bool
                 or (self.uncertainty_aware_geometry_recovery and not self.geometry_recovery)):
             raise ValueError("Uncertainty-aware recovery requires the B1 geometry control")
+        if self.random_crop_rate is not None:
+            if not isfinite(self.random_crop_rate) or not 0.0 <= self.random_crop_rate <= 1.0:
+                raise ValueError("random_crop_rate must be finite in [0, 1]")
+        if self.scheduler == "random_rate" and self.random_crop_rate is None:
+            raise ValueError("scheduler='random_rate' requires an explicit random_crop_rate in [0, 1]")
+        if type(self.random_seed) is not int or not 0 <= self.random_seed < 2**32:
+            raise ValueError("random_seed must be a valid 32-bit unsigned integer")
 
 
 class _TrackState:
@@ -167,6 +176,8 @@ class AdaptiveTracker:
             "present_with_history_pairs": 0, "present_without_history_pairs": 0,
         }
         self._routing_ambiguity = 0.
+        self._random_rng = np.random.default_rng(self.config.random_seed)
+        self._random_rate_acc = [0.0]
 
     def routing_observation(self):
         """Prior-frame association statistics, independent of candidate logging."""
@@ -489,7 +500,12 @@ class AdaptiveTracker:
         return planned, features, calls, crop_counts
 
     def _plan_crops(self, policy, candidates, controls, limit, low_crops):
-        return plan_features(policy, candidates, *controls, limit, unused=low_crops)
+        return plan_features(
+            policy, candidates, *controls, limit, unused=low_crops,
+            random_rate=self.config.random_crop_rate,
+            rng=self._random_rng,
+            rate_accumulator=self._random_rate_acc,
+        )
 
     @staticmethod
     def _quality(detection, frame):

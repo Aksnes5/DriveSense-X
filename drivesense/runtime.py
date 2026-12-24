@@ -407,8 +407,10 @@ def create_tracker(cfg: ExperimentConfig, *, args=None):
             return make_tracker(cfg, args=args, legacy_scorer=scorer)
         return AdaptiveTracker(TrackerConfig(**cfg.tracker), scorer=scorer,
                                allow_heuristic_fallback=cfg.run_profile == "demo")
-    from .baselines import BoxMOTTracker
+    from .baselines import BoxMOTTracker, NATIVE_BASELINES, create_native_baseline
 
+    if cfg.tracker_kind in NATIVE_BASELINES:
+        return create_native_baseline(cfg.tracker_kind, cfg.baseline_config)
     return BoxMOTTracker(
         cfg.tracker_kind, reid_weights=cfg.baseline_weights, device=cfg.device,
         half=cfg.precision == "fp16", parameters=cfg.baseline_config,
@@ -756,7 +758,15 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                         camera_shift=camera.step(frame.image), **feature_options,
                     )
                 else:
-                    tracks = tracker.update(detections, frame.timestamp, frame.image, current_encoder)
+                    from .baselines import NATIVE_BASELINES
+
+                    if cfg.tracker_kind in NATIVE_BASELINES:
+                        tracks = tracker.update(
+                            detections, frame.timestamp, frame.image, current_encoder,
+                            camera_shift=camera.step(frame.image),
+                        )
+                    else:
+                        tracks = tracker.update(detections, frame.timestamp, frame.image, current_encoder)
                 if refresh and encoder_crops > before:
                     last_refresh = frame.index
                     refresh_frames += 1

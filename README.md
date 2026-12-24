@@ -1,97 +1,142 @@
-# DriveSense-X: Resource-Aware Temporal Perception for Autonomous Driving
+# DriveSense-X: Uncertainty-Driven Resource-Constrained Road Multi-Object Tracking
 
-DriveSense-X studies resource-aware single-vehicle perception in driving videos. Its core compares fixed full-frame detection with exhaustive or selective appearance extraction, temporal memory and identity association. It measures first-visible detection, track confirmation, identity continuity and latency under the same inputs. Cross-architecture detector routing remains an experimental comparison. [Core protocol](docs/FINAL_SCOPE_IMPLEMENTATION.md)
+[![Python 3.10–3.13](https://img.shields.io/badge/Python-3.10--3.13-blue.svg)](#quick-start)
+[![BDD100K MOT](https://img.shields.io/badge/Benchmark-BDD100K%20MOT%20(100%20Dev%20Seqs)-009E73.svg)](#verified-rtx-a6000-empirical-results)
+[![Tests](https://img.shields.io/badge/Tests-689%20Passed-0072B2.svg)](#quick-start)
+[![Reproducibility](https://img.shields.io/badge/Audit-SHA--256%20Pinned%20%26%20Split--Sealed-E69F00.svg)](#scientific-rigor--split-governance)
 
-## V2 research profile
+**DriveSense-X** is a reproducible, end-to-end research framework studying **when visual appearance computation actually improves road multi-object tracking (MOT)** and **how calibrated uncertainty can jointly govern occlusion recovery and on-demand visual computation under real-time budgets**.
 
-The opt-in V2 profile studies missing-appearance association, calibrated motion feedback, crop-value scheduling, and source-aware road observations. The frozen core remains available as an experimental control. Real data, model and GPU validation is `SERVER_VALIDATION_PENDING`. [Implementation](docs/V2_0_IMPLEMENTATION_REPORT.md) · [Architecture](docs/V2_0_ARCHITECTURE.md) · [Experiment protocol](docs/V2_0_EXPERIMENT_PROTOCOL.md) · [Server handoff](docs/V2_0_SERVER_EXECUTION_PROMPT.md)
+> **Core Research Question**: *Under what detector quality and real-time latency regimes does selective foundation-model ReID (DINOv2 ViT-B/14) beat pure geometry baselines (ByteTrack, OC-SORT, IoU-only), and how can analytical prior-shift calibration and conditional conformal motion uncertainty eliminate hidden failure modes?*
 
-Run `python -B -m drivesense.v2.road_demo --format markdown` for a synthetic crossing walkthrough. The road research guide links this demonstration to paired BDD road evidence and held-out motion checks. [Road research guide](docs/V2_ROAD_RESEARCH_GUIDE.md)
+---
 
-Run `python -B -m drivesense.v2.road_lab --study-trials 64` to reproduce delayed identity effects and compare greedy, beam, and groupwise crop allocation against exhaustive synthetic search. The same guide covers paired road service curves, failure attribution, and crop allocation audits. [Road research guide](docs/V2_ROAD_RESEARCH_GUIDE.md)
+## Key Verified Scientific Findings (RTX A6000 · BDD100K MOT)
 
-Run `python -B -m drivesense.v2.road_wait_lab --evidence-dir artifacts/road-wait-demo --with-reports` for a complete synthetic replay of static and waiting-aware road reservations. It includes the tracking receipts, crop exposure, service stability checks, and a Chinese casebook. [Road research guide](docs/V2_ROAD_RESEARCH_GUIDE.md)
+All numbers below are measured on **real BDD100K MOT data** (100 locked development sequences, 20,030 frames at 5 Hz) using pinned official **TrackEval (`12c8791b`)** and **`pycocotools` (`2.0.10`)**, with cryptographic `final` split isolation (`140/140` SHA-256 verified artifacts in [`research_handoff/v2_1_phase0b_20261204/`](research_handoff/v2_1_phase0b_20261204/)).
 
-The same bundle includes a shared-state replay showing how reallocating one appearance crop can help or hurt a returning pedestrian's identity two frames later. `road_wait_effect` separates visible annotations, trusted detector links, and eligible identity pairs for dense traffic, overlapping and small objects, and explicitly annotated reappearance. Its optional casebook links those counts to frame-level appearance decisions, memory updates, and track outcomes. The synthetic bundle includes [three walkthroughs](docs/V2_ROAD_RESEARCH_GUIDE.md#从场景分母读到逐帧证据) covering reappearance, overlap, and rider coverage. Real BDD100K and paced validation remain `SERVER_VALIDATION_PENDING`. [Server execution plan](docs/V2_0_SERVER_EXECUTION_PROMPT.md)
+1. **Detector Ceiling & the Appearance Phase Transition**:
+   - Under off-the-shelf COCO `YOLO11n@640` (`overall AP50 = 19.67%`, `small AP = 1.21%`, `HUMAN recall = 40.41%`, `rider AP50 = 0.00%`), **zero-appearance IoU tracking (`HUMAN HOTA = 19.17%`, `0 crops`) strictly dominates every appearance-using policy**, including full DINOv2 (`18.43%` at `63,515` crops).
+   - This exposes a fundamental failure mode in tracking-by-detection: below a detector-quality threshold, adding heavy ReID increases latency without improving identity continuity. The **V3 Single-A6000 Suite** directly maps this phase boundary from `YOLO11n@640 -> YOLO11n@960 -> BDD100K YOLO11m@1280` against `ByteTrack`, `OC-SORT`, and `BoT-SORT`.
+2. **Zero-Retraining Analytical Prior-Shift Calibration (`G2`: 6/6 Strict A/B Pairs Passed)**:
+   - Class-reweighted BCE (`pos_weight ≈ 0.061–0.068`) induces an exact logit bias $\Delta\ell = \log w_+$ that silently breaks online Hungarian matching thresholds.
+   - Applying the analytical inverse $\ell_{\text{cal}} = \ell_{\text{raw}} - \log w_+$ rescues **6/6 paired attention models with zero retraining** (e.g., `D1 BCE Selective`: `12.52% -> 17.98%` $\text{HOTA}_{\text{H}}$, `+10.88%` $\text{AssA}_{\text{H}}$, all vehicle/FP/FN guardrails passing).
+3. **Probabilistic Motion Calibration & Bounded Occlusion Recovery (`G5A` Passed)**:
+   - Calibrated probabilistic motion lifts 90% predictive ellipse coverage from **`64.3% -> 89.9%`** overall (**`36.7% -> 81.7%`** under occlusion; 40,556 held-out transitions) and improves online `AssA` (`+1.35% / +1.62%`) while reducing `IDSW` (`-45 / -63`) under a strict `< 3%` FP guardrail.
+   - V3 extends this to live **`age × scale` Conditional Conformal Motion** (`v2.conditional_motion_checkpoint`) with joint coverage–ellipse-area auditing.
 
-## Architecture
+<p align="center">
+  <img src="docs/paper/figures/fig3_calibration_and_motion.png" width="96%" alt="Prior-Shift Calibration Rescue and Motion Uncertainty Calibration"/>
+</p>
 
-~~~mermaid
+---
+
+## Verified RTX A6000 Empirical Results
+
+### 1. Identical-Cache BDD100K MOT Development Audit (`COCO YOLO11n@640`, 100 Seqs / 20,030 Frames)
+
+| Policy / Arm | $\text{HOTA}_{\text{HUMAN}}$ | $\text{AssA}_{\text{HUMAN}}$ | $\text{IDF1}_{\text{HUMAN}}$ | $\text{IDSW}_{\text{HUMAN}}$ | $\text{HOTA}_{\text{VEHICLE}}$ | $\text{HOTA}_{\text{Det-Wtd}}$ | Encoded Crops |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`e02-no-appearance-iou` (0 crops)** | **19.17%** | **24.40%** | **18.89%** | **1,529** | **34.96%** | **33.41%** | **0** |
+| `e05-uncertainty-motion-recovery` | 19.02% | 23.84% | 18.80% | 1,684 | 34.33% | 32.82% | 31,464 |
+| `e05-ambiguity-motion-recovery` | 18.94% | 23.68% | 18.71% | 1,687 | 34.36% | 32.84% | 27,438 |
+| `e02-full-heuristic` (Full DINOv2) | 18.43% | 22.33% | 18.03% | 1,744 | 34.32% | 32.77% | 63,515 |
+| `e04-v2-window-selective-corrected` | 18.43% | 22.39% | 18.02% | 1,651 | 34.32% | 32.77% | 27,432 |
+| `e02-selective-ambiguity-heuristic` | 18.42% | 22.33% | 18.09% | 1,732 | 34.27% | 32.72% | 27,427 |
+| `e02-historical-value` (V2 Learned Value) | 18.43% | 22.31% | 18.00% | 1,750 | 34.27% | 32.73% | 41,019 |
+| `e02-fixed-count4-random` | 17.98% | 21.31% | 17.38% | 1,763 | 34.17% | 32.60% | 50,812 |
+
+<p align="center">
+  <img src="docs/paper/figures/fig2_pareto_frontier.png" width="96%" alt="Pareto Frontier: Accuracy vs Encoded DINOv2 Crops"/>
+</p>
+
+### 2. Zero-Retraining Prior-Shift Calibration (`G2`: 6/6 Strict A/B Pairs)
+
+| Attention Model & Scheduler | Raw $\text{HOTA}_{\text{H}}$ | Calibrated $\text{HOTA}_{\text{H}}$ | $\Delta\text{HOTA}_{\text{H}}$ | $\Delta\text{AssA}_{\text{H}}$ | Guardrails |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| D1 BCE · Full | 16.77% | **18.20%** | **+1.43%** | +3.37% | PASS |
+| D1 BCE · Selective | 12.52% | **17.98%** | **+5.45%** | **+10.88%** | PASS |
+| D1 Rank · Full | 15.98% | **17.68%** | **+1.70%** | +3.73% | PASS |
+| D1 Rank · Selective | 12.42% | **15.86%** | **+3.44%** | +6.34% | PASS |
+| V2 Window · Full | 16.57% | **18.32%** | **+1.75%** | +4.02% | PASS |
+| V2 Window · Selective | 16.73% | **18.43%** | **+1.70%** | +3.98% | PASS |
+
+### 3. Real-Time A6000 Appearance & Pacing Cost Profile
+
+<p align="center">
+  <img src="docs/paper/figures/fig4_tight_deadline_realtime.png" width="96%" alt="RTX A6000 DINOv2 Crop Latency Scaling and Paced Latency"/>
+</p>
+
+- **DINOv2 ViT-B/14 Retrieval Quality (BDD100K dev)**: **84.6% Rank-1 / 91.5% Rank-5 / 40.5% mAP** (107,639 training IDs).
+- **Crop Batch Latency Scaling (RTX A6000)**: `1 / 2 / 4 / 8 crops` = **`9.1 / 12.9 / 20.1 / 35.3 ms` p95** — showing why naive full-frame ReID breaks 30–50 Hz frame budgets while uncertainty-driven scheduling stays bounded.
+
+---
+
+## System Architecture
+
+```mermaid
 flowchart LR
-    A[Video or image sequence] --> B[Fixed detection or verified detector cache]
-    B --> C[Motion prediction and exhaustive or selective appearance encoding]
-    C --> D[Temporal memory and heuristic or attention association]
-    D --> E[Tracks and optional 2D forecasts]
-    E --> F[Evaluation, runtime reports, and annotated video]
-~~~
+    A[Road Video / BDD100K / KITTI] --> B[Fixed Detector or Verified Cache<br/>YOLO11 / RT-DETR / TensorRT FP16]
+    B --> C[Motion & Uncertainty Estimation<br/>Kalman + Conditional Conformal Motion]
+    C --> D[Causal On-Demand Crop Scheduler<br/>Uncertainty / Ambiguity / Equal-Rate Random]
+    D -->|Selected High-Risk Crops Only| E[DINOv2 ViT-B/14 Appearance Encoder]
+    D -->|Stable Tracks| F[Diversity Appearance Memory Reuse]
+    E --> G[Prior-Calibrated Association & Hungarian Matching]
+    F --> G
+    G --> H[Tracks + Official TrackEval + Tight-Deadline Telemetry + 3-Panel Demo]
+```
 
-| Module | Function |
-| --- | --- |
-| Detection | Local YOLO, RT-DETR and RF-DETR adapters, BDD100K fine-tuning, and reproducible fixed-detector caches |
-| Appearance | DINOv2, DINOv3 ViT, ResNet, OSNet, ViT and a QDTrack-inspired encoder with contrastive and triplet training |
-| Tracking | Quality-aware temporal memory, separate encoder spaces, and cross-attention or temporal Transformer association |
-| Scheduling | Budget-aware model routing, active feature refresh, live switching measurements, ordered batching and bounded prefetch |
-| Forecasting and deployment | Constant velocity, Kalman, GRU, and Transformer image-plane forecasts, plus PyTorch, ONNX, and optional TensorRT paths |
-| Experiments | Detection AP, TrackEval MOT metrics, ReID, association, forecasting, and repeatable ablations |
+| Layer | Implemented Components |
+| :--- | :--- |
+| **Detectors & Deployment** | Ultralytics YOLO11 (`640 / 960 / 1280`), RT-DETR, RF-DETR, leak-free BDD100K 10-class training, ONNX & TensorRT FP16 export, SHA-pinned detection caches |
+| **Native & Upstream Baselines** | Zero-dependency native **`ByteTrack`**, **`OC-SORT`**, and **`BoT-SORT`** (sharing the exact DINOv2 encoder callback) + pinned BoxMOT v25.0.0 & QDTrack adapters |
+| **Uncertainty & Calibration** | Analytical weighted-BCE prior-shift calibration (`legacy_raw`, `weighted_bce_prior_correction`, temperature & affine scaling), global & `age×scale` conditional conformal motion |
+| **Scheduling & Budgets** | `full`, `ambiguity`, `uncertainty`, `budget`, and causal fractional-accumulator **`random_rate`** equal-resource controls + binding tight-deadline paced replay (`25 / 33.3 / 50 ms`) |
+| **Evaluation & Paper Pipeline** | Official pinned TrackEval (`HUMAN / VEHICLE / CLASS_MACRO / DET_WTD`), official `pycocotools` BDD DET AP, paired sequence bootstrap, 3-panel GIF/MP4 demo renderer, and automatic LaTeX + 300 DPI figure generation |
 
-The detector and baseline adapters use separately installed upstream dependencies. The project-authored work includes the tracker, memory and scheduling policies, appearance training, learned association, and the experiment and data tooling. The crop encoder draws on QDTrack's similarity-learning principles and has a separate training pipeline. The original QDTrack baseline runs in its own environment. [Architecture](docs/ARCHITECTURE.md) · [Upstream audit](docs/UPSTREAM_AUDIT.md) · [Contribution boundaries](docs/CONTRIBUTION_BOUNDARY.md)
+---
 
-## Install
+## V3 Single-RTX-A6000 Fast-Track Suite (One-Command Overnight Run)
 
-Use Python 3.10–3.13. Run the examples from the checkout root. This setup is sufficient for the data tools and basic CPU tests.
+Everything needed to run the upgraded **BDD100K `YOLO11m@1280` + ByteTrack / OC-SORT / BoT-SORT + Conditional Motion Calibration + Binding 25/33/50 ms Real-Time Deadlines + 3-Panel Visual Demo + Paper Figures** is packaged with zero AI-Agent token overhead:
 
-~~~bash
+```bash
+# 1. Verify environment, GPU exclusivity protection, and assets (< 10s)
+python scripts/v3_showcase/run_a6000_suite.py \
+  --stage check --output-dir runs/v3_showcase --assets-root /path/to/assets --device cuda:0
+
+# 2. Launch complete resumable overnight pipeline (SSH-disconnect safe)
+bash scripts/v3_showcase/launch_a6000.sh \
+  --stage all --output-dir runs/v3_showcase --assets-root /path/to/assets --device cuda:0
+```
+
+- Full server launch guide: [`docs/V3_A6000_TONIGHT_RUNBOOK.md`](docs/V3_A6000_TONIGHT_RUNBOOK.md)
+- Ready-to-compile 8-page technical report LaTeX template: [`docs/paper/drivesense_x_v3_paper.tex`](docs/paper/drivesense_x_v3_paper.tex)
+
+---
+
+## Quick Start (Local CPU Development & Testing)
+
+```bash
 git clone https://github.com/Aksnes5/DriveSense-X.git
 cd DriveSense-X
 python -m venv .venv
-source .venv/bin/activate
-python -m pip install -e . pytest
+source .venv/bin/activate   # Windows: .venv\Scripts\Activate.ps1
+python -m pip install -e . pytest matplotlib Pillow
 python -m drivesense doctor
 python -m pytest -q
-~~~
+```
 
-On Windows, activate the environment with `.venv\Scripts\Activate.ps1`. For A6000 training, inference, and metrics, use the server dependency profile and fetch the optional upstream versions from `upstream.lock.json`. The fetcher verifies SHA-256 and retains each upstream license. [A6000 server handoff](docs/SERVER_HANDOFF.md) · [Pinned dependency instructions](third_party/README.md)
+Generate publication figures and LaTeX tables directly from verified results:
 
-## Prepare data and train
+```bash
+python scripts/v3_showcase/generate_paper_assets.py --output-dir docs/paper
+```
 
-Use authorized BDD100K Detection 2020 and MOT 2020 archives or an existing extracted copy. A download plan is local-only. The preparation tools verify archive integrity, annotation coverage, and sequence separation, then export YOLO labels and split-specific ReID indexes.
+---
 
-~~~bash
-python -m drivesense.datasets plan --profile all --archives data/bdd100k-archives
-python -m drivesense.datasets verify --root "$RAW" --task all --output "$PREP/bdd100k.manifest.json"
-python -m drivesense.datasets convert-yolo --root "$RAW" --output "$PREP/yolo-bdd100k"
-python -m drivesense.datasets export-reid --root "$RAW" --output "$PREP/reid-train.jsonl"
-~~~
+## Scientific Rigor & Split Governance
 
-The training CLI supports local YOLO weights, appearance backbones, the learned matcher, and 2D trajectory models, with separate validation indexes and resumable checkpoints. [Dataset protocol](docs/DATASET_PROTOCOL.md) · [Training commands](docs/TRAINING_PROTOCOL.md) · [KITTI 2D protocol](docs/KITTI_PROTOCOL.md)
-
-## Infer and evaluate
-
-Copy `configs/mot.adaptive.example.json` to `configs/mot.local.json` and set the local checkpoint and device. Leave FPS unset to use the rate reported by a video source.
-
-~~~bash
-python -m drivesense infer --config configs/mot.local.json --source-kind video \
-  --source /path/to/road-video.mp4 --output artifacts/demo.tracks.jsonl --video artifacts/demo.mp4
-python -m drivesense experiment-plan --config configs/mot.local.json \
-  --matrix configs/experiments.v1.json --output artifacts/plan
-~~~
-
-Use `cache-detections` to hold detection inputs fixed across tracking experiments, and `evaluate-mot` or `evaluate-detection` for the matching metric protocol. The `drivesense.demo compare` command can render a baseline and adaptive tracker side by side. [Evaluation commands](docs/EVALUATION_PROTOCOL.md) · [Experiment matrix](docs/EXPERIMENT_MATRIX.md) · [Performance methodology](docs/PERFORMANCE_ENGINEERING.md)
-
-## Status
-
-V1.2 adds an independent E10–E16 matrix. The original E0–E9 matrix and V1.1 cache V2 remain supported. The V1.2 server plan covers the newer detector, representation, association and routing checks. [V1.2 experiment matrix](docs/V1_2_EXPERIMENT_MATRIX.md) · [A6000 execution prompt](docs/SERVER_EXECUTION_PROMPT.md)
-
-| State | Scope |
-| --- | --- |
-| Implemented | RF-DETR native adaptation, DINO ViT representation, causal routing, temporal attention, active memory refresh and the original pipeline |
-| Development tests passed | Synthetic workflows, detector mocks, cache identity, temporal geometry, route causality and pinned TrackEval on synthetic inputs |
-| `SERVER_VALIDATION_PENDING` | Real BDD100K archives and benchmarks, trained checkpoints, CUDA performance, and ONNX/TensorRT deployment parity |
-| Technical prototype | Shared RF-DETR ROI features and SAM 2 detector-prompted mask propagation |
-| Unimplemented | Shared-feature identity training, integrated mask-assisted recovery, and LoRA |
-
-The forecasts describe image-plane motion for research. See [implementation status](docs/IMPLEMENTATION_STATUS.md), [known limitations](docs/KNOWN_LIMITATIONS.md), and the [server agent prompt](docs/SERVER_EXECUTION_PROMPT.md).
-
-## Acknowledgments and licensing
-
-Thanks to the RF-DETR, DINOv2, DINOv3, SAM 2, MOTIP, BoxMOT, QDTrack, TrackEval, BDD100K and Ultralytics authors and contributors. The repository publishes project source and locked dependency references. Verify applicable terms for separately obtained data and checkpoints. [Attribution and citations](THIRD_PARTY_NOTICES.md) · [Licensing boundaries](docs/LICENSE_AND_ATTRIBUTION.md)
+- **Strict `train / development / final` Partitioning**: All detector training, motion fitting, conditional calibration, and hyperparameter selection strictly exclude the 100 sealed `final` validation sequences (`split_policy.json` enforced at data conversion, training, caching, and inference).
+- **Transparent Reporting of Negative Results**: Historical negative results (weak-detector appearance dominance, uncalibrated Cross-Attention degradation, road drivable head low boundary F1) are preserved verbatim in [`research_handoff/`](research_handoff/) and [`review/`](review/).
+- **Key Protocol Docs**: [Architecture](docs/ARCHITECTURE.md) · [Evaluation Protocol](docs/EVALUATION_PROTOCOL.md) · [Training Protocol](docs/TRAINING_PROTOCOL.md) · [KITTI 2D Protocol](docs/KITTI_PROTOCOL.md) · [V3 A6000 Runbook](docs/V3_A6000_TONIGHT_RUNBOOK.md)

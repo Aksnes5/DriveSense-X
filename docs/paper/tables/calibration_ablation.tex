@@ -1,0 +1,18 @@
+\begin{table}[t]
+\centering
+\caption{Zero-Retraining Prior-Shift Calibration ($\text{logit}_{\text{cal}} = \text{logit}_{\text{raw}} - \log w_{+}$) across 6 Strict A/B Pairs on BDD100K Dev.}
+\label{tab:prior_calibration}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Model / Scheduler & Raw $\text{HOTA}_{\text{H}}$ & Cal $\text{HOTA}_{\text{H}}$ & $\Delta\text{HOTA}_{\text{H}}$ & $\Delta\text{AssA}_{\text{H}}$ & Guardrails \\
+\midrule
+D1 BCE Full & 16.77 & 18.20 & +1.43 & +3.37 & PASS \\
+D1 BCE Selective & 12.52 & 17.98 & +5.45 & +10.88 & PASS \\
+D1 Rank Full & 15.98 & 17.68 & +1.70 & +3.73 & PASS \\
+D1 Rank Selective & 12.42 & 15.86 & +3.44 & +6.34 & PASS \\
+V2 Win Full & 16.57 & 18.32 & +1.75 & +4.02 & PASS \\
+V2 Win Selective & 16.73 & 18.43 & +1.70 & +3.98 & PASS \\
+\bottomrule
+\end{tabular}
+\end{table}

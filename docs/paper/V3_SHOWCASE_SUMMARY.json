@@ -1,0 +1,42 @@
+{
+  "phase0b_dir": "D:\\Antigravity\\worktrees\\drivesense-x-v3-showcase\\research_handoff\\v2_1_phase0b_20261204",
+  "v3_run_dir": null,
+  "figures": {
+    "fig1_detector_phase_transition": {
+      "paths": {
+        "png": "D:\\Antigravity\\worktrees\\drivesense-x-v3-showcase\\docs\\paper\\figures\\fig1_detector_phase_transition.png",
+        "pdf": "D:\\Antigravity\\worktrees\\drivesense-x-v3-showcase\\docs\\paper\\figures\\fig1_detector_phase_transition.pdf"
+      },
+      "regimes_plotted": [
+        "COCO YOLO11n @640 (Phase 0B)"
+      ]
+    },
+    "fig2_pareto_frontier": {
+      "paths": {
+        "png": "D:\\Antigravity\\worktrees\\drivesense-x-v3-showcase\\docs\\paper\\figures\\fig2_pareto_frontier.png",
+        "pdf": "D:\\Antigravity\\worktrees\\drivesense-x-v3-showcase\\docs\\paper\\figures\\fig2_pareto_frontier.pdf"
+      },
+      "regime": "COCO YOLO11n@640 (Phase 0B Historical)",
+      "arms_plotted": 10
+    },
+    "fig3_calibration_and_motion": {
+      "paths": {
+        "png": "D:\\Antigravity\\worktrees\\drivesense-x-v3-showcase\\docs\\paper\\figures\\fig3_calibration_and_motion.png",
+        "pdf": "D:\\Antigravity\\worktrees\\drivesense-x-v3-showcase\\docs\\paper\\figures\\fig3_calibration_and_motion.pdf"
+      },
+      "calibration_pairs": 6,
+      "has_v3_conditional_motion": false
+    },
+    "fig4_tight_deadline_realtime": {
+      "paths": {
+        "png": "D:\\Antigravity\\worktrees\\drivesense-x-v3-showcase\\docs\\paper\\figures\\fig4_tight_deadline_realtime.png",
+        "pdf": "D:\\Antigravity\\worktrees\\drivesense-x-v3-showcase\\docs\\paper\\figures\\fig4_tight_deadline_realtime.pdf"
+      },
+      "mode": "historical_a6000_latency"
+    }
+  },
+  "tables": {
+    "main_benchmark": "D:\\Antigravity\\worktrees\\drivesense-x-v3-showcase\\docs\\paper\\tables\\main_benchmark.tex",
+    "calibration_ablation": "D:\\Antigravity\\worktrees\\drivesense-x-v3-showcase\\docs\\paper\\tables\\calibration_ablation.tex"
+  }
+}

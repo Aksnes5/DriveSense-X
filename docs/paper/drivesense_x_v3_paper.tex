@@ -1,0 +1,113 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage[margin=0.75in]{geometry}
+\usepackage{times}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{caption}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    citecolor=green!50!black,
+    urlcolor=blue!70!black
+}
+
+\title{\textbf{When Does Appearance Actually Help? Detector Ceilings, Prior-Shift Calibration, and Uncertainty-Driven Computation in Real-Time Road MOT}}
+
+\author{
+DriveSense-X Research Technical Report (V3 Single-A6000 Benchmark)\\
+\texttt{https://github.com/Aksnes5/DriveSense-X}
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Real-time road multi-object tracking (MOT) faces a fundamental accuracy--latency trade-off: extracting foundation visual embeddings (e.g., DINOv2 ViT-B/14) for every detected road participant violates strict frame deadlines, yet pure motion heuristics suffer identity switches under dense occlusion. Through an auditable, strictly leak-free empirical investigation on BDD100K MOT (100 development sequences, 20,030 frames) using pinned official TrackEval and \texttt{pycocotools} evaluators, we uncover three critical phenomena that challenge standard tracking-by-detection assumptions:
+\textbf{(1) The Detector-Quality Phase Transition}: under an off-the-shelf COCO detector (\texttt{YOLO11n@640}, overall $\text{AP}_{50}=19.7\%$, small $\text{AP}=1.2\%$, missing all \texttt{rider} instances), zero-appearance IoU tracking ($\text{HOTA}_{\text{H}}=19.17\%$) strictly dominates every appearance-based policy including full DINOv2 ($18.43\%$ at 63,515 crops). We map how upgrading to a BDD100K-adapted high-resolution detector (\texttt{YOLO11m@1280}) shifts this phase boundary against ByteTrack, OC-SORT, and BoT-SORT under identical detection caches.
+\textbf{(2) Zero-Retraining Prior-Shift Calibration}: we prove that standard positive-weighted BCE training introduces a systematic logit offset $\Delta\ell = \log w_{+}$ that collapses online Hungarian matching, and show that exact analytical inverse calibration $\ell_{\text{cal}} = \ell_{\text{raw}} - \log w_{+}$ rescues 6/6 strict A/B temporal attention models with zero retraining (up to $+5.46$ $\text{HOTA}_{\text{H}}$ and $+10.88$ $\text{AssA}_{\text{H}}$).
+\textbf{(3) Uncertainty-Driven Scheduling \& Conditional Motion Calibration}: we unify age-and-scale stratum-calibrated probabilistic motion with causal uncertainty-guided crop scheduling and evaluate against causal equal-rate random controls under binding tight deadlines (25--50\,ms) on an RTX A6000.
+\end{abstract}
+
+\section{Introduction}
+Autonomous driving and intelligent transportation systems operate under hard real-time budgets while tracking vulnerable road users (pedestrians, riders) alongside dense vehicle streams. Recent multi-object trackers combine lightweight detectors with heavy appearance encoders, often reporting offline accuracy without verifying whether appearance computation actually improves over zero-appearance motion baselines at the same detector operating point, or whether frame budgets hold under tight real-time pacing.
+
+In this work, we present \textbf{DriveSense-X}, a strictly reproducible, uncertainty-driven road identity perception framework. Rather than introducing disconnected heuristics, we investigate a single unifying question: \emph{when does selective visual computation genuinely beat pure geometry, and how can calibrated uncertainty govern both occlusion recovery and on-demand ReID?}
+
+Our contributions are fourfold:
+\begin{enumerate}
+    \item \textbf{Empirical Discovery of the Appearance Phase Transition}: Using identical pinned detection caches on BDD100K MOT, we demonstrate that weak COCO detection ceilings cause appearance ReID to hurt rather than help, and systematically characterize the transition from \texttt{YOLO11n@640} to \texttt{YOLO11n@960} and BDD-adapted \texttt{YOLO11m@1280} against ByteTrack, OC-SORT, and BoT-SORT.
+    \item \textbf{Analytical Prior-Shift Correction for Learned Association}: We derive and verify an exact zero-retraining prior-shift correction for class-reweighted BCE temporal association scorers, passing 6/6 preregistered A/B statistical gates with zero guardrail regressions.
+    \item \textbf{Conditional Conformal Motion Calibration}: We extend global Gaussian motion calibration into age$\times$scale stratum-conditioned conformal scaling with joint coverage--area auditing, enabling bounded occlusion recovery without gate inflation.
+    \item \textbf{Binding Tight-Deadline Evaluation \& Causal Resource Controls}: We introduce a causal fractional-accumulator equal-rate random scheduler for fair Pareto auditing and benchmark real-time frame compliance at binding 25\,ms, 33.3\,ms, and 50\,ms deadlines.
+\end{enumerate}
+
+\section{Methodology}
+\subsection{Exact Prior-Shift Logit Calibration}
+When training a binary association classifier with class-balancing weight $w_{+} = N_{-} / N_{+}$ on imbalanced candidate graphs, the Bayes-optimal raw logit satisfies
+\begin{equation}
+    \ell_{\text{raw}}(x) = \log \frac{P(y=1 \mid x)}{P(y=0 \mid x)} + \log w_{+}.
+\end{equation}
+When $w_{+} \ll 1$ (e.g., $w_{+} \approx 0.061$--$0.068$ in high-recall candidate mining), applying sigmoid directly shifts all match probabilities downward, causing legitimate track--detection pairs to exceed the Hungarian rejection threshold. Restoring calibrated posterior logits requires zero retraining:
+\begin{equation}
+    \ell_{\text{cal}}(x) = \ell_{\text{raw}}(x) - \log w_{+}, \quad \hat{p}_{\text{cal}}(x) = \sigma(\ell_{\text{cal}}(x)).
+\end{equation}
+
+\subsection{Conditional Probabilistic Motion Calibration}
+Given a causal Kalman prior $(\mu_t, \Sigma_t)$ and box scale $s_t = (w_t, h_t)$, our bounded residual model predicts $(\hat{\mu}_t, \hat{\Sigma}_t)$. Because occlusion duration (observation age $a_t$) and object scale ($\sqrt{w_t h_t}$) exhibit heteroscedastic error distributions, we partition independent calibration transitions into $3 \times 3$ strata $\mathcal{S}_{a,s}$ and solve finite-sample split-conformal covariance scale factors $\tau_{a,s} \in [0.5, 4.0]$ targeting nominal $1-\alpha = 0.90$ coverage while jointly monitoring the mean 90\% ellipse area ratio against global scaling.
+
+\subsection{Uncertainty-Driven On-Demand Crop Scheduling}
+For each high-confidence detection $j$ with ranked track candidates, DriveSense-X computes a causal priority score combining geometric competition ambiguity, motion uncertainty, track occlusion status, and memory freshness:
+\begin{equation}
+    \pi_j = 1.2\,\text{amb}(j) + 1.0\,\sigma_{\text{mot}}(j) + 0.6\,(1 - \text{IoU}_j) + 0.1\,c_j.
+\end{equation}
+Only detections exceeding the risk threshold (up to the per-frame cap or remaining deadline budget) invoke the DINOv2 ViT-B/14 appearance encoder; all other stable tracks reuse existing appearance memory at zero GPU cost. To evaluate scheduling quality fairly without future leakage, we implement a causal fractional-accumulator random scheduler (\texttt{random\_rate}) whose executed crop ratio matches the target policy within $<1\%$.
+
+\section{Experimental Setup}
+\textbf{Datasets and Strict Split Governance.} All development comparisons are evaluated on the locked 100-sequence BDD100K MOT development split (20,030 frames at 5\,Hz), while 100 validation sequences remain cryptographically sealed (\texttt{final-seal.json}) and excluded from all detector fine-tuning, calibration, and model selection. Detection quality is measured via official \texttt{pycocotools} on leak-free development keyframes; MOT accuracy uses pinned TrackEval (\texttt{12c8791b}) with explicit separation of $\text{HOTA}_{\text{HUMAN}}$, $\text{HOTA}_{\text{VEHICLE}}$, $\text{HOTA}_{\text{CLASS\_MACRO}}$, and $\text{HOTA}_{\text{DET\_WTD}}$.
+
+\section{Results}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig1_detector_phase_transition.pdf}
+    \caption{Detector ceiling analysis and the appearance phase transition across COCO \texttt{YOLO11n@640}, \texttt{YOLO11n@960}, and BDD100K-adapted \texttt{YOLO11m@1280}.}
+    \label{fig:phase_transition}
+\end{figure*}
+
+\input{tables/main_benchmark.tex}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig2_pareto_frontier.pdf}
+    \caption{Accuracy--compute Pareto frontier comparing ByteTrack, OC-SORT, BoT-SORT (identical DINOv2 encoder), causal equal-rate random controls, and DriveSense-X uncertainty-driven scheduling.}
+    \label{fig:pareto}
+\end{figure*}
+
+\subsection{Prior-Shift Calibration and Motion Uncertainty}
+\input{tables/calibration_ablation.tex}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig3_calibration_and_motion.pdf}
+    \caption{(a) Analytical prior-shift calibration rescues 6/6 strict A/B attention pairs with zero retraining. (b) Empirical 90\% motion uncertainty coverage across strata.}
+    \label{fig:calibration_motion}
+\end{figure*}
+
+\subsection{Real-Time Compliance Under Binding Tight Deadlines}
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig4_tight_deadline_realtime.pdf}
+    \caption{End-to-end timeliness and p95 latency under binding real-time frame budgets on a single RTX A6000 (48\,GB).}
+    \label{fig:realtime}
+\end{figure*}
+
+\section{Conclusion}
+DriveSense-X demonstrates that rigorous failure auditing—exposing detector-ceiling dominance over appearance, deriving exact analytical prior-shift corrections, and measuring uncertainty-driven computation under binding real-time budgets—yields reproducible, trustworthy road perception systems. All training configs, split seals, evaluation scripts, and artifacts are publicly auditable.
+
+\end{document}

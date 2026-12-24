@@ -151,6 +151,7 @@ def case_identity(case, cfg, args):
         for key, default in (
             ("temporal_calibration", "legacy_raw"),
             ("temporal_calibration_sidecar", None),
+            ("conditional_motion_checkpoint", None),
             ("crop_random_count", None),
         ):
             if v2_clean.get(key, default) == default:

@@ -42,7 +42,7 @@ def require_tracking_inputs(cfg):
     if cfg.run_profile == "full-system" and (
         association not in ("heuristic", "learned")
         or cfg.tracker.get("memory_policy", "diversity") != "diversity"
-        or cfg.tracker.get("scheduler", "ambiguity") not in ("ambiguity", "budget")
+        or cfg.tracker.get("scheduler", "ambiguity") not in ("ambiguity", "budget", "uncertainty")
     ):
         raise ValueError("full-system requires adaptive association, diversity memory and selective feature scheduling")
     if appearance_required or learned and cfg.run_profile != "demo":

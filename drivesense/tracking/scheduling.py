@@ -1,9 +1,10 @@
 """Prioritize fresh crop features using geometry, age and a configurable batch budget."""
 
 from dataclasses import dataclass
+from math import floor, isfinite
 
 
-SCHEDULER_POLICIES = ("full", "interval", "reuse", "ambiguity", "budget", "uncertainty")
+SCHEDULER_POLICIES = ("full", "interval", "reuse", "ambiguity", "budget", "uncertainty", "random_rate")
 
 
 @dataclass(frozen=True)
@@ -27,8 +28,40 @@ def plan_features(
     policy: str, available: list[int], ranked: dict[int, list[tuple[int, Geometry]]],
     tracks, detections, timestamp: float, frame_index: int, interval: int,
     max_feature_age: float, budget: int | None,
-    *, unused=(),
+    *, unused=(), random_rate: float | None = None, rng=None, rate_accumulator: list[float] | None = None,
 ) -> FeaturePlan:
+    if policy == "random_rate":
+        if random_rate is None or not isfinite(random_rate) or not 0.0 <= random_rate <= 1.0:
+            raise ValueError("random_rate scheduler requires random_rate in [0, 1]")
+        pool = list(available)
+        reused: dict[int, int] = {}
+        acc = rate_accumulator[0] if rate_accumulator is not None else 0.0
+        target_float = len(pool) * float(random_rate) + acc
+        desired = min(len(pool), max(0, int(floor(target_float + 1e-12))))
+        if rate_accumulator is not None:
+            rate_accumulator[0] = max(0.0, target_float - desired)
+        effective_k = desired if budget is None else min(desired, budget)
+        budget_skipped = max(0, desired - effective_k)
+        if effective_k <= 0 or not pool:
+            chosen: tuple[int, ...] = ()
+        elif effective_k >= len(pool):
+            chosen = tuple(sorted(pool))
+        else:
+            if rng is None:
+                import numpy as np
+                rng = np.random.default_rng(19)
+            picked = rng.choice(len(pool), size=effective_k, replace=False)
+            chosen = tuple(sorted(pool[int(i)] for i in picked))
+        chosen_set = set(chosen)
+        for index in pool:
+            if index in chosen_set:
+                continue
+            candidates = ranked[index]
+            best_id = candidates[0][0] if candidates else None
+            track = tracks.get(best_id)
+            if track is not None and bool(track.memory.items):
+                reused[index] = best_id
+        return FeaturePlan(chosen, reused, budget_skipped, 0, 0, 0)
     priorities = {}
     reused = {}
     unused_set = set(unused)

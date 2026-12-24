@@ -23,8 +23,8 @@ def sha256_string(value):
 def tracker_signature(config):
     values = asdict(config)
     # These are deliberate experimental factors or tracing knobs.
-    for name in ("association", "scheduler", "max_features", "record_candidates"):
-        values.pop(name)
+    for name in ("association", "scheduler", "max_features", "record_candidates", "random_crop_rate", "random_seed"):
+        values.pop(name, None)
     return values
 
 
