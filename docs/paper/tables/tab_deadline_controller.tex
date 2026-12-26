@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Closed-loop real-time crop budget control under non-stationary burst load and $+10.5$\,ms thermal shift (5 seeds, 33.3\,ms deadline).}
+\label{tab:deadline_controller}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Strategy & Timely Rate $\uparrow$ & p95 (ms) $\downarrow$ & p99 (ms) $\downarrow$ & Urgent Cov. $\uparrow$ & Cap Jitter $\downarrow$ \\
+\midrule
+Uncontrolled Full & 22.7\% & 66.69 & 69.40 & 100.0\% & 2.38 \\
+Bang-Bang Legacy & 59.8\% & 63.96 & 68.92 & 54.5\% & 9.32 \\
+Static Cap ($k=4$) & 66.3\% & 34.90 & 35.42 & 82.4\% & 0.10 \\
+\textbf{VFF-RLS + PI (Ours)} & \textbf{99.0\%} & \textbf{31.75} & 32.92 & 84.9\% & 0.33 \\
+\bottomrule
+\end{tabular}
+\end{table}

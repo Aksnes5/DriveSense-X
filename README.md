@@ -2,7 +2,7 @@
 
 [![Python 3.10–3.13](https://img.shields.io/badge/Python-3.10--3.13-blue.svg)](#quick-start)
 [![BDD100K MOT](https://img.shields.io/badge/Benchmark-BDD100K%20MOT%20(100%20Dev%20Seqs)-009E73.svg)](#verified-rtx-a6000-empirical-results)
-[![Tests](https://img.shields.io/badge/Tests-699%20Passed-0072B2.svg)](#quick-start)
+[![Tests](https://img.shields.io/badge/Tests-725%20Passed-0072B2.svg)](#quick-start)
 [![Reproducibility](https://img.shields.io/badge/Audit-SHA--256%20Pinned%20%26%20Split--Sealed-E69F00.svg)](#scientific-rigor--split-governance)
 
 **DriveSense-X** is a reproducible, end-to-end research framework studying **when visual appearance computation actually improves road multi-object tracking (MOT)** and **how calibrated uncertainty can jointly govern occlusion recovery and on-demand visual computation under real-time budgets**.
@@ -69,6 +69,55 @@ All numbers below are measured on **real BDD100K MOT data** (100 locked developm
 
 - **DINOv2 ViT-B/14 Retrieval Quality (BDD100K dev)**: **84.6% Rank-1 / 91.5% Rank-5 / 40.5% mAP** (107,639 training IDs).
 - **Crop Batch Latency Scaling (RTX A6000)**: `1 / 2 / 4 / 8 crops` = **`9.1 / 12.9 / 20.1 / 35.3 ms` p95** — showing why naive full-frame ReID breaks 30–50 Hz frame budgets while uncertainty-driven scheduling stays bounded.
+
+---
+
+<p align="center">
+  <img src="docs/paper/figures/demo_zero_oracle_v2i_fusion.gif" width="96%" alt="Zero-Oracle Cooperative V2I Fusion with 90% Covariance Intersection Ellipses"/>
+</p>
+
+<p align="center">
+  <img src="docs/paper/figures/demo_corridor_bev_diagnostics.gif" width="96%" alt="End-to-End Camera-Plane to Metric BEV and 3-Mode IMM 90% Forecast Ellipses"/>
+</p>
+
+---
+
+## Core System Engineering & Algorithmic Modules (V3 Full Stack)
+
+Beyond single-camera BDD100K MOT, DriveSense-X implements an integrated, zero-oracle perception → probabilistic forecasting → real-time control → road intelligence stack (all tested on CPU and wired into the CLI and offline 5-tab interactive workbench):
+
+| Subsystem | Module | Key Verified Result (5-Seed Paired CRN) |
+| :--- | :--- | :--- |
+| **Zero-Oracle Multi-Sensor Cooperative MOT** | [`drivesense/cooperation/fusion_tracker.py`](drivesense/cooperation/fusion_tracker.py) | Disjoint sensor local IDs, Hungarian Mahalanobis+ReID association, 2D Covariance Intersection & 2-pass bandwidth allocator: **`0.950` MOTA / `91.4%` occluded VRU recall @ `2.0 KB/s`** (vs. `0.525` Ego-Only, `0.785` equal-BW Random, `0.525` Full Broadcast); **Multi-RSU Handoff** cuts IDSW **-90.3%** (`26.8 -> 2.6`) |
+| **Online SE(2) Extrinsic Self-Calibration** | [`drivesense/cooperation/calibration_online.py`](drivesense/cooperation/calibration_online.py) | Appearance-guided Huber-IRLS 2D Kabsch SVD recovering unmodeled RSU pole/GPS drift (`+1.25 m, -0.90 m, +3.5°`) online with zero GT: **MOTA `-0.304 -> 0.989`** (oracle `0.990`), residual yaw error **`0.11°`** |
+| **RANSAC + Hartley-DLT Homography** | [`drivesense/cooperation/extrinsics.py`](drivesense/cooperation/extrinsics.py) | Outlier-rejecting road-plane calibration + exact projective quotient Jacobian covariance propagation + JSON calibration contract (`calibrate-homography`) |
+| **3-Mode IMM Bayesian Forecaster + Split-Conformal** | [`drivesense/forecasting_prob.py`](drivesense/forecasting_prob.py) | CV + non-reversing CA braking + WLS-curvature CT mixture + finite-sample conformal horizon scaling + exact disk collision probability $P_{\text{coll}}(t+h)$: **`ADE 2.30 m`** (-16.2% vs. CV `2.74 m`), **`minADE_3 1.68 m`**, **`NLL 3.63`** (vs. `15.05`), **`87.8%` empirical 90% coverage** (vs. `35.1%`) |
+| **Closed-Loop VFF-RLS + PI Deadline Control** | [`drivesense/tracking/deadline_controller.py`](drivesense/tracking/deadline_controller.py) | Online Variable-Forgetting-Factor RLS latency identification + PI tail-miss margin wired directly into `drivesense/runtime.py`: **`99.0%` timely frames** across a `+10.5 ms` thermal shift (`p95 = 31.8 ms < 33.3 ms`, re-converges in ~4 frames) vs. `66.3%` static cap and `59.8%` bang-bang |
+| **Road Intelligence, 5-Tracker Bridge & Zero-OpenCV Visualizer** | [`drivesense/analytics/`](drivesense/analytics/) | Range-aware 2D ground-plane Kalman smoother (**8.2×** lower Edie flow bias), multi-zone virtual loop/queue sensors, 5-class anomaly monitor, 5-tracker end-to-end MOT→ITS comparison (`Adaptive`, `ByteTrack`, `OC-SORT`, `BoT-SORT`), and pure-Pillow/matplotlib animated GIF renderer |
+| **Perception-Driven Adaptive Signal Control** | [`drivesense/smart_transport/signal_control.py`](drivesense/smart_transport/signal_control.py) | Varaiya Max-Pressure queue control coupled with V2I VRU clearance extension: **-65.7% VRU clearance violations** (`20.4% -> 7.0%`) while still cutting mean vehicle delay **-14.9%** (`41.1s -> 35.0s`) vs. Fixed-Time |
+
+<p align="center">
+  <img src="docs/paper/figures/fig5_zero_oracle_cooperative_mot.png" width="96%" alt="Zero-Oracle Cooperative MOT and Multi-RSU Handoff"/>
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig6_imm_probabilistic_forecasting.png" width="96%" alt="3-Mode IMM Probabilistic Forecasting and Split-Conformal Coverage"/>
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig7_adaptive_deadline_controller.png" width="96%" alt="Closed-Loop VFF-RLS + PI Adaptive Deadline Controller"/>
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig9_self_calibration_and_signal_control.png" width="96%" alt="Online SE(2) Extrinsic Self-Calibration and Adaptive Signal Control"/>
+</p>
+
+Reproduce all multi-seed benchmarks, figures (`fig5..fig9`), and animated GIFs on CPU, or launch the **zero-dependency 5-tab interactive local Workbench** (`Zero-Oracle V2I`, `VFF-RLS+PI Control & Signal Lab`, `IMM Forecasting & Collision Risk`, `BDD100K & 5-Tracker Comparison`, `Real .tracks.jsonl Road Intelligence & Gallery`):
+
+```bash
+python scripts/run_full_system_benchmarks.py
+python -m drivesense dashboard --port 8765 --open
+python -m drivesense analyze-traffic --predictions <run.tracks.jsonl> --output report.json
+python -m drivesense calibrate-homography --correspondences points.json --output calib.json --ransac
+python -m drivesense render-bev-gif --predictions <run.tracks.jsonl> --output diag.gif
+```
 
 ---
 

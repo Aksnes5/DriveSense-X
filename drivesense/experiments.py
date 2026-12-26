@@ -102,6 +102,8 @@ def resolve(matrix: Path, base_config: Path, selected: list[str] | None) -> list
         config = merge(base, overrides)
         if not config.get("v2"):
             config.pop("v2", None)
+        if not config.get("deadline_controller"):
+            config.pop("deadline_controller", None)
         case = {"case": name, "label": item["label"], "cache": item.get("cache", True), "config": config}
         if protocol:
             case["protocol"] = protocol

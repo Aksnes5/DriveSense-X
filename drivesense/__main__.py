@@ -34,7 +34,7 @@ def forecast_arguments(command, methods):
 
 
 def parser():
-    cli = argparse.ArgumentParser(description="DriveSense-X V1 video perception research tools")
+    cli = argparse.ArgumentParser(description="DriveSense-X road perception, forecasting, control & ITS research toolkit")
     sub = cli.add_subparsers(dest="command", required=True)
     doctor = sub.add_parser("doctor", help="Inspect local environment and optional experiment inputs")
     doctor.add_argument("--config", type=Path)
@@ -143,6 +143,41 @@ def parser():
     report = sub.add_parser("report", help="Collect measured values and file digests across experiments")
     report.add_argument("--input", nargs="+", type=Path, required=True)
     report.add_argument("--output", type=Path, required=True)
+
+    traffic = sub.add_parser("analyze-traffic", help="Run Edie flow, virtual sensors, anomaly monitor & IMM backtest on tracks JSONL")
+    traffic.add_argument("--predictions", required=True, type=Path)
+    traffic.add_argument("--output", required=True, type=Path)
+    traffic.add_argument("--homography", type=Path, help="Optional calibrated homography JSON contract")
+    traffic.add_argument("--forecast-history", type=int, default=5)
+    traffic.add_argument("--forecast-horizon", type=int, default=5)
+
+    homog = sub.add_parser("calibrate-homography", help="Calibrate 3x3 image-to-ground homography via Hartley-DLT or RANSAC")
+    homog.add_argument("--correspondences", required=True, type=Path, help="JSON with image_points_uv and ground_points_xy")
+    homog.add_argument("--output", required=True, type=Path)
+    homog.add_argument("--camera-id", default="roadside_cam")
+    homog.add_argument("--ransac", action="store_true", help="Enable RANSAC outlier rejection before DLT refinement")
+    homog.add_argument("--inlier-threshold", type=float, default=0.35)
+    homog.add_argument("--seed", type=int, default=19)
+
+    bench = sub.add_parser("benchmark-system", help="Run cooperative MOT, IMM forecasting, deadline controller & multi-tracker benchmarks")
+    bench.add_argument("--output", required=True, type=Path, help="Output directory for JSON benchmark reports")
+    bench.add_argument("--seeds", nargs="+", type=int, default=[19, 31, 47])
+
+    dash = sub.add_parser("dashboard", help="Launch local zero-dependency interactive engineering workbench")
+    dash.add_argument("--host", default="127.0.0.1")
+    dash.add_argument("--port", type=int, default=8765)
+    dash.add_argument("--open", action="store_true", help="Open workbench in default browser")
+
+    gif = sub.add_parser("render-bev-gif", help="Render animated Camera+BEV+IMM diagnostic GIF from tracks JSONL (zero OpenCV)")
+    gif.add_argument("--predictions", required=True, type=Path)
+    gif.add_argument("--output", required=True, type=Path)
+    gif.add_argument("--max-frames", type=int, default=50)
+    gif.add_argument("--stride", type=int, default=1)
+    gif.add_argument("--fps", type=float, default=5.0)
+
+    tables = sub.add_parser("export-tables", help="Generate publication-ready booktabs LaTeX tables from system benchmark JSON")
+    tables.add_argument("--report", required=True, type=Path)
+    tables.add_argument("--output-dir", required=True, type=Path)
     return cli
 
 
@@ -206,6 +241,93 @@ def run(args):
         from .experiments import execute
 
         return execute(args)
+    if args.command == "analyze-traffic":
+        from .analytics import process_tracks_jsonl_full_analytics
+
+        result = process_tracks_jsonl_full_analytics(
+            args.predictions,
+            homography_path=args.homography,
+            forecast_history=args.forecast_history,
+            forecast_horizon=args.forecast_horizon,
+        )
+        write_json(args.output, result)
+        return result
+    if args.command == "calibrate-homography":
+        import numpy as np
+        from .cooperation import HomographyGroundProjector, fit_homography_dlt, fit_homography_ransac
+
+        payload = read_json(args.correspondences)
+        uv = np.asarray(payload["image_points_uv"], dtype=np.float64)
+        xy = np.asarray(payload["ground_points_xy"], dtype=np.float64)
+        fit = (
+            fit_homography_ransac(uv, xy, inlier_threshold_m=args.inlier_threshold, seed=args.seed)
+            if args.ransac else fit_homography_dlt(uv, xy)
+        )
+        proj = HomographyGroundProjector(
+            fit.matrix,
+            camera_id=args.camera_id,
+            reprojection_rmse_m=fit.reprojection_rmse_m,
+            inlier_ratio=fit.inlier_ratio,
+        )
+        saved = proj.save(args.output)
+        return {
+            "output": str(saved),
+            "camera_id": args.camera_id,
+            "method": "ransac_hartley_dlt" if args.ransac else "hartley_dlt",
+            "num_correspondences": fit.num_correspondences,
+            "inlier_count": fit.inlier_count,
+            "inlier_ratio": fit.inlier_ratio,
+            "reprojection_rmse_m": fit.reprojection_rmse_m,
+            "max_error_m": fit.max_error_m,
+        }
+    if args.command == "benchmark-system":
+        from .analytics import run_multi_tracker_corridor_comparison
+        from .cooperation import (
+            benchmark_extrinsic_drift_recovery,
+            evaluate_multi_rsu_corridor_handoff,
+            run_zero_oracle_bandwidth_benchmark,
+        )
+        from .forecasting_prob import benchmark_maneuver_forecasting
+        from .smart_transport import benchmark_signal_control_suite
+        from .tracking.deadline_controller import benchmark_deadline_controllers_multiseed
+
+        seeds = tuple(int(s) for s in args.seeds)
+        out_dir = args.output.resolve()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        report = {
+            "protocol": "drivesense-full-system-benchmarks-v1",
+            "seeds": list(seeds),
+            "zero_oracle_cooperative_mot": run_zero_oracle_bandwidth_benchmark(seeds=seeds),
+            "multi_rsu_handoff": evaluate_multi_rsu_corridor_handoff(seeds=seeds),
+            "extrinsic_self_calibration": benchmark_extrinsic_drift_recovery(seed=seeds[0]),
+            "imm_probabilistic_forecasting": benchmark_maneuver_forecasting(seed=seeds[0]),
+            "deadline_controller": benchmark_deadline_controllers_multiseed(seeds=seeds)["summary"],
+            "adaptive_signal_control": benchmark_signal_control_suite(seeds=seeds)["summary"],
+            "multi_tracker_corridor": run_multi_tracker_corridor_comparison(
+                seed=seeds[0], export_tracks_jsonl=out_dir / "demo_corridor.tracks.jsonl",
+            ),
+        }
+        write_json(out_dir / "system_benchmarks.json", report)
+        return {"output": str(out_dir / "system_benchmarks.json"), "seeds": list(seeds)}
+    if args.command == "render-bev-gif":
+        from .analytics import render_tracks_bev_gif
+
+        return render_tracks_bev_gif(
+            args.predictions,
+            args.output,
+            max_frames=args.max_frames,
+            stride=args.stride,
+            fps=args.fps,
+        )
+    if args.command == "export-tables":
+        from .analytics import export_system_benchmark_tables
+
+        return export_system_benchmark_tables(args.report, args.output_dir)
+    if args.command == "dashboard":
+        from .dashboard.server import serve_dashboard
+
+        serve_dashboard(host=args.host, port=args.port, open_browser=args.open)
+        return {"status": "stopped", "host": args.host, "port": args.port}
     from .forecasting import evaluate_forecast, train_forecaster
 
     return (train_forecaster if args.command == "train-forecast" else evaluate_forecast)(args)

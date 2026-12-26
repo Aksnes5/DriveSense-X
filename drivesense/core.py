@@ -98,6 +98,7 @@ class ExperimentConfig:
     event_audit: bool = False
     association_memory_probe: bool = False
     association_calibration: dict = field(default_factory=dict)
+    deadline_controller: dict = field(default_factory=dict)
     v2: dict = field(default_factory=dict)
 
 
@@ -174,6 +175,17 @@ def load_config(path: Path) -> ExperimentConfig:
 
         options = parse_options(data["v2"], path.parent)
         data["v2"] = asdict(options) if options is not None else {}
+    dl_ctrl = data.get("deadline_controller", {})
+    if not isinstance(dl_ctrl, dict):
+        raise ConfigurationError("deadline_controller must be an object")
+    if dl_ctrl:
+        from .tracking.deadline_controller import DeadlineControllerConfig
+
+        try:
+            validated = DeadlineControllerConfig(**config_values(DeadlineControllerConfig, dl_ctrl))
+        except (TypeError, ValueError) as exc:
+            raise ConfigurationError(f"Invalid deadline_controller: {exc}") from exc
+        data["deadline_controller"] = asdict(validated)
     cfg = ExperimentConfig(detector=DetectorConfig(**detector_values), **data)
     settings = cfg.detector
     if cfg.run_profile not in ("demo", "geometry-smoke", "detector-control", "no-appearance", "baseline",
@@ -277,6 +289,8 @@ def runtime_manifest(cfg: ExperimentConfig, *, include_models: bool = True, incl
     elif include_tracking_models and cfg.association_calibration.get("sidecar"):
         sidecar = local_file(cfg.association_calibration["sidecar"], "association calibration sidecar")
         files["association_calibration_sidecar"] = {"path": str(sidecar), "sha256": digest_file(sidecar)["sha256"]}
+    if not cfg.deadline_controller:
+        config_record.pop("deadline_controller", None)
     if not cfg.v2:
         config_record.pop("v2", None)
     elif include_tracking_models:

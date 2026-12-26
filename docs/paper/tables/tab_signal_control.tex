@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Perception-driven adaptive traffic signal control comparing vehicle delay and occluded VRU clearance safety (5-seed CRN).}
+\label{tab:signal_control}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Controller & Mean Delay (s/veh) $\downarrow$ & p95 Queue $\downarrow$ & Thru (veh/h) $\uparrow$ & VRU Viol. $\downarrow$ & Safety Ext. \\
+\midrule
+Fixed-Time (30s/30s) & 41.12 $\pm$ 6.38 & 31.8 & 1448 & 20.4\% & 0.0 \\
+Max-Pressure (Queue Only) & 30.88 $\pm$ 6.91 & 25.0 & 1492 & 16.8\% & 0.0 \\
+Safety-Aware MP (Ego-Only) & 32.50 $\pm$ 6.70 & 26.0 & 1482 & 10.9\% & 1.4 \\
+\textbf{Safety-Aware MP (Coop V2I)} & 34.98 $\pm$ 7.49 & 28.2 & 1458 & \textbf{7.0\%} & 2.4 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -548,6 +548,11 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
         from .v2.integration import RuntimeV2
 
         v2 = RuntimeV2(cfg, tracker, getattr(args, "evaluation_scope", None))
+    deadline_ctrl = None
+    if cfg.deadline_controller and cfg.tracker_kind == "adaptive":
+        from .tracking.deadline_controller import AdaptiveDeadlineController, DeadlineControllerConfig
+
+        deadline_ctrl = AdaptiveDeadlineController(DeadlineControllerConfig(**cfg.deadline_controller))
     encoder = create_encoder(cfg)
     if required_appearance and encoder is None:
         raise ValueError("Required appearance encoder did not load")
@@ -734,7 +739,7 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                 if cfg.tracker_kind == "adaptive":
                     if policy.memory_pressure():
                         throttle_reasons.append("gpu_memory_floor")
-                    if cfg.latency_budget_ms and time_previous > cfg.latency_budget_ms:
+                    if deadline_ctrl is None and cfg.latency_budget_ms and time_previous > cfg.latency_budget_ms:
                         throttle_reasons.append("previous_frame_latency")
                     filtered = bool(throttle_reasons)
                     throttled_frames += int(filtered)
@@ -748,9 +753,18 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                         if refresh and refresh_encoder is not None:
                             active_encoder = refresh_encoder
                         tracker.select_appearance_space("refresh" if active_encoder is refresh_encoder and refresh else "primary")
-                    feature_options = {"feature_budget": 0} if filtered else (
-                        {"feature_budget": cfg.refresh_budget, "refresh_features": True} if refresh else {}
-                    )
+                    if filtered:
+                        feature_options = {"feature_budget": 0}
+                    elif deadline_ctrl is not None:
+                        ctrl_cap = deadline_ctrl.recommend_crop_cap()
+                        if refresh:
+                            feature_options = {"feature_budget": min(ctrl_cap, cfg.refresh_budget), "refresh_features": True}
+                        else:
+                            feature_options = {"feature_budget": ctrl_cap}
+                    elif refresh:
+                        feature_options = {"feature_budget": cfg.refresh_budget, "refresh_features": True}
+                    else:
+                        feature_options = {}
                     if v2:
                         feature_options.update(v2.frame_options(frame, arrival, started, replay))
                     tracks = tracker.update(
@@ -834,6 +848,12 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
                     queue_latency.append((started - ready_at) * 1000)
                 if v2:
                     v2.record(frame, row)
+                if deadline_ctrl is not None:
+                    row["deadline_control"] = deadline_ctrl.observe(
+                        executed_crops=encoder_crops - before,
+                        total_frame_ms=current_ms,
+                        detect_ms=detect_ms,
+                    )
                 handle.write(json_line(row) + "\n")
                 time_previous = detect_ms + milliseconds(frame_started)
                 signal = tracker.routing_observation() if policy.router is not None and hasattr(tracker, "routing_observation") else None
@@ -979,6 +999,8 @@ def infer(args, cfg: ExperimentConfig, *, detector_factory=create_detector, trac
     }
     if v2:
         result.update(v2.summary())
+    if deadline_ctrl is not None:
+        result["deadline_controller"] = deadline_ctrl.summary()
     if adaptive and getattr(getattr(tracker, "config", None), "geometry_recovery", False):
         result["geometry_recovery"] = {key: online_stats.get(f"geometry_recovery_{key}", 0)
                                        for key in ("candidates", "committed")}

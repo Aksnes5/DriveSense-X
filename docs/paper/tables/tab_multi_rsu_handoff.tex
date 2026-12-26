@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Multi-RSU corridor handoff continuity across overlapping roadside units (5-seed paired CRN).}
+\label{tab:multi_rsu_handoff}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Architecture & MOTA $\uparrow$ & Total IDSW $\downarrow$ & Handoff IDSW $\downarrow$ & Occ. VRU Rec. $\uparrow$ & Fused \% \\
+\midrule
+Ego-Only & 0.533 & 6.8 & 2.0 & 0.0\% & 0.0\% \\
+Single RSU (West) & 0.593 & 5.0 & 2.0 & 27.3\% & 40.5\% \\
+Uncoordinated 2-RSU Switch & 0.939 & 26.8 & 15.8 & 83.6\% & 0.0\% \\
+\textbf{Cooperative CI 2-RSU Fusion} & \textbf{0.965} & \textbf{2.6} & \textbf{2.6} & 87.3\% & 57.7\% \\
+\bottomrule
+\end{tabular}
+\end{table}

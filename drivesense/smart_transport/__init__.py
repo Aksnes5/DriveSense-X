@@ -13,6 +13,12 @@ from .safety_surrogates import (
     compute_ttc,
     evaluate_vru_conflicts,
 )
+from .signal_control import (
+    IntersectionConfig,
+    SignalControlMetrics,
+    benchmark_signal_control_suite,
+    simulate_signal_control,
+)
 from .traffic_flow import (
     BirdEyeProjector,
     EdieState,
@@ -44,9 +50,12 @@ __all__ = [
     "CorridorSceneConfig",
     "EdieState",
     "FundamentalDiagramFit",
+    "IntersectionConfig",
+    "SignalControlMetrics",
     "TrajectorySample",
     "V2IPolicyResult",
     "analyze_tracks_jsonl_its",
+    "benchmark_signal_control_suite",
     "braking_stopping_distance",
     "compute_drac",
     "compute_ttc",
@@ -60,6 +69,7 @@ __all__ = [
     "project_tracks_jsonl_to_traffic_state",
     "run_bandwidth_sweep",
     "run_channel_degradation_sweep",
+    "simulate_signal_control",
     "simulate_signalized_corridor",
     "summarize_perception_bias",
 ]

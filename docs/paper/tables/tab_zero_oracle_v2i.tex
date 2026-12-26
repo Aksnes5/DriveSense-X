@@ -1,0 +1,22 @@
+\begin{table}[t]
+\centering
+\caption{Zero-oracle cooperative multi-sensor MOT across V2I bandwidth budgets (5-seed paired CRN mean).}
+\label{tab:zero_oracle_v2i}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Policy & Budget (KB/s) & MOTA $\uparrow$ & IDSW $\downarrow$ & Occ. VRU Rec. $\uparrow$ & RMSE (m) $\downarrow$ \\
+\midrule
+Ego-Only Onboard & 0.0 & 0.525 & 10.0 & 0.0\% & 0.51 \\
+Full RSU Broadcast (560B) & 1.0 & 0.525 & 10.0 & 0.0\% & 0.51 \\
+Full RSU Broadcast (560B) & 2.0 & 0.525 & 10.0 & 0.0\% & 0.51 \\
+Full RSU Broadcast (560B) & 4.0 & 0.582 & 9.4 & 0.0\% & 0.49 \\
+Equal-BW Random RSU & 1.0 & 0.638 & 39.0 & 28.0\% & 0.47 \\
+Equal-BW Random RSU & 2.0 & 0.785 & 12.4 & 53.0\% & 0.45 \\
+Equal-BW Random RSU & 4.0 & 0.963 & 6.6 & 91.4\% & 0.44 \\
+\textbf{Uncertainty-Selective V2I} & 1.0 & 0.786 & 19.8 & 91.4\% & 0.51 \\
+\textbf{Uncertainty-Selective V2I} & 2.0 & \textbf{0.950} & 8.4 & \textbf{91.4\%} & 0.47 \\
+\textbf{Uncertainty-Selective V2I} & 4.0 & 0.963 & 6.6 & 91.4\% & 0.44 \\
+\bottomrule
+\end{tabular}
+\end{table}

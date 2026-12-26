@@ -1,0 +1,334 @@
+"""Perception-driven adaptive traffic signal control with VRU safety clearance extension.
+
+Closes the full Intelligent Transportation Systems (ITS) loop from multi-sensor road
+perception and virtual queue sensors to closed-loop intersection actuation:
+  1. FixedTimeSignalController: classical fixed-cycle timing (30s NS / 30s EW + 4s change)
+  2. MaxPressureSignalController: queue-balancing actuated control (Varaiya 2013) driven by
+     virtual-loop approach queues, adapting automatically to asymmetric traffic surges
+  3. SafetyAwareAdaptiveSignalController: couples Max-Pressure queue balancing with live
+     VRU crosswalk occupancy / probabilistic collision risk P_coll, triggering bounded
+     all-red clearance extensions whenever a crossing pedestrian remains in the conflict box
+
+Evaluates vehicle delay, maximum queue length, discharge throughput, and VRU clearance
+violations under paired Common Random Numbers (CRN) across both Ego-Only and Cooperative
+V2I perception quality levels.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Any
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class IntersectionConfig:
+    """Two-phase signalized intersection simulation parameters."""
+
+    duration_s: float = 360.0
+    dt_s: float = 1.0
+    saturation_flow_vps: float = 0.55       # ~1980 veh/h per approach during green
+    yellow_s: float = 3.0
+    base_all_red_s: float = 1.0
+    max_all_red_extension_s: float = 6.0
+    min_green_s: float = 10.0
+    max_green_s: float = 45.0
+    fixed_green_s: float = 30.0
+    vru_arrival_rate_ps: float = 0.045      # average ~16 crossing VRUs over 6 min
+    vru_crossing_time_s: float = 9.0
+    vru_occlusion_fraction: float = 0.35    # fraction of VRUs occluded from onboard-only sensor
+    seed: int = 19
+
+
+@dataclass(frozen=True)
+class SignalControlMetrics:
+    """Quantitative efficiency and VRU safety metrics for one intersection control policy."""
+
+    controller: str
+    perception_mode: str
+    total_vehicles_arrived: int
+    total_vehicles_served: int
+    mean_delay_s_per_veh: float
+    p95_queue_veh: float
+    max_queue_veh: int
+    throughput_vph: float
+    total_vru_crossings: int
+    vru_clearance_violations: int
+    vru_violation_rate: float
+    safety_extensions_triggered: int
+    total_extension_seconds: float
+    phase_switches: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def _generate_intersection_demand(cfg: IntersectionConfig) -> dict[str, Any]:
+    """Generate paired non-stationary vehicle arrivals and crossing VRU events (CRN)."""
+    rng = np.random.default_rng(cfg.seed)
+    n_steps = int(round(cfg.duration_s / cfg.dt_s))
+    arrivals_ns = np.zeros(n_steps, dtype=np.int32)
+    arrivals_ew = np.zeros(n_steps, dtype=np.int32)
+    vru_events: list[dict[str, Any]] = []
+
+    for step in range(n_steps):
+        t = step * cfg.dt_s
+        # Asymmetric demand waves: NS tidal peak [40..170s], EW tidal peak [190..320s]
+        if 40.0 <= t < 170.0:
+            lam_ns, lam_ew = 0.36, 0.11
+        elif 190.0 <= t < 320.0:
+            lam_ns, lam_ew = 0.11, 0.36
+        else:
+            lam_ns, lam_ew = 0.20, 0.20
+        arrivals_ns[step] = int(rng.poisson(lam_ns * cfg.dt_s))
+        arrivals_ew[step] = int(rng.poisson(lam_ew * cfg.dt_s))
+
+        # Stochastic crossing VRU arrivals (walking across either NS or EW conflict box)
+        if rng.random() < cfg.vru_arrival_rate_ps * cfg.dt_s:
+            cross_time = float(rng.uniform(cfg.vru_crossing_time_s * 0.75, cfg.vru_crossing_time_s * 1.45))
+            vru_events.append({
+                "vru_id": len(vru_events) + 1,
+                "start_s": float(t),
+                "end_s": float(t + cross_time),
+                # Approach whose release into green would conflict with this crossing pedestrian
+                "conflicting_phase": "NS" if rng.random() < 0.5 else "EW",
+                "occluded_to_ego": bool(rng.random() < cfg.vru_occlusion_fraction),
+                "rsu_detected": bool(rng.random() < 0.96),
+            })
+
+    return {
+        "n_steps": n_steps,
+        "arrivals_ns": arrivals_ns,
+        "arrivals_ew": arrivals_ew,
+        "vru_events": vru_events,
+    }
+
+
+def simulate_signal_control(
+    controller: str,
+    *,
+    perception_mode: str = "cooperative_v2i",
+    cfg: IntersectionConfig = IntersectionConfig(),
+    demand: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Simulate closed-loop traffic signal control coupled with road perception quality.
+
+    Parameters
+    ----------
+    controller:
+        One of ``fixed_time``, ``max_pressure``, ``safety_aware_max_pressure``.
+    perception_mode:
+        One of ``ego_only`` (misses bus-occluded VRUs + noisy queues) or
+        ``cooperative_v2i`` (96% VRU perception recall + accurate queue counts).
+    """
+    if controller not in ("fixed_time", "max_pressure", "safety_aware_max_pressure"):
+        raise ValueError(f"Unknown signal controller: {controller!r}")
+    if perception_mode not in ("ego_only", "cooperative_v2i"):
+        raise ValueError(f"Unknown perception_mode: {perception_mode!r}")
+
+    dem = demand if demand is not None else _generate_intersection_demand(cfg)
+    rng = np.random.default_rng(cfg.seed + 313)
+    n_steps = dem["n_steps"]
+    arr_ns = dem["arrivals_ns"]
+    arr_ew = dem["arrivals_ew"]
+    vrus = dem["vru_events"]
+
+    # Track individual vehicle arrival times for exact delay accounting
+    q_ns: list[float] = []
+    q_ew: list[float] = []
+    delays_served: list[float] = []
+    queue_totals: list[int] = []
+    ns_trace: list[int] = []
+    ew_trace: list[int] = []
+
+    active_phase = "NS"        # "NS" or "EW"
+    state = "GREEN"            # "GREEN", "YELLOW", "ALL_RED"
+    state_elapsed = 0.0
+    all_red_ext_used = 0.0
+    next_phase = "EW"
+    phase_switches = 0
+    safety_extensions = 0
+    total_ext_s = 0.0
+    discharge_carry = 0.0
+
+    # Track per-VRU violation flag (True if conflicting phase turns GREEN while VRU is still in box)
+    vru_violated: set[int] = set()
+
+    def _active_vrus_for_phase(t_now: float, phase: str) -> list[dict[str, Any]]:
+        return [
+            v for v in vrus
+            if v["conflicting_phase"] == phase and v["start_s"] <= t_now < v["end_s"]
+        ]
+
+    def _perceived_vru_risk(t_now: float, phase: str) -> float:
+        active = _active_vrus_for_phase(t_now, phase)
+        if not active:
+            return 0.0
+        max_risk = 0.0
+        for v in active:
+            if perception_mode == "ego_only":
+                detected = (not v["occluded_to_ego"]) and (rng.random() < 0.92)
+            else:
+                detected = (not v["occluded_to_ego"]) or v["rsu_detected"]
+            if detected:
+                # Risk peaks as remaining clearance time is small but nonzero
+                rem = max(0.1, v["end_s"] - t_now)
+                max_risk = max(max_risk, min(0.98, 0.45 + 0.50 * min(1.0, rem / 4.0)))
+        return max_risk
+
+    for step in range(n_steps):
+        t = step * cfg.dt_s
+        for _ in range(int(arr_ns[step])):
+            q_ns.append(t)
+        for _ in range(int(arr_ew[step])):
+            q_ew.append(t)
+
+        # Perceived queue counts (ego_only suffers mild occlusion undercounting of distant queues)
+        if perception_mode == "ego_only":
+            obs_ns = max(0.0, len(q_ns) * 0.85 + float(rng.normal(0.0, 0.8)))
+            obs_ew = max(0.0, len(q_ew) * 0.85 + float(rng.normal(0.0, 0.8)))
+        else:
+            obs_ns = max(0.0, len(q_ns) + float(rng.normal(0.0, 0.25)))
+            obs_ew = max(0.0, len(q_ew) + float(rng.normal(0.0, 0.25)))
+
+        # Discharge queued vehicles during active GREEN
+        if state == "GREEN":
+            # Check real safety ground-truth: if conflicting VRU is inside box right after green release
+            if state_elapsed < 2.0:
+                for v in _active_vrus_for_phase(t, active_phase):
+                    # VRU entered before green turned on and was still clearing the crosswalk
+                    if v["start_s"] < t - state_elapsed:
+                        vru_violated.add(v["vru_id"])
+
+            discharge_carry += cfg.saturation_flow_vps * cfg.dt_s
+            n_discharge = int(discharge_carry)
+            discharge_carry -= n_discharge
+            q_cur = q_ns if active_phase == "NS" else q_ew
+            for _ in range(min(n_discharge, len(q_cur))):
+                arr_t = q_cur.pop(0)
+                delays_served.append(t - arr_t)
+
+            # Decide whether to terminate GREEN -> YELLOW
+            want_switch = False
+            if controller == "fixed_time":
+                want_switch = state_elapsed + cfg.dt_s >= cfg.fixed_green_s
+            else:
+                cur_q = obs_ns if active_phase == "NS" else obs_ew
+                opp_q = obs_ew if active_phase == "NS" else obs_ns
+                if state_elapsed + cfg.dt_s >= cfg.max_green_s:
+                    want_switch = True
+                elif state_elapsed + cfg.dt_s >= cfg.min_green_s:
+                    # Max-Pressure rule: switch when opposing pressure beats active queue + hysteresis
+                    if (opp_q > cur_q + 2.0) or (cur_q < 0.8 and opp_q >= 2.0):
+                        want_switch = True
+
+            if want_switch:
+                state = "YELLOW"
+                state_elapsed = 0.0
+                next_phase = "EW" if active_phase == "NS" else "NS"
+                discharge_carry = 0.0
+            else:
+                state_elapsed += cfg.dt_s
+
+        elif state == "YELLOW":
+            state_elapsed += cfg.dt_s
+            if state_elapsed >= cfg.yellow_s:
+                state = "ALL_RED"
+                state_elapsed = 0.0
+                all_red_ext_used = 0.0
+
+        elif state == "ALL_RED":
+            state_elapsed += cfg.dt_s
+            if state_elapsed >= cfg.base_all_red_s:
+                # Safety-Aware controller checks perceived VRU conflict probability before releasing green!
+                hold_for_safety = False
+                if controller == "safety_aware_max_pressure":
+                    p_coll = _perceived_vru_risk(t, next_phase)
+                    if p_coll >= 0.25 and all_red_ext_used < cfg.max_all_red_extension_s:
+                        hold_for_safety = True
+                        if all_red_ext_used == 0.0:
+                            safety_extensions += 1
+                        all_red_ext_used += cfg.dt_s
+                        total_ext_s += cfg.dt_s
+                if not hold_for_safety:
+                    active_phase = next_phase
+                    state = "GREEN"
+                    state_elapsed = 0.0
+                    phase_switches += 1
+
+        queue_totals.append(len(q_ns) + len(q_ew))
+        ns_trace.append(len(q_ns))
+        ew_trace.append(len(q_ew))
+
+    # Account for residual waiting time of vehicles still in queue at horizon end
+    t_end = n_steps * cfg.dt_s
+    all_delays = list(delays_served) + [t_end - a for a in q_ns] + [t_end - a for a in q_ew]
+    arrived = int(np.sum(arr_ns) + np.sum(arr_ew))
+    served = len(delays_served)
+    metrics = SignalControlMetrics(
+        controller=controller,
+        perception_mode=perception_mode,
+        total_vehicles_arrived=arrived,
+        total_vehicles_served=served,
+        mean_delay_s_per_veh=round(float(np.mean(all_delays)) if all_delays else 0.0, 3),
+        p95_queue_veh=round(float(np.percentile(queue_totals, 95)) if queue_totals else 0.0, 2),
+        max_queue_veh=int(max(queue_totals)) if queue_totals else 0,
+        throughput_vph=round(served * 3600.0 / max(t_end, 1.0), 1),
+        total_vru_crossings=len(vrus),
+        vru_clearance_violations=len(vru_violated),
+        vru_violation_rate=round(len(vru_violated) / max(1, len(vrus)), 4),
+        safety_extensions_triggered=safety_extensions,
+        total_extension_seconds=round(total_ext_s, 1),
+        phase_switches=phase_switches,
+    )
+    return {
+        "metrics": metrics.to_dict(),
+        "queue_ns_trace": ns_trace,
+        "queue_ew_trace": ew_trace,
+        "queue_total_trace": queue_totals,
+    }
+
+
+def benchmark_signal_control_suite(
+    *,
+    seeds: tuple[int, ...] = (19, 31, 47, 73, 101),
+) -> dict[str, Any]:
+    """Paired multi-seed benchmark linking perception quality to intersection delay & VRU safety."""
+    arms = (
+        ("fixed_time", "ego_only", "Fixed-Time (30s/30s)"),
+        ("max_pressure", "cooperative_v2i", "Max-Pressure (Queue Only)"),
+        ("safety_aware_max_pressure", "ego_only", "Safety-Aware MP (Ego-Only)"),
+        ("safety_aware_max_pressure", "cooperative_v2i", "Safety-Aware MP (Coop V2I)"),
+    )
+    grouped: dict[str, list[dict[str, Any]]] = {label: [] for _, _, label in arms}
+    rep_traces: dict[str, Any] = {}
+
+    for idx, sd in enumerate(seeds):
+        cfg = IntersectionConfig(seed=int(sd))
+        dem = _generate_intersection_demand(cfg)
+        for ctrl, pmode, label in arms:
+            res = simulate_signal_control(ctrl, perception_mode=pmode, cfg=cfg, demand=dem)
+            grouped[label].append(res["metrics"])
+            if idx == 0:
+                rep_traces[label] = {
+                    "queue_total_trace": res["queue_total_trace"],
+                    "metrics": res["metrics"],
+                }
+
+    summary = []
+    for ctrl, pmode, label in arms:
+        items = grouped[label]
+        row: dict[str, Any] = {"label": label, "controller": ctrl, "perception_mode": pmode, "n_seeds": len(items)}
+        for k in ("mean_delay_s_per_veh", "p95_queue_veh", "max_queue_veh", "throughput_vph", "vru_violation_rate", "vru_clearance_violations", "safety_extensions_triggered"):
+            vals = np.array([float(it[k]) for it in items], dtype=np.float64)
+            row[f"{k}_mean"] = round(float(np.mean(vals)), 4)
+            row[f"{k}_std"] = round(float(np.std(vals, ddof=1)) if len(vals) > 1 else 0.0, 4)
+        summary.append(row)
+
+    return {
+        "protocol": "drivesense-perception-driven-signal-control-v1",
+        "seeds": list(seeds),
+        "summary": summary,
+        "representative_traces": rep_traces,
+    }

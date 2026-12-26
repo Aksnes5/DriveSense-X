@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Probabilistic road trajectory forecasting accuracy, NLL, and finite-sample 90\% conformal coverage (2.0\,s horizon).}
+\label{tab:imm_forecasting}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Forecaster & ADE (m) $\downarrow$ & FDE (m) $\downarrow$ & minADE$_3$ (m) $\downarrow$ & NLL $\downarrow$ & Emp. 90\% Cov. \\
+\midrule
+Constant Velocity (CV) & 2.74 & 5.80 & 2.10 & 15.05 & 35.1\% \\
+3-Mode IMM (Raw) & 2.30 & 4.88 & 1.68 & 4.42 & 61.3\% \\
+\textbf{3-Mode IMM + Split-Conformal} & \textbf{2.30} & 4.88 & 1.68 & \textbf{3.63} & \textbf{87.8\%} \\
+\bottomrule
+\end{tabular}
+\end{table}

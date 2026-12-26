@@ -80,10 +80,50 @@ def test_dashboard_http_server_routes_and_security(tmp_path: Path):
             assert ana["road_users"]["unique_vehicle_tracks"] == 1
             assert ana["compute_profile"]["encoded_crops"] == 6
 
-        # Valid figure route
+        # New V3 deep-feature live endpoints
+        with urlopen(f"{base}/api/cooperative?policy=uncertainty_selective_v2i&bw=2.0&lat=50&drop=0.05&comp=1") as resp:
+            coop = json.loads(resp.read().decode("utf-8"))
+            assert coop["protocol"] == "drivesense-zero-oracle-cooperative-live-v1"
+            assert coop["metrics"]["mota"] > coop["ego_reference"]["mota"]
+            assert len(coop["frames"]) > 50 and "fused_tracks" in coop["frames"][10]
+
+        with urlopen(f"{base}/api/controller?deadline_ms=33.3&thermal_shift_ms=10.5&per_crop_ms=3.2") as resp:
+            ctrl = json.loads(resp.read().decode("utf-8"))
+            assert ctrl["strategies"]["ew_rls_pi_controller"]["timely_rate"] > 0.95
+
+        with urlopen(f"{base}/api/forecast?scenario=vru_crossing_conflict&scale=1.25") as resp:
+            fc = json.loads(resp.read().decode("utf-8"))
+            assert len(fc["modes"]) == 3
+            assert len(fc["ellipses_90"]) == 10
+            assert fc["collision_risk"]["max_collision_probability"] >= 0.0
+
+        with urlopen(f"{base}/api/compare_trackers?seed=19&frames=40") as resp:
+            cmp_data = json.loads(resp.read().decode("utf-8"))
+            assert len(cmp_data["trackers"]) == 5
+
+        with urlopen(f"{base}/api/tracks/full_analytics?demo=1&seed=19") as resp:
+            full = json.loads(resp.read().decode("utf-8"))
+            assert full["protocol"] == "drivesense-road-intelligence-v1"
+            assert "near_approach" in full["virtual_sensors"]
+            assert full["imm_forecasting_backtest"]["samples"] > 0
+
+        with urlopen(f"{base}/api/signal_control?seed=19") as resp:
+            sig = json.loads(resp.read().decode("utf-8"))
+            assert sig["protocol"] == "drivesense-perception-driven-signal-control-v1"
+            assert len(sig["summary"]) == 4
+
+        with urlopen(f"{base}/api/self_calibration?dx=1.25&dy=-0.90&dyaw=3.5&seed=19") as resp:
+            sc = json.loads(resp.read().decode("utf-8"))
+            assert sc["results"]["online_self_calibrated"]["mota"] > sc["results"]["uncalibrated_drifted"]["mota"]
+
+        # Valid PNG & GIF figure routes
         with urlopen(f"{base}/figures/docs/smart_transport/figures/fig_smtr1_fundamental_diagram_and_bias.png") as resp:
             png_bytes = resp.read()
             assert resp.status == 200 and png_bytes.startswith(b"\x89PNG")
+
+        with urlopen(f"{base}/figures/docs/paper/figures/demo_zero_oracle_v2i_fusion.gif") as resp:
+            gif_bytes = resp.read()
+            assert resp.status == 200 and gif_bytes[:6] in (b"GIF87a", b"GIF89a")
 
         # Path traversal attempt MUST be rejected (404)
         with pytest.raises(HTTPError) as exc_info:
