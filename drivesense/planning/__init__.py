@@ -107,6 +107,15 @@ from .trajectory_mpc import (
     RecedingHorizonConformalMPC,
     benchmark_mpc_vs_cbf_comfort,
 )
+from .zonotope_reachability_shield import (
+    Zonotope,
+    aabb_intersect,
+    benchmark_zonotope_reachability_shield,
+    make_oriented_box_zonotope,
+    propagate_linear_reach_set,
+    zonotopes_intersect,
+    zonotopes_intersect_lp,
+)
 
 __all__ = [
     "AIMConfig",
@@ -153,6 +162,8 @@ __all__ = [
     "VectorizedBicycleMPPI",
     "VehicleArrival",
     "VehicleGeometry",
+    "Zonotope",
+    "aabb_intersect",
     "audit_rss_safety_envelope",
     "benchmark_bicycle_nmpc_2d_avoidance",
     "benchmark_cbf_glosa_planning",
@@ -168,12 +179,15 @@ __all__ = [
     "benchmark_nash_ibr_highway_merge",
     "benchmark_pomdp_occluded_crosswalk",
     "benchmark_unsignalized_intersection_game",
+    "benchmark_zonotope_reachability_shield",
     "bicycle_step_and_jacobians",
     "build_corridor_safety_specs",
     "compute_probabilistic_risk_field",
     "compute_var_and_cvar",
     "generate_intersection_arrivals",
+    "make_oriented_box_zonotope",
     "obb_intersects_obb",
+    "propagate_linear_reach_set",
     "rockafellar_uryasev_variational_cvar",
     "rss_safe_lateral_distance",
     "rss_safe_longitudinal_distance",
@@ -184,4 +198,6 @@ __all__ = [
     "solve_merge_game_instance",
     "verify_planner_traces_stl",
     "verify_tracks_jsonl_stl",
+    "zonotopes_intersect",
+    "zonotopes_intersect_lp",
 ]

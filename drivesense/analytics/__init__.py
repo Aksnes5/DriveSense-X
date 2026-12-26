@@ -4,6 +4,13 @@ from .benchmark_verifier import (
     audit_research_artifacts,
     export_offline_html_dossier,
 )
+from .causal_policy_evaluator import (
+    CausalPanelDataset,
+    benchmark_causal_its_evaluation,
+    estimate_crossfitted_aipw,
+    estimate_did_panel,
+    generate_confounded_its_panel,
+)
 from .comparison import (
     generate_corridor_camera_benchmark,
     run_multi_tracker_corridor_comparison,
@@ -30,6 +37,14 @@ from .experiment_registry import (
     paired_significance_test,
     run_paired_comparison_suite,
 )
+from .pipeline_profiler import (
+    CircuitBreaker,
+    SpanTracer,
+    TokenBucketRateLimiter,
+    TraceSpan,
+    benchmark_systems_resilience_and_tracing,
+    simulate_edge_gateway_workload,
+)
 from .report_export import export_system_benchmark_tables
 from .road_intelligence import (
     AnomalyEvent,
@@ -51,22 +66,32 @@ from .visualizer import (
 
 __all__ = [
     "AnomalyEvent",
+    "CausalPanelDataset",
+    "CircuitBreaker",
     "ExperimentLineageRegistry",
     "GroundTrackSmoother",
     "HARDWARE_PROFILES",
     "HardwareProfile",
+    "SpanTracer",
     "StreamingRoadEngine",
+    "TokenBucketRateLimiter",
+    "TraceSpan",
     "TrafficAnomalyMonitor",
     "VirtualTrafficSensorArray",
     "VirtualZone",
     "audit_research_artifacts",
+    "benchmark_causal_its_evaluation",
     "benchmark_edge_quantization_and_roofline",
+    "benchmark_systems_resilience_and_tracing",
     "canonical_config_sha256",
     "compute_sqnr_db",
     "diff_experiment_configs",
+    "estimate_crossfitted_aipw",
+    "estimate_did_panel",
     "export_offline_html_dossier",
     "export_system_benchmark_tables",
     "format_sse_event",
+    "generate_confounded_its_panel",
     "generate_corridor_camera_benchmark",
     "holm_bonferroni_adjust",
     "paired_significance_test",
@@ -81,5 +106,6 @@ __all__ = [
     "run_multi_tracker_corridor_comparison",
     "run_paired_comparison_suite",
     "run_unified_digital_twin_pipeline",
+    "simulate_edge_gateway_workload",
     "stream_tracks_jsonl_events",
 ]
