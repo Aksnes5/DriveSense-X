@@ -2,7 +2,7 @@
 
 [![Python 3.10–3.13](https://img.shields.io/badge/Python-3.10--3.13-blue.svg)](#quick-start)
 [![BDD100K MOT](https://img.shields.io/badge/Benchmark-BDD100K%20MOT%20(100%20Dev%20Seqs)-009E73.svg)](#verified-rtx-a6000-empirical-results)
-[![Tests](https://img.shields.io/badge/Tests-689%20Passed-0072B2.svg)](#quick-start)
+[![Tests](https://img.shields.io/badge/Tests-697%20Passed-0072B2.svg)](#quick-start)
 [![Reproducibility](https://img.shields.io/badge/Audit-SHA--256%20Pinned%20%26%20Split--Sealed-E69F00.svg)](#scientific-rigor--split-governance)
 
 **DriveSense-X** is a reproducible, end-to-end research framework studying **when visual appearance computation actually improves road multi-object tracking (MOT)** and **how calibrated uncertainty can jointly govern occlusion recovery and on-demand visual computation under real-time budgets**.
@@ -69,6 +69,35 @@ All numbers below are measured on **real BDD100K MOT data** (100 locked developm
 
 - **DINOv2 ViT-B/14 Retrieval Quality (BDD100K dev)**: **84.6% Rank-1 / 91.5% Rank-5 / 40.5% mAP** (107,639 training IDs).
 - **Crop Batch Latency Scaling (RTX A6000)**: `1 / 2 / 4 / 8 crops` = **`9.1 / 12.9 / 20.1 / 35.3 ms` p95** — showing why naive full-frame ReID breaks 30–50 Hz frame budgets while uncertainty-driven scheduling stays bounded.
+
+---
+
+## Smart Transportation Extension: Traffic Flow Theory & V2I Cooperative Sensing
+
+Single-vehicle pixel-plane perception cannot see behind occluding heavy traffic or directly measure upstream corridor congestion waves. [`drivesense/smart_transport/`](drivesense/smart_transport/) bridges DriveSense-X trajectories directly to Intelligent Transportation Systems (ITS):
+
+- **Macroscopic Traffic Flow & Perception Error Propagation** ([`traffic_flow.py`](drivesense/smart_transport/traffic_flow.py)): Projects tracked footpoints to metric road coordinates, computes **Edie's (1963) generalized $(q, k, v_s)$** (verifying $q = k v_s$ and Wardrop's inequality $v_t \ge v_s$), fits **Greenshields & Triangular Newell–Daganzo Fundamental Diagrams** ($R^2 = 0.974$, capacity $1,495$ veh/h, LWR shockwave $u_s = -11.7$ km/h), and proves that weak COCO detection (`-77.1%` density bias) or tight 25ms late frame drops (`-56.8%` bias, `1.84×` ID inflation) severely distort downstream traffic state estimation.
+- **Bandwidth- & Latency-Constrained V2I Cooperative Perception** ([`v2i_coop.py`](drivesense/smart_transport/v2i_coop.py), [`safety_surrogates.py`](drivesense/smart_transport/safety_surrogates.py)): Simulates a multi-lane IDM signalized urban corridor with exact 2D line-of-sight bus/truck occlusion cones, crossing VRUs, wireless packet drop, and **Latency-Compensated Covariance Intersection**.
+  - At a tight **`2.0 KB/s` C-V2X channel budget** (`50 ms` latency, `5%` packet drop), **DriveSense-X Uncertainty-Driven Selective V2I** achieves **`93.0%` occluded VRU recall** vs. **`0.0%`** Ego-Only, **`0.0%`** Full-RSU Broadcast (channel saturated by 560B state+ReID packets), and **`46.9%`** Equal-Bandwidth Random RSU (**+46.1 pp gain**), providing **`+2.20 s` early collision-warning lead time** (`26.4 m > 19.2 m` braking distance at 12 m/s) while cutting Edie density error from `-44.1%` to **`-1.5%`**.
+  - Under `400 ms` wireless latency, **Latency-Compensated Covariance Intersection** cuts fused position RMSE by **75.6%** (`1.788 m -> 0.436 m`).
+
+<p align="center">
+  <img src="docs/smart_transport/figures/fig_smtr1_fundamental_diagram_and_bias.png" width="96%" alt="Fundamental Diagram and Perception Error Propagation"/>
+</p>
+<p align="center">
+  <img src="docs/smart_transport/figures/fig_smtr2_v2i_bandwidth_pareto.png" width="96%" alt="V2I Bandwidth Pareto Frontier for Blind-Spot VRU and Corridor Density"/>
+</p>
+<p align="center">
+  <img src="docs/smart_transport/figures/fig_smtr3_channel_latency_and_safety.png" width="96%" alt="V2X Latency Compensation and Bird's-Eye Occlusion Recovery"/>
+</p>
+<p align="center">
+  <img src="docs/smart_transport/figures/fig_smtr4_spacetime_shockwave.png" width="96%" alt="Time-Space Traffic Diagram with Shockwave and V2I Blind-Spot Recovery"/>
+</p>
+
+Reproduce all 4 Smart Transportation benchmarks & figures on CPU in ~8 seconds:
+```bash
+python scripts/smart_transport/run_smtr_benchmark.py --output-dir docs/smart_transport
+```
 
 ---
 
