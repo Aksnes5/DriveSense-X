@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Edge inference compiler passes (Conv+BN+ReLU fusion + static liveness arena packing; algebraic max error $<10^{-14}$).}
+\label{tab:edge_quant_compiler}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Compiler Pass & Peak SRAM (KB) $\downarrow$ & Kernels $\downarrow$ & DRAM (MB) $\downarrow$ & AI (FLOPs/B) $\uparrow$ & Latency (ms) $\downarrow$ \\
+\midrule
+Eager Unfused (No Arena Reuse) & 8640 & 17 & 17.58 & 12.25 & 0.577 \\
+Operator-Fused (No Reuse) & 4160 & 9 & 8.82 & 24.04 & 0.298 \\
+\textbf{Fused + Liveness Memory Arena (Ours)} & 1600 & 9 & 8.82 & 24.04 & 0.298 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{6-DoF LiDAR--camera extrinsic calibration on $\mathrm{SE}(3)$ under gross 2D--3D correspondence outliers.}
+\label{tab:lidar_cam_calib}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Estimator & Rot. Error $\downarrow$ & Trans. Error (cm) $\downarrow$ & Inlier Reproj. (px) $\downarrow$ & Frustum Acc. $\uparrow$ \\
+\midrule
+Uncalibrated Initial Pose & 6.5000$^\circ$ & 38.00 & 104.90 & 2.8\% \\
+L2 Gauss-Newton on SE(3) & 0.4916$^\circ$ & 10.74 & 3.91 & 100.0\% \\
+\textbf{GNC-IRLS Robust SE(3) (Ours)} & 0.0301$^\circ$ & 0.72 & 1.20 & 100.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}

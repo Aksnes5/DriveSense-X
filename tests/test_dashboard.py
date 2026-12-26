@@ -134,26 +134,29 @@ def test_dashboard_http_server_routes_and_security(tmp_path: Path):
         server.server_close()
 
 
-def test_dashboard_tabs_6_to_9_live_apis_and_sse():
-    """Verify all extended REST APIs (Tabs 6-9) and live SSE endpoint return valid payloads."""
+def test_dashboard_core_6tab_ui_openapi_and_live_apis():
+    """Verify the 6-Tab Core Workbench HTML DOM-ID parity, JS syntax, SSE stream, OpenAPI 3.0.3, and all core REST routes."""
     server = create_dashboard_server(host="127.0.0.1", port=0, repo_root=REPO_ROOT)
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
         base = f"http://127.0.0.1:{port}"
-        # 1. Verify HTML DOM-ID parity & JavaScript syntax directly against served HTML
+        # 1. Verify 6-Tab HTML structure, DOM-ID parity & JavaScript syntax directly against served HTML
         with urlopen(f"{base}/") as resp:
             html = resp.read().decode("utf-8")
-            assert "8. SLAM, Fusion, ACI" in html
-            assert "9. City Mobility" in html
-            assert "10. Systems, Risk" in html
-            assert "11. Co-Sim Replay" in html
-            assert "12. 3D LiDAR, MARL, HJI" in html
-            assert "13. Epipolar VO, DVS" in html
+            for tab_title in (
+                "1. BDD100K",
+                "2. 车路协同盲区融合",
+                "3. 实时防掉帧",
+                "4. 3D 感知",
+                "5. 轨迹预测与经典避障规划",
+                "6. 智能红绿灯",
+            ):
+                assert tab_title in html, f"Missing expected core tab: {tab_title}"
             import re, shutil, subprocess, tempfile
             ids = set(re.findall(r'id="([^"]+)"', html))
-            refs = set(re.findall(r"el\('([^']+)'\)", html))
+            refs = set(re.findall(r'\$\("([^"]+)"\)', html))
             missing = sorted(refs - ids)
             assert not missing, f"Missing DOM IDs referenced by JS: {missing}"
             script_match = re.search(r"<script>(.*)</script>", html, re.S)
@@ -174,134 +177,39 @@ def test_dashboard_tabs_6_to_9_live_apis_and_sse():
             body = resp.read().decode("utf-8")
             assert "event: telemetry" in body and "event: done" in body
 
-        # 3. Verify all new Tab 6-9 REST JSON routes
+        # 3. Verify all focused 5-pillar Core REST JSON routes
         routes = [
-            "/api/ctm_enkf?seed=19",
+            "/api/health",
+            "/api/openapi.json",
+            "/api/bdd_real_evidence",
+            "/api/bdd_failures",
+            "/api/tracker_ablation?frames=24&seed=42",
+            "/api/async_pipeline?seed=19&frames=32",
+            "/api/edge_optimize?hardware=jetson_agx_orin&fps=30&objects=12",
+            "/api/edge_quant_roofline",
+            "/api/edge_runtime_profiler",
+            "/api/tensor_compiler?seed=42",
+            "/api/lidar_3d_detect?frames=3&seed=42",
+            "/api/camera_lidar_fusion?frames=2&seed=42",
+            "/api/camera_lidar_fusion?frames=2&seed=42&drift_deg=4.5&recalibrate=1",
+            "/api/lidar_cam_calib?trials=3&seed=42",
+            "/api/ndt_3d?trials=3&seed=42",
+            "/api/epipolar_vo?frames=6&seed=42",
+            "/api/ekf_slam_2d?seed=19",
+            "/api/pose_graph_slam?seed=19",
+            "/api/lidar_icp?seed=19",
+            "/api/social_attention?seed=19",
+            "/api/risk_field?seed=19",
+            "/api/hybrid_astar",
+            "/api/frenet_lattice",
+            "/api/bicycle_nmpc",
+            "/api/path_tracking?speed=13.0&seed=42",
             "/api/cbf_glosa?seed=19",
             "/api/arterial?seed=19",
             "/api/v2x_aoi?seed=19",
             "/api/stitch_demo?seed=19",
-            "/api/risk_field?seed=19",
-            "/api/edge_optimize?hardware=jetson_agx_orin&fps=30&objects=12",
             "/api/telemetry/heatmap?seed=19",
-            "/api/factor_graph?seed=19",
-            "/api/v2x_codec",
-            "/api/jpda?seed=19",
-            "/api/aci_shift?seed=19",
-            "/api/stl_verify?seed=19",
-            "/api/bicycle_nmpc",
-            "/api/intersection_game?seed=19",
-            "/api/sensor_fusion?seed=19",
-            "/api/ood_fault?seed=19",
-            "/api/ukf_pf?seed=19",
-            "/api/triangulation?seed=19&grade=6.0",
-            "/api/occupancy_grid?seed=19",
-            "/api/sotif_falsify?seed=19&samples=4&evo=1&grid=2",
-            "/api/hybrid_astar",
-            "/api/digital_twin?seed=19&steps=60",
-            "/api/arz_pde",
-            "/api/cacc_stability",
-            "/api/mobil_bottleneck?seed=19",
-            "/api/wardrop",
-            "/api/rsu_placement?budget=4&seed=19",
-            "/api/tsp_signal?seed=19",
-            "/api/st_dgcn?seed=19",
-            "/api/rl_signal?seed=19",
-            "/api/emissions_ev?seed=19",
-            "/api/amod_dispatch?seed=19",
-            "/api/hmm_mapmatch?seed=19",
-            "/api/aim_reservation?seed=19",
-            "/api/od_estimation?seed=19",
-            "/api/lidar_icp?seed=19",
-            "/api/ev_charging?seed=19",
-            "/api/frenet_lattice",
-            "/api/calibration_crc?seed=19",
-            "/api/incident_aid?seed=19",
-            "/api/gm_phd?seed=19",
-            "/api/mfd_perimeter",
-            "/api/federated_rsu?seed=19",
-            "/api/pose_slam?seed=19",
-            "/api/pomdp_crosswalk?seed=19",
-            "/api/multimodal_maas",
-            "/api/async_pipeline?seed=19&frames=32",
-            "/api/v2x_security?seed=19",
-            "/api/queueing_cav?seed=19",
-            "/api/ilqr_feedback?seed=19",
-            "/api/consensus_ci?seed=19",
-            "/api/cvar_mpc?seed=19",
-            "/api/curbside_vcg?seed=19&bays=5",
-            "/api/mot_cascade?seed=19",
-            "/api/edge_quant_roofline?seed=19",
-            "/api/nsga2_pareto?seed=19",
-            "/api/nash_merge?seed=19",
-            "/api/mono_bev_cov?seed=19",
-            "/api/ramp_metering",
-            "/api/ekf_slam?seed=19",
-            "/api/hot_tolling?seed=19",
-            "/api/mcts_left_turn?seed=19",
-            "/api/vio_esekf?seed=19",
-            "/api/cbf_qp_platoon",
-            "/api/emergency_evp?seed=19",
-            "/api/mppi_chicane?seed=19",
-            "/api/adwin_drift?seed=19",
-            "/api/micromobility_lp?seed=19",
-            "/api/closed_loop_cosim?seed=19",
-            "/api/social_transformer?seed=17",
-            "/api/pinn_lwr?seed=23",
-            "/api/linucb_bandit?seed=13",
-            "/api/bus_bunching?seed=19",
-            "/api/vrptw_logistics?seed=17",
-            "/api/vsl_shockwave",
-            "/api/sparse_ogm?seed=11",
-            "/api/offline_cql?seed=42",
-            "/api/causal_aipw?seed=23",
-            "/api/zonotope_frs?seed=29",
-            "/api/otel_resilience",
-            "/api/eco_glosa_dp",
-            "/api/schur_ba?seed=19",
-            "/api/diffusion_ddim?seed=19",
-            "/api/wasserstein_dro?seed=19",
-            "/api/lidar_3d_detect?frames=4&seed=42",
-            "/api/marl_qmix?episodes=55&seed=42",
-            "/api/informed_rrt_star?n_seeds=4&iters=500&seed=42",
-            "/api/pbft_consensus?commands=8&seed=42",
-            "/api/rtos_pip?horizon_ms=600",
-            "/api/ridesharing_rtv?instances=4&seed=42",
-            "/api/hji_game?seed=42",
-            "/api/st_gat?epochs=85&seed=42",
-            "/api/bilevel_mpec",
-            "/api/lidar_cam_calib?trials=4&seed=42",
-            "/api/neural_ode?seed=42",
-            "/api/ev_fleet_v2g",
-            "/api/dcs_slam?n_seeds=3&seed=42",
-            "/api/gp_bayesian_opt?n_seeds=3&seed=42",
-            "/api/admm_mpc?n_seeds=3&seed=42",
-            "/api/pmbm_rfs?n_seeds=3&seed=42",
-            "/api/maxent_irl?demos=180&seed=42",
-            "/api/network_percolation?seed=42",
-            "/api/radar_cfar?trials=8&seed=42",
-            "/api/clf_cbf_qp?n_seeds=4&seed=42",
-            "/api/repro_audit",
-            "/api/mondrian_crc?splits=25&seed=42",
-            "/api/bev_occ_flow?scenes=8&seed=42",
-            "/api/sue_atis",
-            "/api/epipolar_vo?frames=8&seed=42",
-            "/api/maml_traffic?iters=160&seed=42",
-            "/api/rail_reschedule?breakdown_s=420",
-            "/api/dvs_cmax?trials=3&seed=42",
-            "/api/drone_truck_fstsp?instances=4&seed=42",
-            "/api/rsu_martingale?streams=10&seed=42",
-            "/api/uwb_imu_tunnel?n_seeds=4&seed=42",
-            "/api/cvar_route?scenarios=140&seed=42",
-            "/api/energy_ood?seed=42",
-            "/api/ndt_3d?trials=4&seed=42",
-            "/api/eta_gnn?seed=42",
-            "/api/parking_mdp?bays=20",
-            "/api/tensor_compiler?seed=42",
-            "/api/orca_crowd?n_seeds=2&seed=42",
-            "/api/smart_nexus?seed=42",
-            "/api/health",
-            "/api/openapi.json",
+            "/api/ad_corridor_e2e?mode=drivesense_full_integrated&seed=11",
         ]
         for route in routes:
             with urlopen(f"{base}{route}", timeout=60) as resp:
@@ -310,7 +218,7 @@ def test_dashboard_tabs_6_to_9_live_apis_and_sse():
                 assert isinstance(payload, dict) and "error" not in payload, f"Error payload on {route}: {payload}"
                 if route == "/api/openapi.json":
                     assert payload["openapi"] == "3.0.3"
-                    assert payload["endpoint_count"] >= 136
+                    assert len(payload["paths"]) >= 30
     finally:
         server.shutdown()
         server.server_close()

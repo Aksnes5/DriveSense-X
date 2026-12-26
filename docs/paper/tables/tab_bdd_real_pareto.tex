@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering
+\caption{Real RTX A6000 BDD100K MOT evaluation across 20,030 dev frames (100 sequences): quality vs.\ on-demand appearance crops and p95 latency.}
+\label{tab:bdd_real_pareto}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Arm & HUMAN HOTA $\uparrow$ & VEH HOTA $\uparrow$ & Det-W HOTA $\uparrow$ & Crops $\downarrow$ & A6000 p95 (ms) $\downarrow$ \\
+\midrule
+No-Appearance IoU (Motion Baseline) & 0.1917 & 0.3496 & 0.3341 & 0 & 4.3 \\
+Uncertainty Cap-2 Selective & 0.1792 & 0.3419 & 0.3262 & 20,315 & 17.4 \\
+\textbf{Ambiguity Selective Heuristic} & 0.1842 & 0.3427 & 0.3272 & 27,427 & 27.3 \\
+V2 Temporal-Window (Sel., Calibrated) & 0.1843 & 0.3432 & 0.3277 & 27,432 & 29.4 \\
+\textbf{Uncertainty Sel. + Motion Recovery} & 0.1902 & 0.3433 & 0.3282 & 31,464 & 32.9 \\
+V2 Historical Learned Value (Dominated) & 0.1843 & 0.3427 & 0.3273 & 41,019 & 35.4 \\
+Full Appearance Heuristic & 0.1843 & 0.3432 & 0.3277 & 63,515 & 41.2 \\
+\bottomrule
+\end{tabular}
+\end{table}

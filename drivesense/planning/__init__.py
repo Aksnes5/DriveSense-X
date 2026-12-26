@@ -1,4 +1,4 @@
-"""Uncertainty-aware safe & eco-efficient motion planning (GLOSA + Conformal-IMM CBF)."""
+"""Classical autonomous driving motion planning, trajectory sampling, and MPC tracking."""
 
 from .bicycle_nmpc import (
     BicycleNMPCConfig,
@@ -13,12 +13,6 @@ from .cbf_glosa import (
     GLOSAEcoAdvisor,
     SPaTPhaseWindow,
     benchmark_cbf_glosa_planning,
-)
-from .cbf_qp_platoon_safety import (
-    PlatoonCBFConfig,
-    benchmark_cbf_qp_platoon_safety,
-    simulate_platoon_safety,
-    solve_cbf_qp_exact_kkt,
 )
 from .frenet_lattice import (
     CurvedRoadReference,
@@ -36,38 +30,13 @@ from .hybrid_astar_parking import (
     benchmark_hybrid_astar_curbside_dropoff,
     obb_intersects_obb,
 )
-from .ilqr_trajectory_opt import (
-    ILQRConfig,
-    KinematicBicycleILQR,
-    benchmark_ilqr_closed_loop_disturbance,
-    bicycle_step_and_jacobians,
-)
-from .mcts_belief_intersection import (
-    LeftTurnConfig,
-    benchmark_mcts_unprotected_left_turn,
-    select_mcts_action,
-)
-from .mppi_stochastic_planner import (
-    MPPIConfig,
-    VectorizedBicycleMPPI,
-    benchmark_mppi_urban_chicane,
-)
-from .multi_agent_cbs import (
-    AIMConfig,
-    CooperativeAIMCBS,
-    VehicleArrival,
-    benchmark_cooperative_aim_cbs,
-    generate_intersection_arrivals,
-)
-from .nash_ibr_merge_game import (
-    MergeGameConfig,
-    benchmark_nash_ibr_highway_merge,
-    solve_merge_game_instance,
-)
-from .risk_aware_pomdp import (
-    CrosswalkPOMDPConfig,
-    OccludedCrosswalkQMDP,
-    benchmark_pomdp_occluded_crosswalk,
+from .path_tracking_control import (
+    DiscreteLQRLateralController,
+    PurePursuitController,
+    StanleyController,
+    VehicleControlParams,
+    benchmark_lateral_path_tracking,
+    build_curved_overtake_reference,
 )
 from .risk_field import (
     CLASS_SEVERITY_WEIGHT,
@@ -78,178 +47,49 @@ from .risk_field import (
     rss_safe_lateral_distance,
     rss_safe_longitudinal_distance,
 )
-from .risk_sensitive_cvar_mpc import (
-    CVaRMPCConfig,
-    benchmark_cvar_risk_sensitive_mpc,
-    compute_var_and_cvar,
-    rockafellar_uryasev_variational_cvar,
-)
-from .scenario_fuzzer import (
-    ODDBounds,
-    run_sotif_stl_falsification,
-)
-from .stl_verifier import (
-    Always,
-    And,
-    Eventually,
-    Implies,
-    Neg,
-    Or,
-    Predicate,
-    STLFormula,
-    Until,
-    build_corridor_safety_specs,
-    verify_planner_traces_stl,
-    verify_tracks_jsonl_stl,
-)
 from .trajectory_mpc import (
     ConformalMPCConfig,
     RecedingHorizonConformalMPC,
     benchmark_mpc_vs_cbf_comfort,
 )
-from .zonotope_reachability_shield import (
-    Zonotope,
-    aabb_intersect,
-    benchmark_zonotope_reachability_shield,
-    make_oriented_box_zonotope,
-    propagate_linear_reach_set,
-    zonotopes_intersect,
-    zonotopes_intersect_lp,
-)
-from .kinodynamic_rrt_star import (
-    OrientedRect,
-    UrbanCourse,
-    plan_rrt_family,
-    point_in_inflated_rect,
-    run_kinodynamic_rrt_star_benchmark,
-    sample_prolate_ellipse_2d,
-    sat_rect_collision,
-)
-from .hji_reachability_game import (
-    HJIGameConfig,
-    HJIReachabilitySolver3D,
-    run_hji_reachability_game_benchmark,
-    simulate_relative_game_episode,
-)
-from .clf_cbf_qp_navigation import (
-    MovingDiscObstacle,
-    run_clf_cbf_qp_navigation_benchmark,
-    simulate_plaza_episode,
-    solve_clf_cbf_qp_step,
-)
-from .risk_bounded_cvar_route_planning import (
-    RoadLink as CVaRRoadLink,
-    run_cvar_stochastic_routing_benchmark,
-    sample_correlated_link_times,
-    solve_cvar_stochastic_shortest_path_milp,
-)
-from .multi_robot_orca_crowd_nav import (
-    project_velocity_orca_2d,
-    run_orca_multi_agent_crowd_benchmark,
-)
 
 __all__ = [
-    "AIMConfig",
-    "Always",
-    "And",
     "BicycleNMPCConfig",
     "CBFConfig",
     "CLASS_SEVERITY_WEIGHT",
-    "CVaRMPCConfig",
     "ConformalMPCConfig",
     "ConformalSafetyFilterCBF",
-    "CooperativeAIMCBS",
-    "CrosswalkPOMDPConfig",
     "CurvedRoadReference",
+    "DiscreteLQRLateralController",
     "DynamicObstacle2D",
-    "Eventually",
     "FrenetObstacle",
     "FrenetOptimalPlanner",
     "FrenetPlannerConfig",
     "GLOSAEcoAdvisor",
     "HybridAStarPlanner",
-    "ILQRConfig",
-    "Implies",
-    "KinematicBicycleILQR",
     "KinematicBicycleNMPC",
     "LatticeTrajectorySelector",
-    "LeftTurnConfig",
-    "MPPIConfig",
-    "MergeGameConfig",
-    "Neg",
     "OBB2D",
-    "ODDBounds",
-    "OccludedCrosswalkQMDP",
-    "Or",
-    "PlatoonCBFConfig",
-    "Predicate",
+    "PurePursuitController",
     "QuarticPolynomial",
     "QuinticPolynomial",
     "RSSParams",
     "RecedingHorizonConformalMPC",
     "SPaTPhaseWindow",
-    "STLFormula",
-    "Until",
-    "VectorizedBicycleMPPI",
-    "VehicleArrival",
+    "StanleyController",
+    "VehicleControlParams",
     "VehicleGeometry",
-    "Zonotope",
-    "aabb_intersect",
     "audit_rss_safety_envelope",
     "benchmark_bicycle_nmpc_2d_avoidance",
     "benchmark_cbf_glosa_planning",
-    "benchmark_cbf_qp_platoon_safety",
-    "benchmark_cooperative_aim_cbs",
-    "benchmark_cvar_risk_sensitive_mpc",
     "benchmark_frenet_optimal_lattice_curved_road",
     "benchmark_hybrid_astar_curbside_dropoff",
-    "benchmark_ilqr_closed_loop_disturbance",
-    "benchmark_mcts_unprotected_left_turn",
+    "benchmark_lateral_path_tracking",
     "benchmark_mpc_vs_cbf_comfort",
-    "benchmark_mppi_urban_chicane",
-    "benchmark_nash_ibr_highway_merge",
-    "benchmark_pomdp_occluded_crosswalk",
     "benchmark_unsignalized_intersection_game",
-    "benchmark_zonotope_reachability_shield",
-    "bicycle_step_and_jacobians",
-    "build_corridor_safety_specs",
+    "build_curved_overtake_reference",
     "compute_probabilistic_risk_field",
-    "compute_var_and_cvar",
-    "generate_intersection_arrivals",
-    "make_oriented_box_zonotope",
     "obb_intersects_obb",
-    "propagate_linear_reach_set",
-    "rockafellar_uryasev_variational_cvar",
     "rss_safe_lateral_distance",
     "rss_safe_longitudinal_distance",
-    "run_sotif_stl_falsification",
-    "select_mcts_action",
-    "simulate_platoon_safety",
-    "solve_cbf_qp_exact_kkt",
-    "solve_merge_game_instance",
-    "verify_planner_traces_stl",
-    "verify_tracks_jsonl_stl",
-    "zonotopes_intersect",
-    "zonotopes_intersect_lp",
-    "OrientedRect",
-    "UrbanCourse",
-    "plan_rrt_family",
-    "point_in_inflated_rect",
-    "run_kinodynamic_rrt_star_benchmark",
-    "sample_prolate_ellipse_2d",
-    "sat_rect_collision",
-    "HJIGameConfig",
-    "HJIReachabilitySolver3D",
-    "run_hji_reachability_game_benchmark",
-    "simulate_relative_game_episode",
-    "MovingDiscObstacle",
-    "run_clf_cbf_qp_navigation_benchmark",
-    "simulate_plaza_episode",
-    "solve_clf_cbf_qp_step",
-    "CVaRRoadLink",
-    "run_cvar_stochastic_routing_benchmark",
-    "sample_correlated_link_times",
-    "solve_cvar_stochastic_shortest_path_milp",
-    "project_velocity_orca_2d",
-    "run_orca_multi_agent_crowd_benchmark",
 ]

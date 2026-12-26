@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{TensorRT-style KL-divergence INT8 activation calibration on heavy-tailed ViT/DINOv2 road-crop features.}
+\label{tab:ptq_kl_calibration}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Calibration Method & Clip $T$ & Bulk SQNR (dB) $\uparrow$ & Cos. Fid. $\uparrow$ & Score MAE $\downarrow$ & ReID AUROC $\uparrow$ \\
+\midrule
+FP32 Reference & 31.95 & 120.00 & 1.0000 & 0.0000 & 0.8222 \\
+INT8 MinMax (Naive) & 31.95 & 14.81 & 0.9830 & 0.0369 & 0.8099 \\
+INT8 Percentile Clip (99.4\%) & 1.25 & 33.98 & 0.9998 & 0.0031 & 0.8228 \\
+\textbf{INT8 KL-Divergence (TensorRT-Style)} & 3.99 & 32.90 & 0.9997 & 0.0054 & 0.8210 \\
+\bottomrule
+\end{tabular}
+\end{table}

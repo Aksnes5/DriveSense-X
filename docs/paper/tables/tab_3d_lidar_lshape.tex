@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{3D spinning-LiDAR detection pipeline (sloped RANSAC ground removal + KD-Tree DBSCAN + L-Shape vs.\ PCA vs.\ AABB).}
+\label{tab:3d_lidar_lshape}
+\small
+\begin{tabular}{lccccc}
+\toprule
+3D Box Fitter & 3D IoU $\uparrow$ & BEV IoU $\uparrow$ & Yaw Error $\downarrow$ & F1@0.5 $\uparrow$ & BEV AP@0.5 $\uparrow$ \\
+\midrule
+Axis-Aligned 3D Box (AABB) & 0.399 & 0.420 & 45.31$^\circ$ & 0.081 & 0.015 \\
+PCA Oriented 3D Box & 0.434 & 0.464 & 17.10$^\circ$ & 0.301 & 0.169 \\
+\textbf{Search-Based L-Shape OBB (Ours)} & 0.622 & 0.670 & 6.65$^\circ$ & 0.623 & 0.513 \\
+\bottomrule
+\end{tabular}
+\end{table}

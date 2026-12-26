@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Real BDD100K occlusion root-cause audit across 220,558 GT boxes (100 RTX A6000 sequences): 69.4\% of objects are occluded.}
+\label{tab:bdd_failure_modes}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Failure Slice & Support & High-Conf Rec./Gap & Low-Conf Gain & Final Cascade \\
+\midrule
+Unoccluded GT Boxes & 67,427 (30.6\%) & 48.9\% & +23.5\,pp & 72.5\% \\
+\textbf{Occluded GT Boxes} & 153,131 (69.4\%) & 16.8\% & \textbf{+26.7\,pp} & 43.6\% \\
+Miss-Streak p95 (All vs.\ High-Conf) & 5,398 vs.\ 7,304 ($\ge 5$f) & 39\,f & -48.7\% & \textbf{20\,f} \\
+\bottomrule
+\end{tabular}
+\end{table}

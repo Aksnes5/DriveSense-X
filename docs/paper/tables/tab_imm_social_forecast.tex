@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\caption{Road-agent motion prediction comparing 3-mode IMM Kalman filtering and multi-agent Social Attention Transformer (2.0\,s horizon).}
+\label{tab:imm_social_forecast}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Forecaster & ADE (m) $\downarrow$ & FDE (m) $\downarrow$ & Gaussian NLL $\downarrow$ & 90\% Cov. \\
+\midrule
+Constant Velocity (CV) & 2.62 & 5.50 & 13.65 & 36.2\% \\
+3-Mode IMM Kalman (CV/CA/CT) & 2.29 & 4.81 & 4.21 & 61.1\% \\
+\textbf{3-Mode IMM + Calibrated Bounds} & 2.29 & 4.81 & 3.57 & 92.3\% \\
+Non-Social Ego MLP & 1.28 & 2.85 & 0.64 & -- \\
+\textbf{Social Attention Transformer (Ours)} & 0.26 & 0.50 & 0.39 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}

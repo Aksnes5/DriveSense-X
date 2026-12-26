@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{End-to-end 5-layer autonomous driving \& cooperative corridor ablation (6 paired seeds, 30\,Hz deadline, 5.8\,kbps binary ETSI CPM).}
+\label{tab:ad_corridor_e2e}
+\small
+\begin{tabular}{lccccc}
+\toprule
+System Stack & Blind-Spot Rec. $\uparrow$ & Peak Brake (m/s$^2$) $\downarrow$ & 30\,Hz Timely $\uparrow$ & p95 (ms) $\downarrow$ & Queue Delay (veh$\cdot$s) $\downarrow$ \\
+\midrule
+Ego-Only + Static Compute + Fixed Signal & 0.0\% & 4.29 & 0.8\% & 48.6 & 192.5 \\
+V2I Binary Fusion + Static Compute + Fixed Signal & 95.5\% & 2.87 & 0.3\% & 48.6 & 193.5 \\
+\textbf{DriveSense-X Full 5-Layer Stack (Ours)} & 95.5\% & 2.20 & 98.5\% & 31.7 & 136.1 \\
+\bottomrule
+\end{tabular}
+\end{table}

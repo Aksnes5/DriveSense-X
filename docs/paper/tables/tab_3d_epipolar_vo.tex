@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Monocular 3D visual odometry under 18\% feature mismatch outliers using Hartley normalization, RANSAC, and cheirality disambiguation.}
+\label{tab:3d_epipolar_vo}
+\small
+\begin{tabular}{lcccc}
+\toprule
+VO Pipeline & Rot. Error $\downarrow$ & Trans. Dir. Err $\downarrow$ & Sampson Err (px) $\downarrow$ & Scale-Aligned ATE (m) $\downarrow$ \\
+\midrule
+Unnormalized 8-Pt OLS & 118.850$^\circ$ & 128.17$^\circ$ & 130.588 & 12.885 \\
+Hartley 8-Pt (No RANSAC) & 67.861$^\circ$ & 86.45$^\circ$ & 261.753 & 16.478 \\
+\textbf{Hartley 8-Pt + RANSAC + Cheirality} & 0.280$^\circ$ & 2.00$^\circ$ & 0.622 & 0.210 \\
+\bottomrule
+\end{tabular}
+\end{table}

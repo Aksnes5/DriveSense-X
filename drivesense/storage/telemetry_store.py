@@ -19,6 +19,8 @@ from datetime import datetime, timezone
 from math import hypot
 from pathlib import Path
 import sqlite3
+import threading
+import time
 from typing import Any
 
 import numpy as np
@@ -123,14 +125,19 @@ class TelemetryStore:
     def __init__(self, db_path: Path | str):
         self.db_path = Path(db_path).resolve()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+        self._lock = threading.RLock()
+        self._write_seq = 0
+        self._conn = sqlite3.connect(str(self.db_path), timeout=15.0, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA journal_mode = WAL;")
-        self._conn.execute("PRAGMA synchronous = NORMAL;")
-        self._conn.executescript(SCHEMA_SQL)
+        with self._lock:
+            self._conn.execute("PRAGMA busy_timeout = 10000;")
+            self._conn.execute("PRAGMA journal_mode = WAL;")
+            self._conn.execute("PRAGMA synchronous = NORMAL;")
+            self._conn.executescript(SCHEMA_SQL)
 
     def close(self) -> None:
-        self._conn.close()
+        with self._lock:
+            self._conn.close()
 
     def __enter__(self) -> "TelemetryStore":
         return self
@@ -151,10 +158,11 @@ class TelemetryStore:
             raise FileNotFoundError(f"Tracks JSONL not found: {src}")
 
         file_sha = digest_file(src)["sha256"]
-        existing = self._conn.execute(
-            "SELECT run_id, run_label, frames_count FROM runs WHERE source_sha256 = ?",
-            (file_sha,),
-        ).fetchone()
+        with self._lock:
+            existing = self._conn.execute(
+                "SELECT run_id, run_label, frames_count FROM runs WHERE source_sha256 = ?",
+                (file_sha,),
+            ).fetchone()
         if existing is not None:
             return {
                 "run_id": int(existing["run_id"]),
@@ -264,58 +272,71 @@ class TelemetryStore:
         anom_events = anomalies.summary()["events"]
         zone_sum = sensors.summary()
 
-        with self._conn:
-            cur = self._conn.execute(
-                """
-                INSERT INTO runs (
-                    run_label, source_path, source_sha256, projector, ingested_at_utc,
-                    frames_count, unique_tracks, edie_flow_vph, edie_speed_kmh, edie_density_vpkm,
-                    total_encoded_crops, mean_compute_ms, imm_ade_m, imm_cov90
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    label, str(src), file_sha, proj_kind, now_utc,
-                    len(frame_rows), len(unique_track_keys),
-                    float(tf.get("mean_flow_vph", 0.0)),
-                    float(tf.get("mean_space_speed_kmh", 0.0)),
-                    float(tf.get("mean_density_vpkm", 0.0)),
-                    total_crops,
-                    float(np.mean(compute_ms_vals)) if compute_ms_vals else None,
-                    float(imm_eval["ADE_m"]) if "ADE_m" in imm_eval else None,
-                    float(imm_eval["empirical_coverage"]) if "empirical_coverage" in imm_eval else None,
-                ),
-            )
-            run_id = int(cur.lastrowid)
-            self._conn.executemany(
-                "INSERT INTO frames (run_id, sequence, frame_index, timestamp_s, track_count, encoded_crops, compute_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [(run_id, *r) for r in frame_rows],
-            )
-            self._conn.executemany(
-                "INSERT INTO track_points (run_id, sequence, timestamp_s, track_id, class_id, x_m, y_m, speed_mps, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [(run_id, *r) for r in point_rows],
-            )
-            self._conn.executemany(
-                "INSERT INTO anomalies (run_id, event_id, kind, severity, sequence, start_time_s, end_time_s, peak_value, unit, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [
+        with self._lock:
+            existing = self._conn.execute(
+                "SELECT run_id, run_label, frames_count FROM runs WHERE source_sha256 = ?",
+                (file_sha,),
+            ).fetchone()
+            if existing is not None:
+                return {
+                    "run_id": int(existing["run_id"]),
+                    "run_label": str(existing["run_label"]),
+                    "source_sha256": file_sha,
+                    "frames_count": int(existing["frames_count"]),
+                    "already_ingested": True,
+                }
+            with self._conn:
+                cur = self._conn.execute(
+                    """
+                    INSERT INTO runs (
+                        run_label, source_path, source_sha256, projector, ingested_at_utc,
+                        frames_count, unique_tracks, edie_flow_vph, edie_speed_kmh, edie_density_vpkm,
+                        total_encoded_crops, mean_compute_ms, imm_ade_m, imm_cov90
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
                     (
-                        run_id, int(ev["event_id"]), ev["kind"], ev["severity"], ev["sequence"],
-                        float(ev["start_time_s"]), float(ev["end_time_s"]), float(ev["peak_value"]),
-                        ev["unit"], ev["summary"],
-                    )
-                    for ev in anom_events
-                ],
-            )
-            self._conn.executemany(
-                "INSERT INTO zone_metrics (run_id, zone_name, unique_vehicles, unique_vrus, occupancy_ratio, max_queue_vehicles, mean_vehicle_dwell_s, screenline_crossings_fwd) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                [
-                    (
-                        run_id, zname, int(z["unique_vehicles"]), int(z["unique_vrus"]),
-                        float(z["occupancy_ratio"]), int(z["max_queue_vehicles"]),
-                        float(z["mean_vehicle_dwell_s"]), int(z["screenline_crossings_fwd"]),
-                    )
-                    for zname, z in zone_sum.items()
-                ],
-            )
+                        label, str(src), file_sha, proj_kind, now_utc,
+                        len(frame_rows), len(unique_track_keys),
+                        float(tf.get("mean_flow_vph", 0.0)),
+                        float(tf.get("mean_space_speed_kmh", 0.0)),
+                        float(tf.get("mean_density_vpkm", 0.0)),
+                        total_crops,
+                        float(np.mean(compute_ms_vals)) if compute_ms_vals else None,
+                        float(imm_eval["ADE_m"]) if "ADE_m" in imm_eval else None,
+                        float(imm_eval["empirical_coverage"]) if "empirical_coverage" in imm_eval else None,
+                    ),
+                )
+                run_id = int(cur.lastrowid)
+                self._conn.executemany(
+                    "INSERT INTO frames (run_id, sequence, frame_index, timestamp_s, track_count, encoded_crops, compute_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [(run_id, *r) for r in frame_rows],
+                )
+                self._conn.executemany(
+                    "INSERT INTO track_points (run_id, sequence, timestamp_s, track_id, class_id, x_m, y_m, speed_mps, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [(run_id, *r) for r in point_rows],
+                )
+                self._conn.executemany(
+                    "INSERT INTO anomalies (run_id, event_id, kind, severity, sequence, start_time_s, end_time_s, peak_value, unit, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        (
+                            run_id, int(ev["event_id"]), ev["kind"], ev["severity"], ev["sequence"],
+                            float(ev["start_time_s"]), float(ev["end_time_s"]), float(ev["peak_value"]),
+                            ev["unit"], ev["summary"],
+                        )
+                        for ev in anom_events
+                    ],
+                )
+                self._conn.executemany(
+                    "INSERT INTO zone_metrics (run_id, zone_name, unique_vehicles, unique_vrus, occupancy_ratio, max_queue_vehicles, mean_vehicle_dwell_s, screenline_crossings_fwd) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        (
+                            run_id, zname, int(z["unique_vehicles"]), int(z["unique_vrus"]),
+                            float(z["occupancy_ratio"]), int(z["max_queue_vehicles"]),
+                            float(z["mean_vehicle_dwell_s"]), int(z["screenline_crossings_fwd"]),
+                        )
+                        for zname, z in zone_sum.items()
+                    ],
+                )
 
         return {
             "run_id": run_id,
@@ -328,7 +349,8 @@ class TelemetryStore:
         }
 
     def list_runs(self) -> list[dict[str, Any]]:
-        rows = self._conn.execute("SELECT * FROM runs ORDER BY run_id DESC").fetchall()
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM runs ORDER BY run_id DESC").fetchall()
         return [dict(r) for r in rows]
 
     def record_closed_loop_run(
@@ -344,34 +366,38 @@ class TelemetryStore:
         import hashlib
 
         now_utc = datetime.now(timezone.utc).isoformat()
-        sig = hashlib.sha256(f"{run_label}:{sequence}:{len(frame_rows)}:{len(point_rows)}:{now_utc}".encode("utf-8")).hexdigest()
         unique_tids = {p[1] for p in point_rows}
         total_crops = sum(f[3] for f in frame_rows)
         mean_ms = float(np.mean([f[4] for f in frame_rows])) if frame_rows else 0.0
-        with self._conn:
-            cur = self._conn.execute(
-                """
-                INSERT INTO runs (
-                    run_label, source_path, source_sha256, projector, ingested_at_utc,
-                    frames_count, unique_tracks, edie_flow_vph, edie_speed_kmh, edie_density_vpkm,
-                    total_encoded_crops, mean_compute_ms, imm_ade_m, imm_cov90
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    run_label, f"cosim://{run_label}", sig, projector, now_utc,
-                    len(frame_rows), len(unique_tids), 0.0, 0.0, 0.0,
-                    total_crops, mean_ms, None, None,
-                ),
-            )
-            run_id = int(cur.lastrowid)
-            self._conn.executemany(
-                "INSERT INTO frames (run_id, sequence, frame_index, timestamp_s, track_count, encoded_crops, compute_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [(run_id, sequence, f[0], f[1], f[2], f[3], f[4]) for f in frame_rows],
-            )
-            self._conn.executemany(
-                "INSERT INTO track_points (run_id, sequence, timestamp_s, track_id, class_id, x_m, y_m, speed_mps, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [(run_id, sequence, *p) for p in point_rows],
-            )
+        with self._lock:
+            self._write_seq += 1
+            sig = hashlib.sha256(
+                f"{run_label}:{sequence}:{len(frame_rows)}:{len(point_rows)}:{time.time_ns()}:{self._write_seq}".encode("utf-8")
+            ).hexdigest()
+            with self._conn:
+                cur = self._conn.execute(
+                    """
+                    INSERT INTO runs (
+                        run_label, source_path, source_sha256, projector, ingested_at_utc,
+                        frames_count, unique_tracks, edie_flow_vph, edie_speed_kmh, edie_density_vpkm,
+                        total_encoded_crops, mean_compute_ms, imm_ade_m, imm_cov90
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        run_label, f"cosim://{run_label}", sig, projector, now_utc,
+                        len(frame_rows), len(unique_tids), 0.0, 0.0, 0.0,
+                        total_crops, mean_ms, None, None,
+                    ),
+                )
+                run_id = int(cur.lastrowid)
+                self._conn.executemany(
+                    "INSERT INTO frames (run_id, sequence, frame_index, timestamp_s, track_count, encoded_crops, compute_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [(run_id, sequence, f[0], f[1], f[2], f[3], f[4]) for f in frame_rows],
+                )
+                self._conn.executemany(
+                    "INSERT INTO track_points (run_id, sequence, timestamp_s, track_id, class_id, x_m, y_m, speed_mps, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [(run_id, sequence, *p) for p in point_rows],
+                )
         return run_id
 
     def query_spatial_heatmap(
@@ -393,7 +419,8 @@ class TelemetryStore:
             raise ValueError("class_group must be 'all', 'vehicle', or 'vru'")
 
         sql = "SELECT x_m, y_m, speed_mps, class_id FROM track_points WHERE run_id = ? AND x_m >= ? AND x_m <= ? AND y_m >= ? AND y_m <= ?"
-        rows = self._conn.execute(sql, (int(run_id), float(x_min_m), float(x_max_m), float(y_min_m), float(y_max_m))).fetchall()
+        with self._lock:
+            rows = self._conn.execute(sql, (int(run_id), float(x_min_m), float(x_max_m), float(y_min_m), float(y_max_m))).fetchall()
 
         counts = np.zeros((ny, nx), dtype=np.int32)
         speed_sum = np.zeros((ny, nx), dtype=np.float64)
@@ -451,7 +478,8 @@ class TelemetryStore:
             params.append(float(t_max))
         params.append(max(1, min(1000, int(limit))))
         sql = f"SELECT * FROM anomalies WHERE {' AND '.join(clauses)} ORDER BY start_time_s ASC, event_id ASC LIMIT ?"
-        return [dict(r) for r in self._conn.execute(sql, params).fetchall()]
+        with self._lock:
+            return [dict(r) for r in self._conn.execute(sql, params).fetchall()]
 
     def query_track_profile(
         self,
@@ -461,51 +489,54 @@ class TelemetryStore:
         sequence: str | None = None,
     ) -> list[dict[str, Any]]:
         """Retrieve timestamped metric trajectory and speed profile for a single tracked object."""
-        if sequence:
-            rows = self._conn.execute(
-                "SELECT sequence, timestamp_s, class_id, x_m, y_m, speed_mps, confidence FROM track_points WHERE run_id = ? AND track_id = ? AND sequence = ? ORDER BY timestamp_s ASC",
-                (int(run_id), int(track_id), str(sequence)),
-            ).fetchall()
-        else:
-            rows = self._conn.execute(
-                "SELECT sequence, timestamp_s, class_id, x_m, y_m, speed_mps, confidence FROM track_points WHERE run_id = ? AND track_id = ? ORDER BY sequence ASC, timestamp_s ASC",
-                (int(run_id), int(track_id)),
-            ).fetchall()
+        with self._lock:
+            if sequence:
+                rows = self._conn.execute(
+                    "SELECT sequence, timestamp_s, class_id, x_m, y_m, speed_mps, confidence FROM track_points WHERE run_id = ? AND track_id = ? AND sequence = ? ORDER BY timestamp_s ASC",
+                    (int(run_id), int(track_id), str(sequence)),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT sequence, timestamp_s, class_id, x_m, y_m, speed_mps, confidence FROM track_points WHERE run_id = ? AND track_id = ? ORDER BY sequence ASC, timestamp_s ASC",
+                    (int(run_id), int(track_id)),
+                ).fetchall()
         return [dict(r) for r in rows]
 
     def compare_runs(self, run_ids: list[int] | None = None) -> list[dict[str, Any]]:
         """SQL comparison across stored perception runs joining anomaly totals and zone metrics."""
-        if run_ids:
-            placeholders = ",".join("?" for _ in run_ids)
-            sql = f"""
-                SELECT r.*,
-                       (SELECT COUNT(*) FROM anomalies a WHERE a.run_id = r.run_id) AS total_anomalies,
-                       (SELECT COUNT(*) FROM anomalies a WHERE a.run_id = r.run_id AND a.severity = 'HIGH') AS high_anomalies
-                FROM runs r
-                WHERE r.run_id IN ({placeholders})
-                ORDER BY r.run_id DESC
-            """
-            rows = self._conn.execute(sql, [int(i) for i in run_ids]).fetchall()
-        else:
-            rows = self._conn.execute(
+        with self._lock:
+            if run_ids:
+                placeholders = ",".join("?" for _ in run_ids)
+                sql = f"""
+                    SELECT r.*,
+                           (SELECT COUNT(*) FROM anomalies a WHERE a.run_id = r.run_id) AS total_anomalies,
+                           (SELECT COUNT(*) FROM anomalies a WHERE a.run_id = r.run_id AND a.severity = 'HIGH') AS high_anomalies
+                    FROM runs r
+                    WHERE r.run_id IN ({placeholders})
+                    ORDER BY r.run_id DESC
                 """
-                SELECT r.*,
-                       (SELECT COUNT(*) FROM anomalies a WHERE a.run_id = r.run_id) AS total_anomalies,
-                       (SELECT COUNT(*) FROM anomalies a WHERE a.run_id = r.run_id AND a.severity = 'HIGH') AS high_anomalies
-                FROM runs r
-                ORDER BY r.run_id DESC
-                """
-            ).fetchall()
+                rows = self._conn.execute(sql, [int(i) for i in run_ids]).fetchall()
+            else:
+                rows = self._conn.execute(
+                    """
+                    SELECT r.*,
+                           (SELECT COUNT(*) FROM anomalies a WHERE a.run_id = r.run_id) AS total_anomalies,
+                           (SELECT COUNT(*) FROM anomalies a WHERE a.run_id = r.run_id AND a.severity = 'HIGH') AS high_anomalies
+                    FROM runs r
+                    ORDER BY r.run_id DESC
+                    """
+                ).fetchall()
         return [dict(r) for r in rows]
 
     def export_run_csv(self, run_id: int, output_csv: Path | str) -> dict[str, Any]:
         """Export smoothed metric track points to GIS/pandas-friendly CSV."""
         out = Path(output_csv).resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
-        rows = self._conn.execute(
-            "SELECT sequence, timestamp_s, track_id, class_id, x_m, y_m, speed_mps, confidence FROM track_points WHERE run_id = ? ORDER BY sequence, timestamp_s, track_id",
-            (int(run_id),),
-        ).fetchall()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT sequence, timestamp_s, track_id, class_id, x_m, y_m, speed_mps, confidence FROM track_points WHERE run_id = ? ORDER BY sequence, timestamp_s, track_id",
+                (int(run_id),),
+            ).fetchall()
         with out.open("w", newline="", encoding="utf-8") as fh:
             writer = csv.writer(fh)
             writer.writerow(["sequence", "timestamp_s", "track_id", "class_id", "x_m", "y_m", "speed_mps", "confidence"])

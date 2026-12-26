@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{3D point-cloud registration under dynamic urban clutter: multi-resolution Gaussian voxel NDT vs.\ 3D point-to-point ICP.}
+\label{tab:3d_ndt_icp}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Registration Method & Trans. Error (cm) $\downarrow$ & Rot. Error $\downarrow$ & Conv. ($<0.25$m) $\uparrow$ & Mean Iters \\
+\midrule
+Unaligned Initial Odometry & 213.28 & 12.297$^\circ$ & 0\% & 0.0 \\
+3D Point-to-Point ICP & 34.94 & 0.420$^\circ$ & 0\% & 17.5 \\
+\textbf{Multi-Resolution 3D NDT (Ours)} & 4.29 & 0.442$^\circ$ & 100\% & 41.0 \\
+\bottomrule
+\end{tabular}
+\end{table}

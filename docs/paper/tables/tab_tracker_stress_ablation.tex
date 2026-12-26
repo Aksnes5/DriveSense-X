@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\caption{Controlled 4-regime MOT stress ablation (partial occlusion, ambiguous crossing, dashcam shake, glare clutter).}
+\label{tab:tracker_stress_ablation}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Tracker & Mean MOTA $\uparrow$ & Mean IDF1 $\uparrow$ & Total IDSW $\downarrow$ & Glare FP $\downarrow$ & ReID Crops $\downarrow$ \\
+\midrule
+Single-Threshold SORT (High-Conf Only) & 0.9120 & 0.7685 & 41 & 0 & 0 \\
+ByteTrack (2-Stage Low-Conf Cascade) & 0.9593 & 0.8324 & 39 & 0 & 0 \\
+OC-SORT (Observation-Centric Inertia) & 0.9676 & 0.8657 & 28 & 1 & 0 \\
+BoT-SORT (CMC + Always-On ReID) & 0.9963 & 0.9981 & 0 & 0 & 1,026 \\
+\textbf{DriveSense-X Selective (CMC + On-Demand ReID)} & 0.9935 & 0.9880 & 3 & 0 & 227 \\
+\bottomrule
+\end{tabular}
+\end{table}

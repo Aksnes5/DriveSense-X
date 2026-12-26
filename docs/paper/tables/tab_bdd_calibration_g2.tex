@@ -1,0 +1,18 @@
+\begin{table}[t]
+\centering
+\caption{Zero-retraining analytical weighted-BCE prior-shift correction ($z_{\mathrm{corr}} = z_w - \log w$) across 6 paired RTX A6000 BDD100K arms (6/6 PASS).}
+\label{tab:bdd_calibration_g2}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Paired Model \& Scheduler & Raw HOTA & Calibrated HOTA & $\Delta$HUMAN $\uparrow$ & $\Delta$VEH $\uparrow$ & p95 Latency (ms) \\
+\midrule
+D1-BCE (Full) & 0.1677 & \textbf{0.1820} & +0.0143 & +0.0069 & 42.5 $\to$ 42.3 \\
+D1-BCE (Selective) & 0.1252 & \textbf{0.1798} & +0.0545 & +0.0753 & 38.8 $\to$ 28.5 \\
+D1-Rank (Full) & 0.1598 & \textbf{0.1768} & +0.0170 & +0.0058 & 42.7 $\to$ 42.3 \\
+D1-Rank (Selective) & 0.1242 & \textbf{0.1586} & +0.0344 & +0.0564 & 39.9 $\to$ 33.4 \\
+V2-Window (Full) & 0.1657 & \textbf{0.1832} & +0.0175 & +0.0151 & 44.9 $\to$ 43.0 \\
+V2-Window (Selective) & 0.1673 & \textbf{0.1843} & +0.0170 & +0.0152 & 32.9 $\to$ 29.4 \\
+\bottomrule
+\end{tabular}
+\end{table}

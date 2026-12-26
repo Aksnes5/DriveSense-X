@@ -1,19 +1,15 @@
-"""Unified Modular Closed-Loop Co-Simulation Engine coupling Perception, V2X Security, Fusion, Planning, & ITS."""
+"""End-to-end 5-layer autonomous driving & cooperative corridor integration simulator."""
 
-from .closed_loop_engine import (
-    CoSimConfig,
-    benchmark_closed_loop_full_stack,
-    render_closed_loop_cosim_gif,
-    run_closed_loop_episode,
-)
-from .integrated_smart_corridor_nexus import (
-    run_integrated_smart_corridor_nexus,
+from .ad_corridor_integration import (
+    CorridorIntegrationConfig,
+    benchmark_ad_corridor_integration,
+    render_ad_corridor_e2e_gif,
+    run_ad_corridor_episode,
 )
 
 __all__ = [
-    "CoSimConfig",
-    "benchmark_closed_loop_full_stack",
-    "render_closed_loop_cosim_gif",
-    "run_closed_loop_episode",
-    "run_integrated_smart_corridor_nexus",
+    "CorridorIntegrationConfig",
+    "benchmark_ad_corridor_integration",
+    "render_ad_corridor_e2e_gif",
+    "run_ad_corridor_episode",
 ]

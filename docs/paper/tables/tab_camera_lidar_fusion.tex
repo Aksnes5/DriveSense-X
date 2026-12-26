@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{3D Camera--LiDAR frustum Hungarian fusion vs.\ single-modality baselines across near (0--20\,m) and far (35--55\,m) road ranges.}
+\label{tab:camera_lidar_fusion}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Modality & Recall $\uparrow$ & Semantic Acc. $\uparrow$ & Overall Err (m) $\downarrow$ & Near Err (m) $\downarrow$ & Far Err (m) \\
+\midrule
+Camera-Only Monocular BEV & 94.3\% & 100.0\% & 1.94 & 1.49 & 2.83 \\
+LiDAR-Only 3D L-Shape OBB & 71.4\% & 60.0\% & 0.19 & 0.10 & -- \\
+\textbf{Calibrated Camera--LiDAR Fusion (Ours)} & 94.3\% & 100.0\% & 0.66 & 0.10 & 2.83 \\
+\bottomrule
+\end{tabular}
+\end{table}
