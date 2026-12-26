@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{2D multi-agent V2X Bayesian log-odds occupancy mapping with Bresenham raycasting across 6 bus-occluded intersection scenes.}
+\label{tab:sparse_v2x_ogm}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Mapping Mode & Drivable IoU $\uparrow$ & Brier $\downarrow$ & Shadow Ent. (bits) $\downarrow$ & Occl. VRU $\uparrow$ & Payload (kB) $\downarrow$ \\
+\midrule
+ego\_lidar\_only & 0.4774 & 0.1414 & 1.0000 & 0\% & 0.00 \\
+full\_dense\_v2x\_grid & 0.9831 & 0.0256 & 0.2772 & 100\% & 10.31 \\
+sparse\_logodds\_v2x\_ours & 0.9793 & 0.0270 & 0.2774 & 100\% & 4.07 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -53,7 +53,8 @@ def test_research_artifact_auditor_and_offline_html_dossier(tmp_path: Path):
     assert audit["latex_table_issues"] == []
     assert audit["latex_tables_count"] >= 20
     assert audit["png_figures_count"] >= 20
-    assert len(audit["paired_significance_audit"]["comparisons"]) == 4
+    assert len(audit["paired_significance_audit"]["comparisons"]) >= 12
+    assert all(c["statistically_favorable_ci"] for c in audit["paired_significance_audit"]["comparisons"])
 
     out_html = tmp_path / "offline_dossier.html"
     dos = export_offline_html_dossier(REPO_ROOT, output_html=out_html)

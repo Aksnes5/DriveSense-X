@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{4D non-convex arterial signal + GLOSA controller auto-tuning under a 34-evaluation budget (6 seeds; Mat\'ern-5/2 GP posterior 95\% CI coverage $98.3\%$).}
+\label{tab:gp_bayesian_opt}
+\small
+\begin{tabular}{lccc}
+\toprule
+Black-Box Optimizer & Mean Best Cost $\downarrow$ & Std Cost $\downarrow$ & Simple Regret $\downarrow$ \\
+\midrule
+random\_search & 30.757 & 5.131 & 10.818 \\
+latin\_hypercube & 32.487 & 6.547 & 12.548 \\
+gp\_ucb & 20.764 & 0.651 & 0.825 \\
+gp\_ei & 20.028 & 0.058 & 0.089 \\
+\bottomrule
+\end{tabular}
+\end{table}

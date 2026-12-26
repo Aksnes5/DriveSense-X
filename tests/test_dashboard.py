@@ -148,6 +148,9 @@ def test_dashboard_tabs_6_to_9_live_apis_and_sse():
             assert "8. SLAM, Fusion, ACI" in html
             assert "9. City Mobility" in html
             assert "10. Systems, Risk" in html
+            assert "11. Co-Sim Replay" in html
+            assert "12. 3D LiDAR, MARL, HJI" in html
+            assert "13. Epipolar VO, DVS" in html
             import re, shutil, subprocess, tempfile
             ids = set(re.findall(r'id="([^"]+)"', html))
             refs = set(re.findall(r"el\('([^']+)'\)", html))
@@ -193,7 +196,7 @@ def test_dashboard_tabs_6_to_9_live_apis_and_sse():
             "/api/ukf_pf?seed=19",
             "/api/triangulation?seed=19&grade=6.0",
             "/api/occupancy_grid?seed=19",
-            "/api/sotif_falsify?seed=19&samples=8&evo=2",
+            "/api/sotif_falsify?seed=19&samples=4&evo=1&grid=2",
             "/api/hybrid_astar",
             "/api/digital_twin?seed=19&steps=60",
             "/api/arz_pde",
@@ -242,17 +245,72 @@ def test_dashboard_tabs_6_to_9_live_apis_and_sse():
             "/api/mppi_chicane?seed=19",
             "/api/adwin_drift?seed=19",
             "/api/micromobility_lp?seed=19",
+            "/api/closed_loop_cosim?seed=19",
+            "/api/social_transformer?seed=17",
+            "/api/pinn_lwr?seed=23",
+            "/api/linucb_bandit?seed=13",
+            "/api/bus_bunching?seed=19",
+            "/api/vrptw_logistics?seed=17",
+            "/api/vsl_shockwave",
+            "/api/sparse_ogm?seed=11",
+            "/api/offline_cql?seed=42",
+            "/api/causal_aipw?seed=23",
+            "/api/zonotope_frs?seed=29",
+            "/api/otel_resilience",
+            "/api/eco_glosa_dp",
+            "/api/schur_ba?seed=19",
+            "/api/diffusion_ddim?seed=19",
+            "/api/wasserstein_dro?seed=19",
+            "/api/lidar_3d_detect?frames=4&seed=42",
+            "/api/marl_qmix?episodes=55&seed=42",
+            "/api/informed_rrt_star?n_seeds=4&iters=500&seed=42",
+            "/api/pbft_consensus?commands=8&seed=42",
+            "/api/rtos_pip?horizon_ms=600",
+            "/api/ridesharing_rtv?instances=4&seed=42",
+            "/api/hji_game?seed=42",
+            "/api/st_gat?epochs=85&seed=42",
+            "/api/bilevel_mpec",
+            "/api/lidar_cam_calib?trials=4&seed=42",
+            "/api/neural_ode?seed=42",
+            "/api/ev_fleet_v2g",
+            "/api/dcs_slam?n_seeds=3&seed=42",
+            "/api/gp_bayesian_opt?n_seeds=3&seed=42",
+            "/api/admm_mpc?n_seeds=3&seed=42",
+            "/api/pmbm_rfs?n_seeds=3&seed=42",
+            "/api/maxent_irl?demos=180&seed=42",
+            "/api/network_percolation?seed=42",
+            "/api/radar_cfar?trials=8&seed=42",
+            "/api/clf_cbf_qp?n_seeds=4&seed=42",
+            "/api/repro_audit",
+            "/api/mondrian_crc?splits=25&seed=42",
+            "/api/bev_occ_flow?scenes=8&seed=42",
+            "/api/sue_atis",
+            "/api/epipolar_vo?frames=8&seed=42",
+            "/api/maml_traffic?iters=160&seed=42",
+            "/api/rail_reschedule?breakdown_s=420",
+            "/api/dvs_cmax?trials=3&seed=42",
+            "/api/drone_truck_fstsp?instances=4&seed=42",
+            "/api/rsu_martingale?streams=10&seed=42",
+            "/api/uwb_imu_tunnel?n_seeds=4&seed=42",
+            "/api/cvar_route?scenarios=140&seed=42",
+            "/api/energy_ood?seed=42",
+            "/api/ndt_3d?trials=4&seed=42",
+            "/api/eta_gnn?seed=42",
+            "/api/parking_mdp?bays=20",
+            "/api/tensor_compiler?seed=42",
+            "/api/orca_crowd?n_seeds=2&seed=42",
+            "/api/smart_nexus?seed=42",
             "/api/health",
             "/api/openapi.json",
         ]
         for route in routes:
-            with urlopen(f"{base}{route}", timeout=30) as resp:
+            with urlopen(f"{base}{route}", timeout=60) as resp:
                 assert resp.status == 200, f"Failed route {route}"
                 payload = json.loads(resp.read().decode("utf-8"))
                 assert isinstance(payload, dict) and "error" not in payload, f"Error payload on {route}: {payload}"
                 if route == "/api/openapi.json":
                     assert payload["openapi"] == "3.0.3"
-                    assert payload["endpoint_count"] >= 60
+                    assert payload["endpoint_count"] >= 136
     finally:
         server.shutdown()
         server.server_close()

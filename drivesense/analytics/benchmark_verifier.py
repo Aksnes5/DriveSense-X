@@ -73,13 +73,23 @@ def audit_research_artifacts(repo_root: str | Path) -> dict[str, Any]:
 
     fig_digests = [{"file": fp.name, "bytes": fp.stat().st_size, "sha256_16": _sha256_file(fp)[:16]} for fp in png_figs + gif_figs]
 
-    # Run live multi-seed paired statistical significance audit across 6 flagship cross-disciplinary claims
-    from ..cooperation import benchmark_distributed_consensus_ci, benchmark_hmm_map_matching
+    # Run live multi-seed paired statistical significance audit across 8 flagship cross-disciplinary claims
+    from ..cooperation import (
+        benchmark_distributed_consensus_ci,
+        benchmark_hmm_map_matching,
+        run_radar_cfar_doppler_benchmark,
+        run_robust_dcs_slam_benchmark,
+    )
     from ..planning import AIMConfig, benchmark_cooperative_aim_cbs, benchmark_ilqr_closed_loop_disturbance
     from ..smart_transport import (
+        benchmark_bus_bunching_control,
         benchmark_ctm_enkf_incident_assimilation,
         benchmark_dynamic_od_estimation,
+        run_admm_distributed_mpc_benchmark,
+        run_ridesharing_rtv_ilp_benchmark,
     )
+    from .causal_policy_evaluator import estimate_crossfitted_aipw, generate_confounded_its_panel
+    import numpy as np
 
     seeds = (19, 31, 47, 61, 73, 89)
     ctm_open, ctm_v2i = [], []
@@ -88,6 +98,8 @@ def audit_research_artifacts(repo_root: str | Path) -> dict[str, Any]:
     od_prior, od_ipf = [], []
     dci_iso, dci_ours = [], []
     ilqr_ol, ilqr_cl = [], []
+    bus_unc, bus_dag = [], []
+    aipw_naive_err, aipw_dr_err = [], []
     for sd in seeds:
         c = {r["mode"]: r for r in benchmark_ctm_enkf_incident_assimilation(seeds=(sd,))["summary"]}
         ctm_open.append(c["open_loop_ctm"]["corridor_density_rmse_vpkm_mean"])
@@ -113,6 +125,22 @@ def audit_research_artifacts(repo_root: str | Path) -> dict[str, Any]:
         ilqr_ol.append(q["open_loop_playback"]["lateral_tracking_rmse_m"])
         ilqr_cl.append(q["ilqr_riccati_feedback_ours"]["lateral_tracking_rmse_m"])
 
+        bb = {r["controller"]: r for r in benchmark_bus_bunching_control(seeds=(sd,))["summary"]}
+        bus_unc.append(bb["uncontrolled_bus_loop"]["mean_pax_wait_s_mean"])
+        bus_dag.append(bb["daganzo_coop_headway_ours"]["mean_pax_wait_s_mean"])
+
+        pnl = generate_confounded_its_panel(seed=sd)
+        n_est = float(np.mean(pnl.y_post_mean[pnl.treated > 0.5]) - np.mean(pnl.y_post_mean[pnl.treated <= 0.5]))
+        dr_r = estimate_crossfitted_aipw(pnl.covariates, pnl.treated, pnl.y_post_mean, seed=sd)
+        aipw_naive_err.append(abs(n_est - pnl.true_ate))
+        aipw_dr_err.append(abs(dr_r["aipw_ate"] - pnl.true_ate))
+
+    # Additional 4 paired multi-seed claims across SLAM, Distributed MPC, Ridesharing MILP & 4D Radar
+    dcs_res = run_robust_dcs_slam_benchmark(n_seeds=6, false_loop_ratio=0.25, seed=42)
+    admm_res = run_admm_distributed_mpc_benchmark(n_seeds=6, seed=42)
+    rtv_res = run_ridesharing_rtv_ilp_benchmark(n_instances=6, seed=42)
+    rad_res = run_radar_cfar_doppler_benchmark(n_trials=8, seed=42)
+
     sig_suite = run_paired_comparison_suite([
         {"name": "CTM-EnKF (V2I vs Open-Loop)", "metric": "Density RMSE (veh/km)", "baseline": ctm_open, "treatment": ctm_v2i, "higher_is_better": False},
         {"name": "HMM Map Matching (Heading-HMM vs Nearest)", "metric": "Link Accuracy", "baseline": hmm_naive, "treatment": hmm_ours, "higher_is_better": True},
@@ -120,6 +148,12 @@ def audit_research_artifacts(repo_root: str | Path) -> dict[str, Any]:
         {"name": "Dynamic OD Recovery (Bregman IPF vs Prior)", "metric": "OD RMSE (veh/h)", "baseline": od_prior, "treatment": od_ipf, "higher_is_better": False},
         {"name": "Distributed 6-RSU Consensus CI vs Isolated", "metric": "Occluded RMSE (m)", "baseline": dci_iso, "treatment": dci_ours, "higher_is_better": False},
         {"name": "Bicycle iLQR Riccati Feedback vs Open-Loop", "metric": "Lateral RMSE (m)", "baseline": ilqr_ol, "treatment": ilqr_cl, "higher_is_better": False},
+        {"name": "Daganzo Bus Headway Control vs Uncontrolled", "metric": "Mean Pax Wait (s)", "baseline": bus_unc, "treatment": bus_dag, "higher_is_better": False},
+        {"name": "Causal Cross-Fitted AIPW vs Naive Estimator", "metric": "ATE Abs Error (s)", "baseline": aipw_naive_err, "treatment": aipw_dr_err, "higher_is_better": False},
+        {"name": "Sparse GNC-DCS SLAM vs Non-Robust L2 (25% False Loops)", "metric": "ATE RMSE (m)", "baseline": dcs_res["methods"]["l2_pose_graph_nonrobust"]["per_seed_ate_m"], "treatment": dcs_res["methods"]["sparse_dcs_robust_slam"]["per_seed_ate_m"], "higher_is_better": False},
+        {"name": "Consensus ADMM Distributed MPC vs Myopic Local", "metric": "Corridor Cost", "baseline": admm_res["controllers"]["myopic_local_mpc"]["per_seed_costs"], "treatment": admm_res["controllers"]["admm_distributed_mpc"]["per_seed_costs"], "higher_is_better": False},
+        {"name": "High-Capacity RTV-ILP Pooling vs Greedy Pool", "metric": "VKT / Pax (km)", "baseline": rtv_res["methods"]["greedy_pool_c3"]["per_instance_vkt_per_pax"], "treatment": rtv_res["methods"]["rtv_ilp_c3"]["per_instance_vkt_per_pax"], "higher_is_better": False},
+        {"name": "4D Radar RANSAC Doppler Ego-Vel vs OLS", "metric": "Vel Error (m/s)", "baseline": rad_res["doppler_ego_velocity"]["per_trial_ols_err_mps"], "treatment": rad_res["doppler_ego_velocity"]["per_trial_ransac_err_mps"], "higher_is_better": False},
     ])
 
     return {

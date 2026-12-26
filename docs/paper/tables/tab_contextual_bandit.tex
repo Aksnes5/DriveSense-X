@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\caption{Online contextual V2X/perception scheduling over $T=700$ frames comparing Random, Static Heuristic, Thompson Sampling, and Sherman-Morrison LinUCB.}
+\label{tab:contextual_bandit}
+\small
+\begin{tabular}{lccc}
+\toprule
+Bandit Policy & Cum. Regret $\downarrow$ & Oracle Utility \% $\uparrow$ & Late Optimal Arm \% $\uparrow$ \\
+\midrule
+uniform\_random & 222.44 & 68.00\% & 25.0\% \\
+static\_best\_fixed\_arm & 48.76 & 92.99\% & 62.2\% \\
+eps\_greedy\_linear & 50.82 & 92.69\% & 80.0\% \\
+thompson\_sampling\_linear\_ours & 18.87 & 97.29\% & 84.6\% \\
+linucb\_sherman\_morrison\_ours & 13.35 & 98.08\% & 85.3\% \\
+\bottomrule
+\end{tabular}
+\end{table}

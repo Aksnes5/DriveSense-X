@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Continuous-time Neural ODE (exact RK4 adjoint backprop err $6.2\times 10^{-9}$) vs. Discrete ResNet on irregular C-V2X probe intervals and OOD 2$\times$ packet-dropout gaps.}
+\label{tab:neural_ode_probes}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Dynamics Surrogate & ID Gap RMSE (m) $\downarrow$ & ID Vel (m/s) $\downarrow$ & OOD 2$\times$ Gap (m) $\downarrow$ & OOD 2$\times$ Vel (m/s) $\downarrow$ \\
+\midrule
+constant\_velocity & 0.3048 & 0.5867 & 1.2316 & 1.4652 \\
+discrete\_resnet & 0.8081 & 0.3043 & 1.9172 & 0.7997 \\
+neural\_ode\_rk4 & 0.0608 & 0.1677 & 0.3243 & 0.3325 \\
+\bottomrule
+\end{tabular}
+\end{table}

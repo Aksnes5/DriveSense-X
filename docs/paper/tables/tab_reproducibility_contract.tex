@@ -1,0 +1,18 @@
+\begin{table}[t]
+\centering
+\caption{Cross-pillar bit-exact SHA-256 determinism verification, finite-numeric integrity, and real-time CPU latency audit across core DriveSense-X engines.}
+\label{tab:reproducibility_contract}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Audited Subsystem & Canonical SHA-256 & Bit-Exact & Latency (ms) & Rate (Hz) \\
+\midrule
+lidar\_3d\_ransac\_lshape & \texttt{20091d71b95b81fd} & Yes & 181.51 & 5.5 \\
+pbft\_rsu\_consensus & \texttt{bbd1f778c0e4ce7f} & Yes & 7.48 & 133.8 \\
+rtos\_exact\_rta\_pip & \texttt{63e59c0a88bea895} & Yes & 3.16 & 316.6 \\
+radar\_os\_cfar\_doppler & \texttt{6a4721390f30f3cd} & Yes & 19.16 & 52.2 \\
+clf\_cbf\_qp\_navigation & \texttt{44385f76fd04cc21} & Yes & 427.33 & 2.3 \\
+ev\_fleet\_v2g\_lp & \texttt{e2dc0dc25a31f23f} & Yes & 20.47 & 48.9 \\
+\bottomrule
+\end{tabular}
+\end{table}

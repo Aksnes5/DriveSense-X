@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Finite-sample Conformal Risk Control ($\alpha=5\%$ FNR target, 40 calibration/test splits, 12\% VRU prevalence): Pooled Marginal CRC under-covers VRUs ($36.2\%$ FNR) while Mondrian CRC guarantees $\le 5\%$ per group.}
+\label{tab:mondrian_crc_safety}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Calibration Scheme & VRU FNR $\downarrow$ & Veh FNR & Overall FNR & VRU Thresh & VRU $\le \alpha$ \\
+\midrule
+fixed\_thresh\_05 & 18.08\% & 0.12\% & 2.29\% & 0.500 & No \\
+pooled\_marginal\_crc & 36.20\% & 0.79\% & 5.08\% & 0.640 & No \\
+mondrian\_group\_crc & 4.74\% & 5.07\% & 5.02\% & 0.303 & Yes \\
+\bottomrule
+\end{tabular}
+\end{table}

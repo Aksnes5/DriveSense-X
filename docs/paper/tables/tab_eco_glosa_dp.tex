@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{1.8\,km 3-signal uncoordinated urban arterial across 8 entry phases: Human Stop-and-Go vs. Myopic GLOSA vs. Exact Space-Time-Speed Bellman DP.}
+\label{tab:eco_glosa_dp}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Eco Controller & EV Energy (Wh) $\downarrow$ & ICE CO$_2$ (g) $\downarrow$ & Time (s) & Red Stops $\downarrow$ & Idle (s) $\downarrow$ \\
+\midrule
+human\_cruise\_stop\_go & 305.41 & 411.4 & 169.8 & 1.62 & 37.6 \\
+myopic\_single\_signal\_glosa & 243.20 & 341.6 & 158.4 & 0.12 & 0.0 \\
+bellman\_dp\_eco\_glosa\_ours & 188.34 & 307.6 & 175.6 & 0.00 & 0.0 \\
+\bottomrule
+\end{tabular}
+\end{table}

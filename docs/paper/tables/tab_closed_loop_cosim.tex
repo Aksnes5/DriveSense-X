@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Unified closed-loop co-simulation coupling IPM projection, signed binary ETSI CPM, PKI+MBD, Covariance Intersection, ADWIN, CBF-QP, and STL.}
+\label{tab:closed_loop_cosim}
+\small
+\begin{tabular}{lccccc}
+\toprule
+System Stack & Coll.-Free $\uparrow$ & Min VRU (m) $\uparrow$ & STL $\rho$ (m) $\uparrow$ & Phantom Brk $\downarrow$ & Jerk (m/s$^3$) $\downarrow$ \\
+\midrule
+ego\_only\_unshielded & 0\% & 1.75 & -1.45 & 0.0 & 1.91 \\
+v2i\_unsecured\_under\_spoof & 100\% & 3.76 & +0.56 & 9.0 & 6.12 \\
+drivesense\_full\_stack\_ours & 100\% & 3.73 & +0.53 & 0.0 & 2.40 \\
+\bottomrule
+\end{tabular}
+\end{table}

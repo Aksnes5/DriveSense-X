@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\caption{CTDE Multi-Agent Reinforcement Learning on a 2$\times$2 coupled signalized grid (10 held-out seeds; exact QMIX IGM monotonicity $100\%$, conservation residual $<10^{-12}$).}
+\label{tab:marl_qmix_grid}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Signal Controller & Mean Queue (veh) $\downarrow$ & Exit Throughput $\uparrow$ & Spillbacks $\downarrow$ & Return $\uparrow$ \\
+\midrule
+fixed\_time & 24.71 & 501.0 & 0.0 & -28.20 \\
+max\_pressure & 22.83 & 501.3 & 0.0 & -23.74 \\
+iql & 188.82 & 130.3 & 118.0 & -2663.26 \\
+vdn & 31.15 & 486.6 & 0.0 & -55.24 \\
+qmix & 19.14 & 505.9 & 0.0 & -11.88 \\
+\bottomrule
+\end{tabular}
+\end{table}

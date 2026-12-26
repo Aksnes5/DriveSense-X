@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Exact Rockafellar-Uryasev CVaR-90\% Stochastic Shortest Path MILP on 16-node correlated-incident network (400 held-out OOS scenarios): cuts tail CVaR-90\% by 38.9\% and boosts on-time reliability from 87.3\% to 99.5\%.}
+\label{tab:cvar_stochastic_routing}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Routing Policy & OOS Mean (min) & VaR$_{90}$ (min) & CVaR$_{90}$ (min) $\downarrow$ & On-Time $\uparrow$ \\
+\midrule
+expected\_time\_dijkstra & 16.737 & 30.793 & 34.826 & 87.25\% \\
+cvar90\_risk\_bounded\_milp & 19.184 & 20.687 & 21.264 & 99.50\% \\
+minimax\_worst\_case\_milp & 19.560 & 20.894 & 21.406 & 99.75\% \\
+\bottomrule
+\end{tabular}
+\end{table}

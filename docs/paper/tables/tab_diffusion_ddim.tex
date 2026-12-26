@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Bimodal urban obstacle-bypass motion generation (40 test scenes, $K=12$ samples): Unimodal MSE vs. 40-Step DDPM vs. 10-Step Guided DDIM.}
+\label{tab:diffusion_ddim}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Motion Generator & Coll. Rate $\downarrow$ & Bimodal minADE (m) $\downarrow$ & Mode Cov. $\uparrow$ & Sample (ms/scene) $\downarrow$ \\
+\midrule
+unimodal\_mse\_regression & 100.0\% & 1.365 & 0.0\% & 0.05 \\
+unconditional\_ddpm\_40step & 6.7\% & 0.111 & 100.0\% & 2.14 \\
+guided\_ddim\_10step\_ours & 0.0\% & 0.156 & 100.0\% & 0.59 \\
+\bottomrule
+\end{tabular}
+\end{table}

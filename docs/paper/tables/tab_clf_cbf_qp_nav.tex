@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{6-obstacle dynamic urban plaza navigation (8 seeds): Pure CLF vs. Artificial Potential Field (APF) vs. Multi-Obstacle CLF-CBF-QP forward-invariant safety shield.}
+\label{tab:clf_cbf_qp_nav}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Navigation Controller & Coll-Free $\uparrow$ & Goal Reach $\uparrow$ & Safe Success $\uparrow$ & Min Clearance (m) $\uparrow$ \\
+\midrule
+pure\_clf & 0\% & 100\% & 0\% & -2.209 \\
+apf\_potential & 100\% & 25\% & 25\% & +0.421 \\
+clf\_cbf\_qp & 100\% & 100\% & 100\% & +0.251 \\
+\bottomrule
+\end{tabular}
+\end{table}

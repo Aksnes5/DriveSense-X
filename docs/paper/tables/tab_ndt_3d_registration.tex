@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{3D urban street-canyon LiDAR registration under large drift ($2.15$\,m, $12^\circ$) and 18\% dynamic vehicle clutter (FD err $3.9\times 10^{-8}$): Coarse-to-Fine 3D NDT achieves 100\% convergence and cuts translation error by 86.5\% vs. ICP.}
+\label{tab:ndt_3d_registration}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Registration Method & Trans Err (m) $\downarrow$ & Rot Err ($^\circ$) $\downarrow$ & Conv $<0.25$m $\uparrow$ & Mean Iters \\
+\midrule
+unaligned\_init & 2.1538 & 11.9627 & 0\% & 0.0 \\
+point\_to\_point\_icp\_3d & 0.3486 & 0.4422 & 0\% & 17.6 \\
+multires\_3d\_ndt\_se3 & 0.0471 & 0.3875 & 100\% & 38.1 \\
+\bottomrule
+\end{tabular}
+\end{table}

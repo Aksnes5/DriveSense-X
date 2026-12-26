@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{3D LiDAR detection on sloped urban corridors (RANSAC ground F1 $0.994$ vs. flat-z $0.755$, KD-Tree DBSCAN clutter rejection $98.7\%$): AABB vs. PCA OBB vs. Zhang L-Shape OBB.}
+\label{tab:lidar_3d_lshape}
+\small
+\begin{tabular}{lccccc}
+\toprule
+3D Box Fitter & 3D IoU $\uparrow$ & BEV IoU $\uparrow$ & Yaw Err $\downarrow$ & F1$_{3D}@0.5$ $\uparrow$ & AP$_{3D}@0.5$ $\uparrow$ \\
+\midrule
+aabb & 0.3990 & 0.4204 & 45.31$^\circ$ & 0.0809 & 0.0098 \\
+pca\_obb & 0.4338 & 0.4636 & 17.10$^\circ$ & 0.3014 & 0.1202 \\
+lshape\_obb & 0.6215 & 0.6705 & 6.65$^\circ$ & 0.6225 & 0.4821 \\
+\bottomrule
+\end{tabular}
+\end{table}

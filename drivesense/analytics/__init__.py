@@ -63,6 +63,27 @@ from .visualizer import (
     render_cooperative_v2i_gif,
     render_tracks_bev_gif,
 )
+from .deterministic_replay_and_contract_validator import (
+    audit_bit_exact_determinism,
+    audit_openapi_route_contracts,
+    canonical_sha256,
+    run_reproducibility_and_contract_audit,
+    validate_finite_json_tree,
+)
+from .conformal_telemetry_anomaly_guard import (
+    build_rsu_grid_graph,
+    conformal_p_value,
+    run_conformal_martingale_guard,
+    run_conformal_telemetry_anomaly_benchmark,
+)
+from .tensor_compiler_operator_fusion import (
+    GraphOp,
+    apply_operator_fusion_pass,
+    build_perception_backbone_dag,
+    compute_liveness_and_pack_arena,
+    run_tensor_compiler_fusion_benchmark,
+    verify_conv_bn_relu_algebraic_fusion,
+)
 
 __all__ = [
     "AnomalyEvent",
@@ -108,4 +129,19 @@ __all__ = [
     "run_unified_digital_twin_pipeline",
     "simulate_edge_gateway_workload",
     "stream_tracks_jsonl_events",
+    "audit_bit_exact_determinism",
+    "audit_openapi_route_contracts",
+    "canonical_sha256",
+    "run_reproducibility_and_contract_audit",
+    "validate_finite_json_tree",
+    "build_rsu_grid_graph",
+    "conformal_p_value",
+    "run_conformal_martingale_guard",
+    "run_conformal_telemetry_anomaly_benchmark",
+    "GraphOp",
+    "apply_operator_fusion_pass",
+    "build_perception_backbone_dag",
+    "compute_liveness_and_pack_arena",
+    "run_tensor_compiler_fusion_benchmark",
+    "verify_conv_bn_relu_algebraic_fusion",
 ]

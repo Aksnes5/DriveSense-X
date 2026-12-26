@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{18-segment multi-hop urban arterial ETA prediction (exact backprop FD err $1.5\times 10^{-8}$): Coupled Supersegment Road-Graph GNN cuts Route MAE by 65.4\% vs. Isolated Link MLP and 89.8\% vs. Additive BPR.}
+\label{tab:supersegment_eta_gnn}
+\small
+\begin{tabular}{lcccc}
+\toprule
+ETA Predictor & Route MAE (s) $\downarrow$ & RMSE (s) $\downarrow$ & MAPE (\%) $\downarrow$ & Spillback MAE (s) \\
+\midrule
+additive\_local\_bpr & 119.62 & 129.22 & 28.45\% & 130.55 \\
+isolated\_link\_mlp & 35.16 & 45.14 & 8.42\% & 41.59 \\
+supersegment\_road\_gnn & 12.15 & 15.83 & 3.00\% & 15.14 \\
+\bottomrule
+\end{tabular}
+\end{table}

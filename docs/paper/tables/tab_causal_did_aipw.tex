@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Confounded municipal V2I deployment panel (360 intersections, 5 seeds): Naive Simpson's paradox vs. IPW, Two-Way FE DiD, and Cross-Fitted AIPW.}
+\label{tab:causal_did_aipw}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Causal Estimator & Estimand & Est. $\hat{\tau}$ (s) & True $\tau$ (s) & MAE (s) $\downarrow$ & Wrong Sign \\
+\midrule
+naive\_post\_difference & ATE & +2.15 & -14.11 & 16.26 & Yes \\
+ipw\_hajek\_propensity & ATE & -14.00 & -14.11 & 0.56 & No \\
+did\_two\_way\_fixed\_effects & ATT & -15.98 & -16.07 & 0.17 & No \\
+doubly\_robust\_aipw\_ours & ATE & -14.11 & -14.11 & 0.12 & No \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Permutation-equivariant Social Self-Attention Trajectory Transformer trained with exact hand-derived backpropagation and AdamW.}
+\label{tab:social_transformer}
+\small
+\begin{tabular}{lccc}
+\toprule
+Forecaster & ADE (m) $\downarrow$ & FDE (m) $\downarrow$ & Heteroscedastic NLL $\downarrow$ \\
+\midrule
+constant\_velocity & 2.405 & 5.441 & 1.472 \\
+non\_social\_ego\_mlp & 1.474 & 3.307 & 0.670 \\
+social\_attention\_transformer\_ours & 0.271 & 0.528 & 0.379 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Alonso-Mora Request-Trip-Vehicle (RTV) Shareability Graph and exact HiGHS MILP for high-capacity urban pooling (8 instances, 34 requests, 14 vans, 100\% SLA compliance).}
+\label{tab:ridesharing_rtv_ilp}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Dispatch Algorithm & Service Rate $\uparrow$ & Occupancy $\uparrow$ & VKT/Pax (km) $\downarrow$ & Wait (s) & Solver (ms) \\
+\midrule
+single\_rider\_c1 & 40.1\% & 1.00 & 6.255 & 116.7 & 12.9 \\
+greedy\_pool\_c3 & 78.7\% & 2.04 & 5.260 & 192.3 & 8.3 \\
+rtv\_ilp\_c3 & 88.2\% & 2.31 & 4.412 & 180.5 & 54.7 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -2,7 +2,8 @@
 
 [![Python 3.10–3.13](https://img.shields.io/badge/Python-3.10--3.13-blue.svg)](#quick-start)
 [![BDD100K MOT](https://img.shields.io/badge/Benchmark-BDD100K%20MOT%20(100%20Dev%20Seqs)-009E73.svg)](#verified-rtx-a6000-empirical-results)
-[![Tests](https://img.shields.io/badge/Tests-725%20Passed-0072B2.svg)](#quick-start)
+[![Tests](https://img.shields.io/badge/Tests-885%20Passed%20(%2B18%20Subtests)-0072B2.svg)](#quick-start)
+[![API](https://img.shields.io/badge/OpenAPI%203.0.3-138%20REST%20%2B%20SSE%20Endpoints-10B981.svg)](#core-system-engineering--algorithmic-modules-v3-full-stack)
 [![Reproducibility](https://img.shields.io/badge/Audit-SHA--256%20Pinned%20%26%20Split--Sealed-E69F00.svg)](#scientific-rigor--split-governance)
 
 **DriveSense-X** is a reproducible, end-to-end research framework studying **when visual appearance computation actually improves road multi-object tracking (MOT)** and **how calibrated uncertainty can jointly govern occlusion recovery and on-demand visual computation under real-time budgets**.
@@ -84,39 +85,51 @@ All numbers below are measured on **real BDD100K MOT data** (100 locked developm
 
 ## Core System Engineering & Algorithmic Modules (V3 Full Stack)
 
-Beyond single-camera BDD100K MOT, DriveSense-X implements an integrated, zero-oracle perception → probabilistic forecasting → real-time control → road intelligence stack (all tested on CPU and wired into the CLI and offline 5-tab interactive workbench):
+Beyond single-camera BDD100K MOT, DriveSense-X implements an integrated, zero-oracle perception → 3D LiDAR/Radar/DVS/Epipolar VO/NDT/UWB-IMU/SLAM → scientific ML / diffusion / FOMAML / ST-GAT / Neural ODE / Road-Graph ETA / Energy OOD / Mondrian CRC / offline CQL RL → formal safety (3D HJI PDE / CLF-CBF-QP / Zonotope FRS / ORCA / Informed RRT*) → real-time systems (PBFT RSU / RTOS-PIP / Edge Tensor Compiler / Conformal Martingale Security) → city-scale intelligent transportation (MARL QMIX / ADMM MPC / Bi-Level MPEC / Fisk Logit SUE / Rail Timetable MILP / Ridesharing RTV-ILP / Truck-Drone FSTSP / EV V2G / CVaR-90% Routing / Smart-Parking Bellman MDP / Percolation MILP) stack — all verified on CPU via **885 passed tests (+18 subtests, 0 failures)** (including **13 property-based mathematical invariant fuzz suites**), **69 production CLI subcommands**, **138 REST + SSE + OpenAPI 3.0.3 APIs**, **107 auto-generated `booktabs` LaTeX tables**, **50 publication figures (`fig01..fig50` PNG + vector PDF) + animated GIFs**, a **13-tab zero-dependency interactive local Workbench** (with live HTML5 Canvas visualizers), and an **offline self-contained HTML research dossier**:
 
-| Subsystem | Module | Key Verified Result (5-Seed Paired CRN) |
+| Subsystem | Module | Key Verified Result (Multi-Seed Paired CRN) |
 | :--- | :--- | :--- |
-| **Zero-Oracle Multi-Sensor Cooperative MOT** | [`drivesense/cooperation/fusion_tracker.py`](drivesense/cooperation/fusion_tracker.py) | Disjoint sensor local IDs, Hungarian Mahalanobis+ReID association, 2D Covariance Intersection & 2-pass bandwidth allocator: **`0.950` MOTA / `91.4%` occluded VRU recall @ `2.0 KB/s`** (vs. `0.525` Ego-Only, `0.785` equal-BW Random, `0.525` Full Broadcast); **Multi-RSU Handoff** cuts IDSW **-90.3%** (`26.8 -> 2.6`) |
-| **Online SE(2) Extrinsic Self-Calibration** | [`drivesense/cooperation/calibration_online.py`](drivesense/cooperation/calibration_online.py) | Appearance-guided Huber-IRLS 2D Kabsch SVD recovering unmodeled RSU pole/GPS drift (`+1.25 m, -0.90 m, +3.5°`) online with zero GT: **MOTA `-0.304 -> 0.989`** (oracle `0.990`), residual yaw error **`0.11°`** |
-| **RANSAC + Hartley-DLT Homography** | [`drivesense/cooperation/extrinsics.py`](drivesense/cooperation/extrinsics.py) | Outlier-rejecting road-plane calibration + exact projective quotient Jacobian covariance propagation + JSON calibration contract (`calibrate-homography`) |
-| **3-Mode IMM Bayesian Forecaster + Split-Conformal** | [`drivesense/forecasting_prob.py`](drivesense/forecasting_prob.py) | CV + non-reversing CA braking + WLS-curvature CT mixture + finite-sample conformal horizon scaling + exact disk collision probability $P_{\text{coll}}(t+h)$: **`ADE 2.30 m`** (-16.2% vs. CV `2.74 m`), **`minADE_3 1.68 m`**, **`NLL 3.63`** (vs. `15.05`), **`87.8%` empirical 90% coverage** (vs. `35.1%`) |
-| **Closed-Loop VFF-RLS + PI Deadline Control** | [`drivesense/tracking/deadline_controller.py`](drivesense/tracking/deadline_controller.py) | Online Variable-Forgetting-Factor RLS latency identification + PI tail-miss margin wired directly into `drivesense/runtime.py`: **`99.0%` timely frames** across a `+10.5 ms` thermal shift (`p95 = 31.8 ms < 33.3 ms`, re-converges in ~4 frames) vs. `66.3%` static cap and `59.8%` bang-bang |
-| **Road Intelligence, 5-Tracker Bridge & Zero-OpenCV Visualizer** | [`drivesense/analytics/`](drivesense/analytics/) | Range-aware 2D ground-plane Kalman smoother (**8.2×** lower Edie flow bias), multi-zone virtual loop/queue sensors, 5-class anomaly monitor, 5-tracker end-to-end MOT→ITS comparison (`Adaptive`, `ByteTrack`, `OC-SORT`, `BoT-SORT`), and pure-Pillow/matplotlib animated GIF renderer |
-| **Perception-Driven Adaptive Signal Control** | [`drivesense/smart_transport/signal_control.py`](drivesense/smart_transport/signal_control.py) | Varaiya Max-Pressure queue control coupled with V2I VRU clearance extension: **-65.7% VRU clearance violations** (`20.4% -> 7.0%`) while still cutting mean vehicle delay **-14.9%** (`41.1s -> 35.0s`) vs. Fixed-Time |
+| **Unified 5-Layer Smart-City Nexus & Closed-Loop Co-Sim** | [`drivesense/simulation/integrated_smart_corridor_nexus.py`](drivesense/simulation/integrated_smart_corridor_nexus.py) · [`closed_loop_engine.py`](drivesense/simulation/closed_loop_engine.py) | **5-Layer Cross-Pillar Nexus** coupling Mondrian CRC + UWB-IMU ES-EKF + Conformal Martingale + CLF-CBF-QP + CVaR-90% MILP: **`5/5` safety/reliability gates (`90.9%` joint reliability)** beating Unprotected (`0/5`) and every leave-one-out ablation (`4/5`); **Closed-Loop Co-Sim**: **`100%` collision-free (`STL +0.53 m`)**, `0` phantom brakes (`9/9` spoof blocked) |
+| **3D LiDAR, Radar, DVS Event-Cam, Epipolar VO, NDT, UWB-IMU & Sparse DCS SLAM** | [`drivesense/cooperation/`](drivesense/cooperation/) (`lidar_3d_detection.py`, `point_cloud_ndt_registration.py`, `visual_odometry_epipolar.py`, `event_camera_optical_flow.py`, `uwb_imu_tight_fusion_ekf.py`, `lidar_camera_extrinsic_calib.py`, `factor_graph_dcs_slam.py`, `radar_doppler_cfar_ego_vel.py`, `occupancy_flow_bev_forecast.py`, `bundle_adjustment_schur.py`) | **3D LiDAR RANSAC + DBSCAN + L-Shape OBB** (`0.994` F1, `3D IoU 0.622`, `-61.1%` yaw err vs PCA); **3D Multi-Res NDT** (`100%` conv, **`4.7 cm`**, `-86.5%` vs ICP); **3D Epipolar VO (8-Pt RANSAC + Cheirality)**: **`0.36°` rot (`-99.4%`)**, `100%` cheirality, `1.6e-15` Demazure res; **DVS Contrast Maximization**: **`-95.5%` EPE** vs 30-FPS LK (`1.5e-10` grad FD); **Tunnel UWB-IMU ES-EKF (24% NLOS)**: **`0.15 m` ATE (`-96.6%`)**, `100%` NLOS rej; **6-DoF LiDAR-Cam `se(3)` GNC** (`0.027°` / `6.8 mm`); **80-Pose GNC-DCS SLAM** (`0.56 m` ATE, `-96.8%` vs L2); **4D Radar OS-CFAR + Doppler** (`100%` vs `0%` masked VRU, `-98.7%` vel err); **BEV Occupancy-Flow CTRV** (`-83.3%` Flow EPE); **SO(3) Schur 3D BA** (`0.907 px`, `1.4e-14 m` Schur parity) |
+| **Tracking, SciML, Meta-Learning, GNNs, Diffusion & Calibrated Uncertainty** | [`drivesense/tracking/pmbm_rfs_tracker.py`](drivesense/tracking/pmbm_rfs_tracker.py) · [`drivesense/learning/`](drivesense/learning/) (`conformal_risk_control_decision.py`, `energy_based_ood_trajectory_filter.py`, `meta_maml_traffic_adapt.py`, `graph_neural_eta_transformer.py`, `st_gat_traffic_forecaster.py`, `neural_ode_traffic_surrogate.py`, `bayesian_opt_gp_autotuner.py`, `maxent_irl_driving_style.py`, `diffusion_trajectory_planner.py`, `offline_rl_cql_scheduler.py`) | **PMBM Conjugate RFS + Murty + GOSPA**: `-88.4%` GOSPA vs GNN (`-99.1%` false tracks); **Mondrian CRC (ICLR 2024)**: **`-86.9%` VRU FNR** (`36.2% -> 4.7% <= 5%`); **Energy-Based OOD (NeurIPS 2020)**: **`0.9998` AUROC**, **`-99.0%` FPR95 vs MSP** (`0pp` ID drop); **FOMAML Cross-City Adaptation**: `-26.8%` 5-step RMSE vs Pooled ERM (`-66.7%` vs Scratch); **Supersegment Road-Graph ETA GNN**: **`-65.4%` Route MAE vs MLP** (`3.0%` MAPE); **Multi-Head ST-GAT** (`-19.2%` vs Static GCN); **Neural ODE RK4 Adjoint** (`-83.1%` OOD gap); **Matérn-5/2 GP-BO** (`-99.2%` regret); **MaxEnt IRL** (`-80.1%` transfer regret vs BC); **Guided DDIM Diffusion** (`0%` coll, `3.65×` faster); **Offline CQL(H)** (`99.5%` Oracle) |
+| **Formal Reachability, Game-Theoretic Control, ORCA & Risk-Bounded Planning** | [`drivesense/planning/`](drivesense/planning/) (`hji_reachability_game.py`, `clf_cbf_qp_navigation.py`, `multi_robot_orca_crowd_nav.py`, `kinodynamic_rrt_star.py`, `risk_bounded_cvar_route_planning.py`, `zonotope_reachability_shield.py`, `cbf_qp_platoon_safety.py`, `ilqr_trajectory_opt.py`) | **3D HJI ENO2 Reachability Game PDE**: **`100%` safe** outside BRT (`0%` vs `50%` Nominal) & `100%` capture inside BRT; **Multi-Obstacle CLF-CBF-QP**: `100%` safe (`+0.25 m` clr) vs `0%` CLF / `25%` APF; **Exact RVO2 ORCA Half-Plane LP (12-Agent Plaza)**: **`100%` safe & `100%` arrival** (`0` coll vs `41.6` Social Force); **Informed RRT\* + SAT**: `100%` SAT-safe (`-16.5%` len vs RRT); **CVaR-90% Stochastic Routing MILP**: **`-38.9%` tail CVaR**, **`87.3% -> 99.5%` on-time**; **Minkowski Zonotope FRS**: `100%` soundness, `0%` FA (`-45%` area) |
+| **Real-Time Systems, Distributed Consensus, Edge Compiler & Cyber-Security** | [`drivesense/cooperation/bft_rsu_consensus.py`](drivesense/cooperation/bft_rsu_consensus.py) · [`drivesense/runtime_rtos_scheduler.py`](drivesense/runtime_rtos_scheduler.py) · [`drivesense/analytics/`](drivesense/analytics/) (`tensor_compiler_operator_fusion.py`, `conformal_telemetry_anomaly_guard.py`, `deterministic_replay_and_contract_validator.py`, `pipeline_profiler.py`) | **HMAC-SHA256 PBFT RSU Consensus + View-Change**: `100%` safety/liveness (`N=4/f=1, N=7/f=2`) under Byzantine equivocation (`0%` naive majority); **RTOS Exact RTA + PIP + DDS QoS**: `9 -> 0` AEB misses (`68 -> 7 ms`, `-100%` priority inversion); **Edge Tensor Compiler (Op Fusion + Liveness Arena)**: **`-81.5%` peak SRAM**, **`-49.8%` DRAM**, **`1.94×` speedup** (`2.2e-15` eq, `0` aliasing); **Graph-Laplacian + Vovk Conformal Martingale**: **`100%` stealthy FDI recall**, **`0%` FAR**, **`100%` RSU localization**; **OTel Resilience** (`-90.7%` p99); **6/6 Bit-Exact SHA-256 Determinism** |
+| **City-Scale Smart Transportation, MARL, Distributed MPC, Rail, Logistics & Energy** | [`drivesense/smart_transport/`](drivesense/smart_transport/) (`marl_qmix_corridor.py`, `admm_distributed_mpc_corridor.py`, `bilevel_congestion_pricing.py`, `stochastic_user_equilibrium_logit.py`, `rail_timetable_rescheduling_milp.py`, `ridesharing_rtv_ilp.py`, `drone_truck_last_mile_vrp.py`, `ev_fleet_v2g_dispatch.py`, `stochastic_parking_cruising_mdp.py`, `network_resilience_percolation.py`, `stochastic_signal_robust_opt.py`) | **CTDE MARL QMIX**: **`100%` IGM**, `-22.6%` queue vs Fixed (`-89.9%` vs IQL); **Consensus ADMM MPC**: **`0.0000%` optimality gap** vs Global QP (`216×` smaller, `-19.6%` vs Myopic); **Bi-Level MPEC Pricing**: `98.1%` SO gain recovery; **Fisk Logit SUE**: proves `+16.5%` ATIS Information Paradox & `-16.4%` Pigouvian recovery (`3.7e-7` KKT); **Urban Rail Rescheduling MILP**: **`-71.6%` pax delay (`0 s` Express, `0` violations)**; **Ridesharing RTV-ILP**: `88.2%` served (`+120%` vs Taxi, `-29.5%` VKT/pax); **Truck-Drone FSTSP Exact DP**: **`-30.4%` makespan** (`100%` verified); **EV Fleet V2G LP**: `-63.8%` cost, `-62.1%` peak; **Smart-Parking Bellman MDP**: **`-99.3%` cruising VKT** (`83.5%` occ); **Percolation MILP**: `0% -> 100%` hospital access (`-69.6%` time); **Wasserstein-1 DRO**: `-63.9%` OOD CVaR |
 
 <p align="center">
-  <img src="docs/paper/figures/fig5_zero_oracle_cooperative_mot.png" width="96%" alt="Zero-Oracle Cooperative MOT and Multi-RSU Handoff"/>
+  <img src="docs/paper/figures/fig50_tensor_compiler_orca_5layer_nexus.png" width="96%" alt="Edge Tensor Compiler Arena Packing, Exact RVO2 ORCA Crowd Nav and Unified 5-Layer Smart-City Nexus"/>
 </p>
 <p align="center">
-  <img src="docs/paper/figures/fig6_imm_probabilistic_forecasting.png" width="96%" alt="3-Mode IMM Probabilistic Forecasting and Split-Conformal Coverage"/>
+  <img src="docs/paper/figures/fig46_epipolar_vo_maml_rail_milp.png" width="96%" alt="3D Epipolar Visual Odometry, FOMAML Cross-City Adaptation and Exact Rail Timetable MILP"/>
 </p>
 <p align="center">
-  <img src="docs/paper/figures/fig7_adaptive_deadline_controller.png" width="96%" alt="Closed-Loop VFF-RLS + PI Adaptive Deadline Controller"/>
+  <img src="docs/paper/figures/fig48_uwb_tunnel_cvar_pareto_energy_ood.png" width="96%" alt="GPS-Denied Tunnel UWB-IMU ES-EKF, Exact CVaR-90% Stochastic Routing and Helmholtz Energy OOD Detection"/>
 </p>
 <p align="center">
-  <img src="docs/paper/figures/fig9_self_calibration_and_signal_control.png" width="96%" alt="Online SE(2) Extrinsic Self-Calibration and Adaptive Signal Control"/>
+  <img src="docs/paper/figures/fig41_hji_game_stgat_bilevel_mpec.png" width="96%" alt="3D Hamilton-Jacobi-Isaacs ENO2 PDE, Multi-Head ST-GAT and Bi-Level MPEC Congestion Pricing"/>
 </p>
 
-Reproduce all multi-seed benchmarks, figures (`fig5..fig9`), and animated GIFs on CPU, or launch the **zero-dependency 5-tab interactive local Workbench** (`Zero-Oracle V2I`, `VFF-RLS+PI Control & Signal Lab`, `IMM Forecasting & Collision Risk`, `BDD100K & 5-Tracker Comparison`, `Real .tracks.jsonl Road Intelligence & Gallery`):
+Reproduce all multi-seed benchmarks, figures (`fig14..fig50` PNG + vector PDF), 107 `booktabs` LaTeX tables, and the self-contained offline HTML dossier ([`docs/paper/drivesense_x_interactive_dossier.html`](docs/paper/drivesense_x_interactive_dossier.html)) on CPU, or launch the **zero-dependency 13-tab interactive local Workbench** (with live HTML5 Canvas visualizers for Zero-Oracle V2I, Closed-Loop Co-Sim, 3D LiDAR L-Shape, Informed RRT\*, 3D HJI BRT, Rail Stringline MILP, Truck-Drone FSTSP, and UWB-IMU Tunnel ES-EKF across 138 OpenAPI 3.0.3 REST/SSE endpoints):
 
 ```bash
-python scripts/run_full_system_benchmarks.py
+python scripts/run_master_research_benchmarks.py --only-frontier
 python -m drivesense dashboard --port 8765 --open
-python -m drivesense analyze-traffic --predictions <run.tracks.jsonl> --output report.json
-python -m drivesense calibrate-homography --correspondences points.json --output calib.json --ransac
-python -m drivesense render-bev-gif --predictions <run.tracks.jsonl> --output diag.gif
+python -m drivesense run-smart-nexus --seed 42
+python -m drivesense detect-lidar-3d --frames 6
+python -m drivesense register-ndt-3d --trials 8
+python -m drivesense solve-epipolar-vo --frames 12
+python -m drivesense estimate-dvs-cmax --trials 8
+python -m drivesense localize-uwb-imu --seeds 8
+python -m drivesense solve-hji-game --seed 42
+python -m drivesense plan-orca-crowd --seeds 5
+python -m drivesense plan-cvar-route --scenarios 200
+python -m drivesense reschedule-rail-milp --breakdown-s 420
+python -m drivesense solve-drone-truck-fstsp --instances 8
+python -m drivesense solve-parking-mdp --bays 20
+python -m drivesense compile-edge-graph --seed 42
+python -m drivesense guard-rsu-martingale --streams 20
+python -m drivesense audit-reproducibility
+python -m drivesense audit-dossier --output docs/paper/drivesense_x_interactive_dossier.html
 ```
 
 ---

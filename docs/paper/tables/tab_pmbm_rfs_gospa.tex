@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Multi-target crossing corridor tracking under $P_D=0.84$ and $\lambda_c=4.5$ clutter/frame (6 seeds): GNN vs. Single-Hypothesis MB vs. Murty K-Best PMBM RFS (exact GOSPA).}
+\label{tab:pmbm_rfs_gospa}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Multi-Object Tracker & GOSPA $\downarrow$ & Loc Err (m) $\downarrow$ & Missed/Frame $\downarrow$ & False/Frame $\downarrow$ \\
+\midrule
+gnn\_naive & 10.3293 & 0.7668 & 0.012 & 13.437 \\
+single\_hyp\_mb & 1.4580 & 0.6578 & 0.151 & 0.226 \\
+pmbm\_murty\_rfs & 1.1973 & 0.6451 & 0.143 & 0.115 \\
+\bottomrule
+\end{tabular}
+\end{table}

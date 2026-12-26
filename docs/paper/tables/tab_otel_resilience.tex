@@ -1,0 +1,14 @@
+\begin{table}[t]
+\centering
+\caption{400-frame multi-sensor edge gateway workload under V2X flood storm and external RSU RPC stall: Monolithic vs. Traced Token-Bucket + Circuit Breaker.}
+\label{tab:otel_resilience}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Gateway Architecture & Mean (ms) $\downarrow$ & p95 (ms) $\downarrow$ & p99 (ms) $\downarrow$ & SLA $\le$50ms $\uparrow$ & CB Trips \\
+\midrule
+unprotected\_monolithic & 185.2 & 493.4 & 505.5 & 54.0\% & 0 \\
+traced\_resilient\_gateway\_ours & 29.7 & 36.2 & 47.0 & 99.8\% & 4 \\
+\bottomrule
+\end{tabular}
+\end{table}

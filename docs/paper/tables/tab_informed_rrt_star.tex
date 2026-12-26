@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Asymptotically optimal sampling-based motion planning across a 76\,m$\times$54\,m urban construction chicane (8 seeds; 100\% prolate-ellipse containment and exact SAT footprint clearance).}
+\label{tab:informed_rrt_star}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Planner & Success $\uparrow$ & Raw Length (m) $\downarrow$ & Smooth Length (m) $\downarrow$ & SAT Safe $\uparrow$ & Rewires \\
+\midrule
+rrt & 100\% & 70.62 & 60.16 & 100\% & 0.0 \\
+rrt\_star & 100\% & 61.10 & 59.74 & 100\% & 134.2 \\
+informed\_rrt\_star & 100\% & 59.00 & 57.09 & 100\% & 340.0 \\
+\bottomrule
+\end{tabular}
+\end{table}

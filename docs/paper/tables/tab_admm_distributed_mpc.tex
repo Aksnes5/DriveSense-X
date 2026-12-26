@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{6-intersection coupled corridor MPC (6 seeds): Consensus ADMM matches the Centralized Global QP to $0.000\%$ gap with $216\times$ smaller local Cholesky factorizations.}
+\label{tab:admm_distributed_mpc}
+\small
+\begin{tabular}{lccc}
+\toprule
+Corridor MPC & Mean Quadratic Cost $\downarrow$ & Peak CBD Queue (veh) $\downarrow$ & Gap vs. Central $\downarrow$ \\
+\midrule
+myopic\_local\_mpc & 76123.4 & 47.09 & 24.370\% \\
+admm\_distributed\_mpc & 61207.0 & 42.34 & 0.000\% \\
+centralized\_global\_qp & 61207.0 & 42.34 & 0.000\% \\
+\bottomrule
+\end{tabular}
+\end{table}

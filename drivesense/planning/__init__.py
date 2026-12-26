@@ -116,6 +116,37 @@ from .zonotope_reachability_shield import (
     zonotopes_intersect,
     zonotopes_intersect_lp,
 )
+from .kinodynamic_rrt_star import (
+    OrientedRect,
+    UrbanCourse,
+    plan_rrt_family,
+    point_in_inflated_rect,
+    run_kinodynamic_rrt_star_benchmark,
+    sample_prolate_ellipse_2d,
+    sat_rect_collision,
+)
+from .hji_reachability_game import (
+    HJIGameConfig,
+    HJIReachabilitySolver3D,
+    run_hji_reachability_game_benchmark,
+    simulate_relative_game_episode,
+)
+from .clf_cbf_qp_navigation import (
+    MovingDiscObstacle,
+    run_clf_cbf_qp_navigation_benchmark,
+    simulate_plaza_episode,
+    solve_clf_cbf_qp_step,
+)
+from .risk_bounded_cvar_route_planning import (
+    RoadLink as CVaRRoadLink,
+    run_cvar_stochastic_routing_benchmark,
+    sample_correlated_link_times,
+    solve_cvar_stochastic_shortest_path_milp,
+)
+from .multi_robot_orca_crowd_nav import (
+    project_velocity_orca_2d,
+    run_orca_multi_agent_crowd_benchmark,
+)
 
 __all__ = [
     "AIMConfig",
@@ -200,4 +231,25 @@ __all__ = [
     "verify_tracks_jsonl_stl",
     "zonotopes_intersect",
     "zonotopes_intersect_lp",
+    "OrientedRect",
+    "UrbanCourse",
+    "plan_rrt_family",
+    "point_in_inflated_rect",
+    "run_kinodynamic_rrt_star_benchmark",
+    "sample_prolate_ellipse_2d",
+    "sat_rect_collision",
+    "HJIGameConfig",
+    "HJIReachabilitySolver3D",
+    "run_hji_reachability_game_benchmark",
+    "simulate_relative_game_episode",
+    "MovingDiscObstacle",
+    "run_clf_cbf_qp_navigation_benchmark",
+    "simulate_plaza_episode",
+    "solve_clf_cbf_qp_step",
+    "CVaRRoadLink",
+    "run_cvar_stochastic_routing_benchmark",
+    "sample_correlated_link_times",
+    "solve_cvar_stochastic_shortest_path_milp",
+    "project_velocity_orca_2d",
+    "run_orca_multi_agent_crowd_benchmark",
 ]

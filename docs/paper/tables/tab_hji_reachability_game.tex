@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{3D Local Lax--Friedrichs + TVD RK2 Hamilton--Jacobi--Isaacs differential-game Backward Reachable Tube validation (24 near-boundary worst-case pursuit episodes).}
+\label{tab:hji_reachability_game}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Ego Safety Policy & Safety Rate $\uparrow$ & Collision Rate $\downarrow$ & Mean Min Dist (m) $\uparrow$ & Intervention $\downarrow$ \\
+\midrule
+nominal & 50.0\% & 50.0\% & 3.444 & 0.0\% \\
+geometric\_repel & 66.7\% & 33.3\% & 4.023 & 65.0\% \\
+hji\_shield & 100.0\% & 0.0\% & 4.338 & 58.1\% \\
+\bottomrule
+\end{tabular}
+\end{table}
