@@ -160,6 +160,7 @@ def run_sotif_stl_falsification(
     *,
     n_lhs_samples: int = 24,
     n_evo_refine: int = 8,
+    odd_grid_size: int = 4,
     bounds: ODDBounds = ODDBounds(),
     seed: int = 19,
 ) -> dict[str, Any]:
@@ -215,8 +216,9 @@ def run_sotif_stl_falsification(
         })
 
     # Compute 2D Safe ODD Boundary Grid (ego_v0 x v2x_latency_s) for Conformal-MPC vs Point-CBF
-    v_grid = [9.0, 11.0, 13.0, 15.0]
-    lat_grid = [0.0, 0.2, 0.4, 0.6]
+    gs = max(2, min(6, int(odd_grid_size)))
+    v_grid = np.linspace(9.0, 15.0, gs).round(2).tolist()
+    lat_grid = np.linspace(0.0, 0.6, gs).round(2).tolist()
     odd_grid_mpc = []
     odd_grid_point = []
     for lv in lat_grid:
