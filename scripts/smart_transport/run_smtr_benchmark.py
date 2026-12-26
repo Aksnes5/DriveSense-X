@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Run Smart Transportation (ITS) quantitative benchmarks and generate 300 DPI figures.
+"""Run Intelligent Transportation Systems (ITS) quantitative benchmarks and generate 300 DPI figures.
 
-Directly connects DriveSense-X perception to HKUST(GZ) MSc(SMTR) core topics:
-  - Exp S1 (SMTR 5310): Edie's Fundamental Diagram (Greenshields + Triangular Newell-Daganzo),
-    LWR shockwave speed, and Perception-to-Traffic-Flow error propagation (FN / occlusion / IDSW).
-  - Exp S2 (SMTR 5220 / 5320): V2I Bandwidth Pareto comparing Ego-Only, Full-RSU Broadcast,
-    Equal-Bandwidth Random RSU, and Uncertainty-Driven Selective V2I.
-  - Exp S3 (SMTR 5220): V2X Channel Latency Sensitivity (Latency-Compensated Covariance
-    Intersection vs. Naive Uncompensated Fusion) + Bird's-Eye Occlusion Cone geometry.
-  - Exp S4 (SMTR 5310 / INTR 5110): Time-Space Shockwave Diagram comparing Ego-Only blind spots
-    against V2I-recovered corridor trajectories.
+Bridges DriveSense-X road perception to downstream traffic engineering & V2I mobility systems:
+  - Exp S1 (Traffic Flow Theory): Edie's Fundamental Diagram (Greenshields + Triangular
+    Newell-Daganzo), LWR shockwave speed, and Perception-to-Traffic-Flow error propagation.
+  - Exp S2 (V2I Bandwidth Allocation): Multi-seed (n=5) Pareto sweep comparing Ego-Only,
+    Full-RSU Broadcast, Equal-Bandwidth Random RSU, and Uncertainty-Driven Selective V2I.
+  - Exp S3 (Wireless Channel Robustness): Multi-seed (n=5) V2X Latency Sensitivity (Latency-
+    Compensated Covariance Intersection vs. Naive Fusion) + Bird's-Eye Occlusion geometry.
+  - Exp S4 (Corridor Shockwave Dynamics): Time-Space Trajectory Diagram contrasting Ego-Only
+    blind spots against V2I-recovered corridor states.
 """
 
 from __future__ import annotations
@@ -249,7 +249,7 @@ def _plot_fig1(exp1: dict[str, Any], fig_dir: Path) -> dict[str, str]:
     )
     ax.set_xlabel("Traffic Density $k$ (veh/km)")
     ax.set_ylabel("Traffic Flow $q$ (veh/h)")
-    ax.set_title("(a) Fundamental Diagram & LWR Shockwave (SMTR 5310)")
+    ax.set_title("(a) Fundamental Diagram & LWR Shockwave")
     ax.set_ylim(0, max(qs) * 1.28)
     ax.legend(loc="upper right", fontsize=8.0)
 
@@ -286,6 +286,33 @@ def _plot_fig1(exp1: dict[str, Any], fig_dir: Path) -> dict[str, str]:
     return _save_fig(fig, fig_dir, "fig_smtr1_fundamental_diagram_and_bias")
 
 
+def _aggregate_multi_seed(rows_by_seed: list[list[dict[str, Any]]], key_fields: tuple[str, ...]) -> list[dict[str, Any]]:
+    """Aggregate repeated-seed runs into mean and 95% confidence half-width."""
+    grouped: dict[tuple, list[dict[str, Any]]] = {}
+    for seed_rows in rows_by_seed:
+        for row in seed_rows:
+            k = tuple(row[f] for f in key_fields)
+            grouped.setdefault(k, []).append(row)
+    out = []
+    numeric_keys = (
+        "actual_bandwidth_kbps", "overall_recall", "occluded_recall", "occluded_vru_recall",
+        "mean_pos_rmse_m", "critical_vru_detected_rate", "mean_warning_lead_gain_s",
+        "edie_flow_rel_error", "edie_density_rel_error", "edie_speed_rel_error",
+    )
+    for k, items in grouped.items():
+        base = {f: v for f, v in zip(key_fields, k)}
+        base["n_seeds"] = len(items)
+        for nk in numeric_keys:
+            vals = np.array([float(it[nk]) for it in items], dtype=np.float64)
+            mean = float(np.mean(vals))
+            std = float(np.std(vals, ddof=1)) if len(vals) > 1 else 0.0
+            ci95 = float(1.96 * std / np.sqrt(len(vals))) if len(vals) > 1 else 0.0
+            base[nk] = mean
+            base[f"{nk}_ci95"] = ci95
+        out.append(base)
+    return out
+
+
 def _plot_fig2(bw_rows: list[dict[str, Any]], fig_dir: Path) -> dict[str, str]:
     fig, axes = plt.subplots(1, 2, figsize=(12.6, 4.6))
 
@@ -296,22 +323,25 @@ def _plot_fig2(bw_rows: list[dict[str, Any]], fig_dir: Path) -> dict[str, str]:
         ("uncertainty_selective_v2i", "DriveSense-X Selective V2I (Ours)", COLORS["blue"], "o"),
     ]
 
-    # Left: Occluded VRU Recall vs Bandwidth
+    # Left: Occluded VRU Recall vs Bandwidth (with 95% CI bands across seeds)
     ax = axes[0]
     ax.axhline(ego["occluded_vru_recall"] * 100.0, color=COLORS["grey"], linestyle=":", linewidth=1.8,
                label=f"Ego-Only ({ego['occluded_vru_recall']*100:.1f}%, 0 KB/s)")
     for pol, label, color, marker in policy_specs:
         sub = sorted((r for r in bw_rows if r["policy"] == pol), key=lambda r: r["bandwidth_budget_kbps"])
-        xs = [r["bandwidth_budget_kbps"] for r in sub]
-        ys = [r["occluded_vru_recall"] * 100.0 for r in sub]
+        xs = np.array([r["bandwidth_budget_kbps"] for r in sub])
+        ys = np.array([r["occluded_vru_recall"] * 100.0 for r in sub])
+        ci = np.array([r.get("occluded_vru_recall_ci95", 0.0) * 100.0 for r in sub])
         ax.plot(xs, ys, marker=marker, linewidth=2.2, markersize=6.5, color=color, label=label)
+        if np.any(ci > 0):
+            ax.fill_between(xs, np.clip(ys - ci, 0, 100), np.clip(ys + ci, 0, 100), color=color, alpha=0.14)
     ax.set_xscale("log")
     ax.set_xticks([0.5, 1.0, 2.0, 4.0, 8.0, 16.0])
     ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
     ax.set_xlabel("V2X Channel Bandwidth Budget (KB/s)")
     ax.set_ylabel("Ego-Occluded VRU Recall (%)")
     ax.set_ylim(-4, 108)
-    ax.set_title("(a) Blind-Spot VRU Detection Under V2X Bandwidth Cap")
+    ax.set_title("(a) Blind-Spot VRU Detection Under V2X Cap (5-Seed Mean ± 95% CI)")
     ax.legend(loc="lower right", fontsize=8.0)
 
     # Right: Macroscopic Edie Density Error vs Bandwidth
@@ -320,9 +350,12 @@ def _plot_fig2(bw_rows: list[dict[str, Any]], fig_dir: Path) -> dict[str, str]:
                 label=f"Ego-Only Density Bias ({abs(ego['edie_density_rel_error'])*100:.1f}%)")
     for pol, label, color, marker in policy_specs:
         sub = sorted((r for r in bw_rows if r["policy"] == pol), key=lambda r: r["bandwidth_budget_kbps"])
-        xs = [r["bandwidth_budget_kbps"] for r in sub]
-        ys = [abs(r["edie_density_rel_error"]) * 100.0 for r in sub]
+        xs = np.array([r["bandwidth_budget_kbps"] for r in sub])
+        ys = np.array([abs(r["edie_density_rel_error"]) * 100.0 for r in sub])
+        ci = np.array([r.get("edie_density_rel_error_ci95", 0.0) * 100.0 for r in sub])
         ax2.plot(xs, ys, marker=marker, linewidth=2.2, markersize=6.5, color=color, label=label)
+        if np.any(ci > 0):
+            ax2.fill_between(xs, np.maximum(0.0, ys - ci), ys + ci, color=color, alpha=0.14)
     ax2.set_xscale("log")
     ax2.set_xticks([0.5, 1.0, 2.0, 4.0, 8.0, 16.0])
     ax2.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
@@ -339,17 +372,23 @@ def _plot_fig2(bw_rows: list[dict[str, Any]], fig_dir: Path) -> dict[str, str]:
 def _plot_fig3(lat_rows: list[dict[str, Any]], sim: dict[str, Any], fig_dir: Path) -> dict[str, str]:
     fig, axes = plt.subplots(1, 2, figsize=(12.6, 4.6))
 
-    # Left: Channel latency RMSE (compensated CI vs uncompensated naive)
+    # Left: Channel latency RMSE (compensated CI vs uncompensated naive, 5-seed mean +/- 95% CI)
     ax = axes[0]
     naive = sorted((r for r in lat_rows if not r["compensate_latency"]), key=lambda r: r["latency_ms"])
     comp = sorted((r for r in lat_rows if r["compensate_latency"]), key=lambda r: r["latency_ms"])
-    ax.plot([r["latency_ms"] for r in naive], [r["mean_pos_rmse_m"] for r in naive],
-            marker="s", linewidth=2.2, color=COLORS["red"], label="Naive Uncompensated V2I Fusion")
-    ax.plot([r["latency_ms"] for r in comp], [r["mean_pos_rmse_m"] for r in comp],
-            marker="o", linewidth=2.2, color=COLORS["green"], label="Latency-Compensated Covariance Intersection")
+    for series, color, marker, label in (
+        (naive, COLORS["red"], "s", "Naive Uncompensated V2I Fusion"),
+        (comp, COLORS["green"], "o", "Latency-Compensated Covariance Intersection"),
+    ):
+        xs = np.array([r["latency_ms"] for r in series])
+        ys = np.array([r["mean_pos_rmse_m"] for r in series])
+        ci = np.array([r.get("mean_pos_rmse_m_ci95", 0.0) for r in series])
+        ax.plot(xs, ys, marker=marker, linewidth=2.2, color=color, label=label)
+        if np.any(ci > 0):
+            ax.fill_between(xs, np.maximum(0.0, ys - ci), ys + ci, color=color, alpha=0.14)
     ax.set_xlabel("One-Way C-V2X Communication Latency (ms)")
     ax.set_ylabel("Fused Object Position RMSE (m)")
-    ax.set_title("(a) Wireless Latency Sensitivity (SMTR 5220)")
+    ax.set_title("(a) Wireless Latency Sensitivity (5-Seed Mean ± 95% CI)")
     ax.legend(loc="upper left", fontsize=8.3)
 
     # Right: Bird's-Eye Urban Corridor Occlusion Geometry at a peak VRU conflict snapshot
@@ -473,7 +512,7 @@ def _plot_fig4(sim: dict[str, Any], fig_dir: Path) -> dict[str, str]:
 
     ax.set_xlabel("Time $t$ (s)")
     ax.set_ylabel("Corridor Longitudinal Position $x$ (m)")
-    ax.set_title("Time–Space Traffic Diagram: Signalized Queue Shockwave & V2I Blind-Spot Recovery (SMTR 5310 + 5220)")
+    ax.set_title("Time–Space Traffic Diagram: Signalized Queue Shockwave & V2I Blind-Spot Recovery")
     ax.set_xlim(0, cfg["duration_s"])
     ax.set_ylim(0, 165)
     ax.legend(loc="lower right", fontsize=8.2, ncol=2)
@@ -481,19 +520,32 @@ def _plot_fig4(sim: dict[str, Any], fig_dir: Path) -> dict[str, str]:
     return _save_fig(fig, fig_dir, "fig_smtr4_spacetime_shockwave")
 
 
-def run_all(output_dir: Path, *, tracks_jsonl: Path | None = None) -> dict[str, Any]:
+def run_all(output_dir: Path, *, tracks_jsonl: Path | None = None, seeds: tuple[int, ...] = (19, 31, 47, 73, 101)) -> dict[str, Any]:
     _setup_style()
     output_dir = Path(output_dir).resolve()
     fig_dir = output_dir / "figures"
 
-    exp1 = run_exp_s1_fundamental_diagram_and_perception_bias(seed=19)
-    sim = simulate_signalized_corridor(CorridorSceneConfig(seed=19))
-    bw_rows = run_bandwidth_sweep(sim, budgets_kbps=(0.5, 1.0, 2.0, 4.0, 8.0, 16.0), latency_ms=50.0, packet_drop_rate=0.05)
-    lat_rows = run_channel_degradation_sweep(sim, latencies_ms=(0.0, 50.0, 100.0, 200.0, 400.0), bandwidth_kbps=4.0)
+    exp1 = run_exp_s1_fundamental_diagram_and_perception_bias(seed=seeds[0])
+    sims = [simulate_signalized_corridor(CorridorSceneConfig(seed=s)) for s in seeds]
+    sim = sims[0]
 
-    # Detailed 2.0 KB/s tight-bandwidth comparison for crisp interview numbers
+    bw_by_seed = [
+        run_bandwidth_sweep(s_obj, budgets_kbps=(0.5, 1.0, 2.0, 4.0, 8.0, 16.0), latency_ms=50.0, packet_drop_rate=0.05)
+        for s_obj in sims
+    ]
+    bw_rows = _aggregate_multi_seed(bw_by_seed, ("policy", "bandwidth_budget_kbps"))
+
+    lat_by_seed = [
+        run_channel_degradation_sweep(s_obj, latencies_ms=(0.0, 50.0, 100.0, 200.0, 400.0), bandwidth_kbps=4.0)
+        for s_obj in sims
+    ]
+    lat_rows = _aggregate_multi_seed(lat_by_seed, ("latency_ms", "compensate_latency"))
+
     tight_2kbps = {
-        pol: evaluate_v2i_policy(sim, pol, ChannelProfile(bandwidth_kbps=2.0, latency_ms=50.0, packet_drop_rate=0.05))
+        pol: next(
+            r for r in bw_rows
+            if r["policy"] == pol and (pol == "ego_only" or abs(r["bandwidth_budget_kbps"] - 2.0) < 1e-6)
+        )
         for pol in ("ego_only", "full_rsu_broadcast", "random_rsu_subset", "uncertainty_selective_v2i")
     }
 
@@ -509,10 +561,11 @@ def run_all(output_dir: Path, *, tracks_jsonl: Path | None = None) -> dict[str, 
         real_tracks_traffic = project_tracks_jsonl_to_traffic_state(tracks_jsonl)
 
     payload = {
-        "protocol": "drivesense-smart-transportation-benchmark-v1",
+        "protocol": "drivesense-its-cooperative-benchmark-v2",
+        "seeds": list(seeds),
         "exp_s1_traffic_flow": exp1,
         "exp_s2_v2i_bandwidth_sweep": bw_rows,
-        "exp_s2_tight_2kbps_detail": {k: v["summary"] for k, v in tight_2kbps.items()},
+        "exp_s2_tight_2kbps_detail": tight_2kbps,
         "exp_s3_channel_latency_sweep": lat_rows,
         "real_tracks_traffic_state": real_tracks_traffic,
         "figures": figs,

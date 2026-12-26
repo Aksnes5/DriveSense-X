@@ -1,4 +1,4 @@
-"""Vehicle-to-Infrastructure (V2I) cooperative sensing under wireless channel constraints (SMTR 5220).
+"""Vehicle-to-Infrastructure (V2I) cooperative sensing under wireless channel constraints.
 
 Implements:
 - Physics-grounded multi-lane signalized urban corridor with Intelligent Driver Model (IDM)
@@ -352,12 +352,16 @@ def evaluate_v2i_policy(
     gt_samples: list[TrajectorySample] = []
     obs_samples: list[TrajectorySample] = []
 
-    # Pre-generate noisy RSU sensor observations at every timestep
+    # Pre-generate noisy RSU sensor observations and Common Random Numbers (CRN) wireless
+    # drop draws per (step, agent) so all policies experience identical noise & channel drops.
     rsu_history: list[dict[int, dict[str, Any]]] = []
+    drop_draws: list[dict[int, float]] = []
     for frame in timeline:
         rsu_map = {}
+        frame_drops = {}
         rsu_pos = tuple(cfg["rsu_pos_m"])
         for ag in frame["agents"]:
+            frame_drops[ag.agent_id] = float(rng.random())
             if not frame["rsu_visible"][ag.agent_id]:
                 continue
             dist = hypot(ag.x - rsu_pos[0], ag.y - rsu_pos[1])
@@ -372,6 +376,9 @@ def evaluate_v2i_policy(
                 "ego_occluded": not frame["ego_visible"][ag.agent_id],
             }
         rsu_history.append(rsu_map)
+        drop_draws.append(frame_drops)
+
+    policy_rng = np.random.default_rng(seed + 10007)
 
     for step_idx, frame in enumerate(timeline):
         t = float(frame["timestamp"])
@@ -410,9 +417,9 @@ def evaluate_v2i_policy(
                         selected.append((item, FULL_PACKET_BYTES))
                         bytes_used += FULL_PACKET_BYTES
             elif policy == "random_rsu_subset":
-                # Fair equal-bandwidth random control using compact state packets
+                # Fair equal-bandwidth random control using compact state packets (isolated RNG)
                 order = list(range(len(candidates)))
-                rng.shuffle(order)
+                policy_rng.shuffle(order)
                 for idx in order:
                     if bytes_used + COMPACT_STATE_BYTES <= frame_byte_budget:
                         selected.append((candidates[idx], COMPACT_STATE_BYTES))
@@ -441,9 +448,9 @@ def evaluate_v2i_policy(
                         bytes_used += pkt_bytes
 
             total_bytes_sent += bytes_used
-            # Wireless packet-drop channel & exact continuous-latency compensation
+            # Paired Common-Random-Numbers (CRN) wireless packet-drop channel & latency compensation
             for item, _ in selected:
-                if rng.random() < channel.packet_drop_rate:
+                if drop_draws[step_idx].get(item["agent"].agent_id, 1.0) < channel.packet_drop_rate:
                     continue
                 # True measurement at exact send time t_send = t - latency_s
                 delta_from_frame = t_send - float(src_frame["timestamp"])

@@ -2,7 +2,7 @@
 
 [![Python 3.10–3.13](https://img.shields.io/badge/Python-3.10--3.13-blue.svg)](#quick-start)
 [![BDD100K MOT](https://img.shields.io/badge/Benchmark-BDD100K%20MOT%20(100%20Dev%20Seqs)-009E73.svg)](#verified-rtx-a6000-empirical-results)
-[![Tests](https://img.shields.io/badge/Tests-697%20Passed-0072B2.svg)](#quick-start)
+[![Tests](https://img.shields.io/badge/Tests-699%20Passed-0072B2.svg)](#quick-start)
 [![Reproducibility](https://img.shields.io/badge/Audit-SHA--256%20Pinned%20%26%20Split--Sealed-E69F00.svg)](#scientific-rigor--split-governance)
 
 **DriveSense-X** is a reproducible, end-to-end research framework studying **when visual appearance computation actually improves road multi-object tracking (MOT)** and **how calibrated uncertainty can jointly govern occlusion recovery and on-demand visual computation under real-time budgets**.
@@ -72,13 +72,13 @@ All numbers below are measured on **real BDD100K MOT data** (100 locked developm
 
 ---
 
-## Smart Transportation Extension: Traffic Flow Theory & V2I Cooperative Sensing
+## Downstream Intelligent Transportation Systems (ITS): Traffic Flow & V2I Cooperative Sensing
 
-Single-vehicle pixel-plane perception cannot see behind occluding heavy traffic or directly measure upstream corridor congestion waves. [`drivesense/smart_transport/`](drivesense/smart_transport/) bridges DriveSense-X trajectories directly to Intelligent Transportation Systems (ITS):
+Single-vehicle pixel-plane perception cannot see behind occluding heavy traffic or directly measure upstream corridor congestion waves. [`drivesense/smart_transport/`](drivesense/smart_transport/) extends DriveSense-X trajectories cleanly to traffic engineering and connected-mobility systems:
 
-- **Macroscopic Traffic Flow & Perception Error Propagation** ([`traffic_flow.py`](drivesense/smart_transport/traffic_flow.py)): Projects tracked footpoints to metric road coordinates, computes **Edie's (1963) generalized $(q, k, v_s)$** (verifying $q = k v_s$ and Wardrop's inequality $v_t \ge v_s$), fits **Greenshields & Triangular Newell–Daganzo Fundamental Diagrams** ($R^2 = 0.974$, capacity $1,495$ veh/h, LWR shockwave $u_s = -11.7$ km/h), and proves that weak COCO detection (`-77.1%` density bias) or tight 25ms late frame drops (`-56.8%` bias, `1.84×` ID inflation) severely distort downstream traffic state estimation.
-- **Bandwidth- & Latency-Constrained V2I Cooperative Perception** ([`v2i_coop.py`](drivesense/smart_transport/v2i_coop.py), [`safety_surrogates.py`](drivesense/smart_transport/safety_surrogates.py)): Simulates a multi-lane IDM signalized urban corridor with exact 2D line-of-sight bus/truck occlusion cones, crossing VRUs, wireless packet drop, and **Latency-Compensated Covariance Intersection**.
-  - At a tight **`2.0 KB/s` C-V2X channel budget** (`50 ms` latency, `5%` packet drop), **DriveSense-X Uncertainty-Driven Selective V2I** achieves **`93.0%` occluded VRU recall** vs. **`0.0%`** Ego-Only, **`0.0%`** Full-RSU Broadcast (channel saturated by 560B state+ReID packets), and **`46.9%`** Equal-Bandwidth Random RSU (**+46.1 pp gain**), providing **`+2.20 s` early collision-warning lead time** (`26.4 m > 19.2 m` braking distance at 12 m/s) while cutting Edie density error from `-44.1%` to **`-1.5%`**.
+- **Macroscopic Traffic Flow & Perception Error Propagation** ([`traffic_flow.py`](drivesense/smart_transport/traffic_flow.py)): Projects tracked footpoints to metric road coordinates, computes **Edie's (1963) generalized $(q, k, v_s)$** (verifying $q = k v_s$ and Wardrop's inequality $v_t \ge v_s$), fits **Greenshields & Triangular Newell–Daganzo Fundamental Diagrams** ($R^2 = 0.974$, capacity $1,495$ veh/h, LWR shockwave $u_s = -11.7$ km/h), and quantifies how weak COCO detection (`-77.1%` density bias) or tight 25ms late frame drops (`-56.8%` bias, `1.84×` ID inflation) distort downstream traffic state estimation.
+- **Bandwidth- & Latency-Constrained V2I Cooperative Perception** ([`v2i_coop.py`](drivesense/smart_transport/v2i_coop.py), [`safety_surrogates.py`](drivesense/smart_transport/safety_surrogates.py)): Simulates a multi-lane IDM signalized urban corridor with exact 2D line-of-sight bus/truck occlusion cones, crossing VRUs, wireless packet drop, and **Latency-Compensated Covariance Intersection** across 5 independent random seeds (`mean ± 95% CI`).
+  - At a tight **`2.0 KB/s` C-V2X channel budget** (`50 ms` latency, `5%` packet drop, paired Common Random Numbers), **DriveSense-X Uncertainty-Driven Selective V2I** achieves **`91.4%` 5-seed mean occluded VRU recall** vs. **`0.0%`** Ego-Only, **`0.0%`** Full-RSU Broadcast (channel saturated by 560B state+ReID packets), and **`50.8%`** Equal-Bandwidth Random RSU (**+40.6 pp gain**, and **+68.0 pp at `1.0 KB/s`**), providing **`> 2 s` early collision-warning lead time** while collapsing Edie density error from `-43.7%` to **`< 2%`**.
   - Under `400 ms` wireless latency, **Latency-Compensated Covariance Intersection** cuts fused position RMSE by **75.6%** (`1.788 m -> 0.436 m`).
 
 <p align="center">
@@ -94,9 +94,10 @@ Single-vehicle pixel-plane perception cannot see behind occluding heavy traffic 
   <img src="docs/smart_transport/figures/fig_smtr4_spacetime_shockwave.png" width="96%" alt="Time-Space Traffic Diagram with Shockwave and V2I Blind-Spot Recovery"/>
 </p>
 
-Reproduce all 4 Smart Transportation benchmarks & figures on CPU in ~8 seconds:
+Reproduce all 4 multi-seed ITS benchmarks & figures on CPU in ~15 seconds, or launch the **zero-dependency interactive local Web Console** (live V2I simulator, interactive prior-shift calibration curve, sortable 28-arm BDD100K explorer, figure gallery, and `.tracks.jsonl` traffic analyzer):
 ```bash
 python scripts/smart_transport/run_smtr_benchmark.py --output-dir docs/smart_transport
+python scripts/run_dashboard.py --port 8765 --open
 ```
 
 ---
@@ -121,7 +122,7 @@ flowchart LR
 | **Native & Upstream Baselines** | Zero-dependency native **`ByteTrack`**, **`OC-SORT`**, and **`BoT-SORT`** (sharing the exact DINOv2 encoder callback) + pinned BoxMOT v25.0.0 & QDTrack adapters |
 | **Uncertainty & Calibration** | Analytical weighted-BCE prior-shift calibration (`legacy_raw`, `weighted_bce_prior_correction`, temperature & affine scaling), global & `age×scale` conditional conformal motion |
 | **Scheduling & Budgets** | `full`, `ambiguity`, `uncertainty`, `budget`, and causal fractional-accumulator **`random_rate`** equal-resource controls + binding tight-deadline paced replay (`25 / 33.3 / 50 ms`) |
-| **Evaluation & Paper Pipeline** | Official pinned TrackEval (`HUMAN / VEHICLE / CLASS_MACRO / DET_WTD`), official `pycocotools` BDD DET AP, paired sequence bootstrap, 3-panel GIF/MP4 demo renderer, and automatic LaTeX + 300 DPI figure generation |
+| **Evaluation, ITS & Visualization** | Official pinned TrackEval (`HUMAN / VEHICLE / CLASS_MACRO / DET_WTD`), official `pycocotools` BDD DET AP, paired sequence bootstrap, Edie traffic flow & V2I cooperative perception, 3-panel GIF/MP4 demo renderer, automatic LaTeX + 300 DPI figure generation, and a zero-dependency local interactive Web Console |
 
 ---
 
@@ -168,4 +169,4 @@ python scripts/v3_showcase/generate_paper_assets.py --output-dir docs/paper
 
 - **Strict `train / development / final` Partitioning**: All detector training, motion fitting, conditional calibration, and hyperparameter selection strictly exclude the 100 sealed `final` validation sequences (`split_policy.json` enforced at data conversion, training, caching, and inference).
 - **Transparent Reporting of Negative Results**: Historical negative results (weak-detector appearance dominance, uncalibrated Cross-Attention degradation, road drivable head low boundary F1) are preserved verbatim in [`research_handoff/`](research_handoff/) and [`review/`](review/).
-- **Key Protocol Docs**: [Architecture](docs/ARCHITECTURE.md) · [Evaluation Protocol](docs/EVALUATION_PROTOCOL.md) · [Training Protocol](docs/TRAINING_PROTOCOL.md) · [KITTI 2D Protocol](docs/KITTI_PROTOCOL.md) · [V3 A6000 Runbook](docs/V3_A6000_TONIGHT_RUNBOOK.md)
+- **Key Protocol Docs**: [Architecture](docs/ARCHITECTURE.md) · [Evaluation Protocol](docs/EVALUATION_PROTOCOL.md) · [Training Protocol](docs/TRAINING_PROTOCOL.md) · [KITTI 2D Protocol](docs/KITTI_PROTOCOL.md) · [V3 A6000 Runbook](docs/V3_A6000_TONIGHT_RUNBOOK.md) · [Thesis & System Mapping](docs/THESIS_OUTLINE_AND_MAPPING.md)

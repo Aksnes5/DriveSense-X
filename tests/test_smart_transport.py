@@ -141,8 +141,9 @@ def test_covariance_intersection_is_consistent_and_selective_v2i_beats_random_an
 
 
 def test_smtr_benchmark_runner_generates_json_and_all_figures(tmp_path: Path):
-    res = run_smtr_all(tmp_path)
+    res = run_smtr_all(tmp_path, seeds=(19, 31))
     assert (tmp_path / "smtr_benchmark_results.json").is_file()
+    assert res["seeds"] == [19, 31]
     for fig_key in (
         "fig_smtr1_fundamental_diagram_and_bias",
         "fig_smtr2_v2i_bandwidth_pareto",

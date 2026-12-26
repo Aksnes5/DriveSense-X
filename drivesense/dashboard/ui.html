@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DriveSense-X — Interactive Research &amp; ITS Console</title>
+<style>
+  :root {
+    --bg: #0b111b;
+    --panel: #121a28;
+    --panel2: #182334;
+    --border: #25344d;
+    --text: #e6edf7;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.45;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.3px; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    font-size: 11px; padding: 4px 10px; border-radius: 999px;
+    background: var(--panel2); border: 1px solid var(--border); color: var(--accent);
+  }
+  nav {
+    display: flex; gap: 6px; padding: 10px 24px; background: #0e1623; border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  nav button {
+    background: transparent; color: var(--muted); border: 1px solid transparent;
+    padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+    transition: all 0.15s;
+  }
+  nav button:hover { color: var(--text); background: var(--panel2); }
+  nav button.active { color: #06131f; background: var(--accent); border-color: var(--accent); }
+  main { padding: 20px 24px 40px; max-width: 1420px; margin: 0 auto; }
+  .tab { display: none; }
+  .tab.active { display: block; }
+  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; margin-bottom: 16px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  }
+  .card h2 { margin: 0 0 10px; font-size: 15px; color: var(--text); }
+  .card h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
+  .kpi-val { font-size: 26px; font-weight: 700; color: var(--text); margin: 4px 0; }
+  .kpi-sub { font-size: 12px; color: var(--muted); }
+  .controls {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px;
+    align-items: end; margin-bottom: 14px;
+  }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  select, input[type="range"], input[type="text"] {
+    width: 100%; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 13px;
+  }
+  input[type="range"] { padding: 4px 0; }
+  .btn {
+    background: var(--accent); color: #06131f; border: none; border-radius: 7px;
+    padding: 8px 14px; font-weight: 700; font-size: 13px; cursor: pointer;
+  }
+  .btn.secondary { background: var(--panel2); color: var(--text); border: 1px solid var(--border); }
+  .btn:hover { filter: brightness(1.08); }
+  canvas {
+    width: 100%; height: 340px; background: #09101a; border: 1px solid var(--border);
+    border-radius: 10px; display: block;
+  }
+  .playback { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .playback input[type="range"] { flex: 1; min-width: 180px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; cursor: pointer; background: var(--panel2); position: sticky; top: 0; }
+  tr:hover td { background: rgba(56, 189, 248, 0.06); }
+  .scroll-table { max-height: 410px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
+  .fig-card img { width: 100%; border-radius: 8px; background: #fff; cursor: zoom-in; }
+  .pill-ok { color: var(--green); font-weight: 700; }
+  .pill-warn { color: var(--amber); font-weight: 700; }
+  .pill-bad { color: var(--red); font-weight: 700; }
+  pre {
+    background: #080d16; border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px; font-size: 12px; overflow: auto; max-height: 360px; color: #cbd5e1;
+  }
+  .modal {
+    display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.88);
+    z-index: 999; align-items: center; justify-content: center; padding: 24px;
+  }
+  .modal.open { display: flex; }
+  .modal img { max-width: 96vw; max-height: 92vh; border-radius: 8px; background: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>DriveSense-X — Road Perception, Tracking &amp; Cooperative Mobility Console</h1>
+    <p>Interactive Research, Thesis Defense &amp; Intelligent Transportation Systems (ITS) Workbench (Offline Local Server)</p>
+  </div>
+  <div class="badges" id="header-badges">
+    <span class="badge">BDD100K MOT · 20,030 Frames</span>
+    <span class="badge">Zero-Retraining Prior Calibration</span>
+    <span class="badge">Edie Traffic Flow &amp; V2I CI Fusion</span>
+  </div>
+</header>
+
+<nav>
+  <button class="active" onclick="showTab('corridor', this)">1. Live V2I &amp; Occlusion Simulator</button>
+  <button onclick="showTab('bdd', this)">2. Real BDD100K Benchmark &amp; Calibration</button>
+  <button onclick="showTab('gallery', this)">3. Publication Figures Gallery</button>
+  <button onclick="showTab('tracks', this)">4. Local Tracks Analyzer &amp; System Audit</button>
+</nav>
+
+<main>
+  <!-- TAB 1: Live V2I Corridor Simulator -->
+  <section id="tab-corridor" class="tab active">
+    <div class="card" style="margin-bottom: 16px;">
+      <h2>Interactive Signalized Urban Corridor: IDM Traffic + Bus Occlusion + V2I Resource Allocation</h2>
+      <div class="controls">
+        <div>
+          <label>Cooperative Sensing Policy</label>
+          <select id="ctrl-policy">
+            <option value="uncertainty_selective_v2i" selected>DriveSense-X Selective V2I (Ours)</option>
+            <option value="random_rsu_subset">Equal-Bandwidth Random RSU</option>
+            <option value="full_rsu_broadcast">Full RSU Broadcast (State+ReID)</option>
+            <option value="ego_only">Ego-Only Onboard (0 KB/s)</option>
+          </select>
+        </div>
+        <div>
+          <label>V2X Bandwidth Cap: <strong id="lbl-bw">2.0</strong> KB/s</label>
+          <input id="ctrl-bw" type="range" min="0.5" max="16" step="0.5" value="2.0" />
+        </div>
+        <div>
+          <label>One-Way C-V2X Latency: <strong id="lbl-lat">50</strong> ms</label>
+          <input id="ctrl-lat" type="range" min="0" max="400" step="25" value="50" />
+        </div>
+        <div>
+          <label>Packet Drop Rate: <strong id="lbl-drop">5</strong>%</label>
+          <input id="ctrl-drop" type="range" min="0" max="40" step="5" value="5" />
+        </div>
+        <div>
+          <label>Latency Compensation (CI Fusion)</label>
+          <select id="ctrl-comp">
+            <option value="1" selected>Enabled (Covariance Intersection)</option>
+            <option value="0">Disabled (Naive Fusion)</option>
+          </select>
+        </div>
+        <div>
+          <button class="btn" onclick="runCorridor()" style="width:100%">Run Live Simulation</button>
+        </div>
+      </div>
+
+      <div class="grid-4" id="corridor-kpis">
+        <div class="card"><h3>Occluded VRU Recall</h3><div class="kpi-val" id="kpi-vru">--</div><div class="kpi-sub" id="kpi-vru-sub">vs Ego-Only &amp; Equal-BW Random</div></div>
+        <div class="card"><h3>Edie Corridor Density Error</h3><div class="kpi-val" id="kpi-dens">--</div><div class="kpi-sub" id="kpi-dens-sub">Macroscopic flow/density accuracy</div></div>
+        <div class="card"><h3>Fused Position RMSE</h3><div class="kpi-val" id="kpi-rmse">--</div><div class="kpi-sub" id="kpi-rmse-sub">Under wireless delay &amp; noise</div></div>
+        <div class="card"><h3>VRU Warning Lead Gain</h3><div class="kpi-val" id="kpi-lead">--</div><div class="kpi-sub" id="kpi-lead-sub">Actual BW used</div></div>
+      </div>
+
+      <canvas id="corridor-canvas" width="1200" height="340"></canvas>
+      <div class="playback">
+        <button class="btn secondary" id="btn-play" onclick="togglePlay()">Pause</button>
+        <input id="frame-slider" type="range" min="0" max="100" value="0" oninput="scrubFrame(this.value)" />
+        <span id="frame-readout" style="font-size:12.5px;color:var(--muted);min-width:190px;text-align:right">t = 0.0s | Signal: RED</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: Real BDD100K Benchmark & Prior-Shift Calibration -->
+  <section id="tab-bdd" class="tab">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Prior-Shift Calibration Explorer (Zero-Retraining Analytical Inverse)</h2>
+        <p style="font-size:12.5px;color:var(--muted);margin-top:0">
+          Weighted BCE shifts raw logits by <code>&Delta;&ell; = log(w<sub>+</sub>)</code>. Slide <code>pos_weight</code> to see why raw scores drop below the Hungarian match threshold and how exact subtraction restores calibrated probabilities across 6/6 BDD100K A/B pairs.
+        </p>
+        <div class="controls" style="grid-template-columns: 1fr 1fr;">
+          <div>
+            <label>Training <code>pos_weight</code>: <strong id="lbl-pw">0.061</strong></label>
+            <input id="ctrl-pw" type="range" min="0.02" max="1.00" step="0.01" value="0.061" oninput="updateCalibration()" />
+          </div>
+          <div>
+            <label>Hungarian Match Threshold: <strong id="lbl-thr">0.35</strong></label>
+            <input id="ctrl-thr" type="range" min="0.15" max="0.75" step="0.05" value="0.35" oninput="updateCalibration()" />
+          </div>
+        </div>
+        <svg id="cal-svg" viewBox="0 0 560 220" style="width:100%;height:220px;background:#09101a;border:1px solid var(--border);border-radius:8px;"></svg>
+        <div id="cal-pairs-wrap" style="margin-top:12px;"></div>
+      </div>
+
+      <div class="card">
+        <h2>Real BDD100K MOT Development Arms (100 Seqs · 20,030 Frames · TrackEval)</h2>
+        <div style="margin-bottom:8px;display:flex;gap:8px;align-items:center">
+          <input id="arm-filter" type="text" placeholder="Filter arm name (e.g. iou, uncertainty, motion, d1, v2)..." oninput="renderArmsTable()" />
+        </div>
+        <div class="scroll-table">
+          <table>
+            <thead>
+              <tr>
+                <th onclick="sortArms('arm')">Arm</th>
+                <th onclick="sortArms('HUMAN_HOTA')">HOTA_H</th>
+                <th onclick="sortArms('HUMAN_AssA')">AssA_H</th>
+                <th onclick="sortArms('HUMAN_IDSW')">IDSW_H</th>
+                <th onclick="sortArms('VEHICLE_HOTA')">HOTA_V</th>
+                <th onclick="sortArms('cls_comb_det_av_HOTA')">HOTA_Det</th>
+                <th onclick="sortArms('encoded_crops')">Crops</th>
+              </tr>
+            </thead>
+            <tbody id="arms-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: Publication Figures Gallery -->
+  <section id="tab-gallery" class="tab">
+    <div class="gallery" id="figures-gallery"></div>
+  </section>
+
+  <!-- TAB 4: Tracks Analyzer & Reproducibility Audit -->
+  <section id="tab-tracks" class="tab">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Analyze Any Local DriveSense-X <code>tracks.jsonl</code></h2>
+        <p style="font-size:12.5px;color:var(--muted);margin-top:0">
+          Computes bird's-eye projected Edie traffic flow (<code>q, k, v_s</code>), vehicle vs. VRU counts, track fragmentation ratio, and ReID crop/latency telemetry directly from real tracker output.
+        </p>
+        <div style="display:flex;gap:8px;margin-bottom:10px">
+          <input id="tracks-path" type="text" placeholder="Enter absolute path to a .tracks.jsonl file..." />
+          <button class="btn" onclick="analyzeTracks()">Analyze</button>
+        </div>
+        <pre id="tracks-output">Waiting for a .tracks.jsonl path...</pre>
+      </div>
+      <div class="card">
+        <h2>System Architecture &amp; Scientific Governance Summary</h2>
+        <pre id="audit-summary">Loading verified overview...</pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="img-modal" onclick="this.classList.remove('open')">
+  <img id="modal-img" src="" alt="Expanded Figure" />
+</div>
+
+<script>
+let overviewData = null;
+let corridorData = null;
+let playIdx = 0;
+let playing = true;
+let animTimer = null;
+let sortKey = 'HUMAN_HOTA';
+let sortAsc = false;
+
+function showTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  if (btn) btn.classList.add('active');
+}
+
+function fmtPct(v, digits = 2) {
+  return (v === null || v === undefined) ? '--' : (v * 100).toFixed(digits) + '%';
+}
+
+async function init() {
+  const res = await fetch('/api/overview');
+  overviewData = await res.json();
+  renderArmsTable();
+  renderCalPairs();
+  renderGallery();
+  document.getElementById('audit-summary').textContent = JSON.stringify({
+    phase0b_arms_verified: (overviewData.phase0b_arms || []).length,
+    phase0b_gates: overviewData.phase0b_gates,
+    phase0b_det_overall: overviewData.phase0b_det_overall,
+    v3_arms_loaded: (overviewData.v3_arms || []).length,
+    its_triangular_fd: overviewData.its_summary.triangular_fd,
+    its_lwr_shockwave_kmh: overviewData.its_summary.lwr_shockwave_buildup_kmh,
+  }, null, 2);
+  await updateCalibration();
+  await runCorridor();
+}
+
+async function runCorridor() {
+  const policy = document.getElementById('ctrl-policy').value;
+  const bw = document.getElementById('ctrl-bw').value;
+  const lat = document.getElementById('ctrl-lat').value;
+  const drop = (parseFloat(document.getElementById('ctrl-drop').value) / 100.0).toFixed(2);
+  const comp = document.getElementById('ctrl-comp').value;
+  document.getElementById('lbl-bw').textContent = parseFloat(bw).toFixed(1);
+  document.getElementById('lbl-lat').textContent = lat;
+  document.getElementById('lbl-drop').textContent = document.getElementById('ctrl-drop').value;
+
+  const url = `/api/corridor?policy=${encodeURIComponent(policy)}&bw=${bw}&lat=${lat}&drop=${drop}&comp=${comp}`;
+  const res = await fetch(url);
+  corridorData = await res.json();
+
+  const s = corridorData.summary;
+  const ego = corridorData.ego_reference;
+  const rnd = corridorData.random_reference;
+  document.getElementById('kpi-vru').textContent = fmtPct(s.occluded_vru_recall, 1);
+  document.getElementById('kpi-vru-sub').textContent = `Ego: ${fmtPct(ego.occluded_vru_recall,1)} | Rand: ${fmtPct(rnd.occluded_vru_recall,1)}`;
+  document.getElementById('kpi-dens').textContent = (Math.abs(s.edie_density_rel_error) * 100).toFixed(1) + '%';
+  document.getElementById('kpi-dens-sub').textContent = `Ego bias: ${(Math.abs(ego.edie_density_rel_error)*100).toFixed(1)}% | Flow err: ${(Math.abs(s.edie_flow_rel_error)*100).toFixed(1)}%`;
+  document.getElementById('kpi-rmse').textContent = s.mean_pos_rmse_m.toFixed(2) + ' m';
+  document.getElementById('kpi-rmse-sub').textContent = `Latency=${s.latency_ms}ms · CI=${s.compensate_latency ? 'ON' : 'OFF'}`;
+  document.getElementById('kpi-lead').textContent = '+' + s.mean_warning_lead_gain_s.toFixed(2) + ' s';
+  document.getElementById('kpi-lead-sub').textContent = `Actual BW: ${s.actual_bandwidth_kbps.toFixed(2)} / ${s.bandwidth_budget_kbps.toFixed(1)} KB/s`;
+
+  const slider = document.getElementById('frame-slider');
+  slider.max = Math.max(0, corridorData.frames.length - 1);
+  playIdx = Math.min(playIdx, corridorData.frames.length - 1);
+  drawCorridorFrame(playIdx);
+  if (animTimer) clearInterval(animTimer);
+  animTimer = setInterval(() => {
+    if (!playing || !corridorData) return;
+    playIdx = (playIdx + 1) % corridorData.frames.length;
+    document.getElementById('frame-slider').value = playIdx;
+    drawCorridorFrame(playIdx);
+  }, 140);
+}
+
+function togglePlay() {
+  playing = !playing;
+  document.getElementById('btn-play').textContent = playing ? 'Pause' : 'Play';
+}
+
+function scrubFrame(val) {
+  playIdx = parseInt(val, 10) || 0;
+  drawCorridorFrame(playIdx);
+}
+
+function drawCorridorFrame(idx) {
+  if (!corridorData || !corridorData.frames[idx]) return;
+  const f = corridorData.frames[idx];
+  const cfg = corridorData.config;
+  const canvas = document.getElementById('corridor-canvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const xMin = 0, xMax = 165;
+  const yMin = -9, yMax = 9;
+  const sx = x => 40 + ((x - xMin) / (xMax - xMin)) * (W - 70);
+  const sy = y => H / 2 - (y / (yMax - yMin)) * (H - 40);
+
+  // Road surface
+  ctx.fillStyle = '#151e2e';
+  ctx.fillRect(sx(0), sy(5.4), sx(165) - sx(0), sy(-5.4) - sy(5.4));
+  ctx.strokeStyle = '#334155';
+  ctx.setLineDash([10, 8]);
+  [-1.75, 1.75].forEach(ly => {
+    ctx.beginPath(); ctx.moveTo(sx(0), sy(ly)); ctx.lineTo(sx(165), sy(ly)); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+
+  // Signal stop line
+  ctx.strokeStyle = f.signal === 'RED' ? '#ef4444' : '#10b981';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(sx(cfg.stop_line_x_m), sy(5.8)); ctx.lineTo(sx(cfg.stop_line_x_m), sy(-5.8)); ctx.stroke();
+  ctx.lineWidth = 1;
+
+  // Heavy vehicle occlusion shadow cones from ego
+  const ego = f.ego;
+  f.agents.forEach(ag => {
+    if ((ag.class_id === 3 || ag.class_id === 4) && ag.x > ego.x) {
+      const hl = ag.length * 0.5, hw = ag.width * 0.5;
+      const corners = [[ag.x-hl,ag.y-hw],[ag.x-hl,ag.y+hw],[ag.x+hl,ag.y-hw],[ag.x+hl,ag.y+hw]];
+      const angles = corners.map(([px, py]) => Math.atan2(py - ego.y, px - ego.x));
+      const aLo = Math.min(...angles), aHi = Math.max(...angles);
+      const rFar = 75;
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(sx(ag.x), sy(ag.y));
+      ctx.lineTo(sx(ego.x + rFar * Math.cos(aLo)), sy(ego.y + rFar * Math.sin(aLo)));
+      ctx.lineTo(sx(ego.x + rFar * Math.cos(aHi)), sy(ego.y + rFar * Math.sin(aHi)));
+      ctx.closePath();
+      ctx.fill();
+    }
+  });
+
+  // RSU pole
+  const rsuX = cfg.rsu_pos_m[0], rsuY = cfg.rsu_pos_m[1];
+  ctx.fillStyle = '#10b981';
+  ctx.beginPath();
+  ctx.moveTo(sx(rsuX), sy(rsuY) - 10);
+  ctx.lineTo(sx(rsuX) - 8, sy(rsuY) + 7);
+  ctx.lineTo(sx(rsuX) + 8, sy(rsuY) + 7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#a7f3d0'; ctx.font = '11px sans-serif';
+  ctx.fillText('RSU', sx(rsuX) - 11, sy(rsuY) + 20);
+
+  // Agents
+  f.agents.forEach(ag => {
+    if (ag.class_id === 0 || ag.class_id === 1) {
+      // VRU: draw RSU sightline if ego-occluded
+      if (!ag.ego_vis && corridorData.summary.policy !== 'ego_only') {
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.75)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(sx(rsuX), sy(rsuY)); ctx.lineTo(sx(ag.x), sy(ag.y)); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.fillStyle = ag.ego_vis ? '#a78bfa' : '#ef4444';
+      ctx.beginPath(); ctx.arc(sx(ag.x), sy(ag.y), 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.stroke();
+    } else {
+      const x1 = sx(ag.x - ag.length * 0.5), y1 = sy(ag.y + ag.width * 0.5);
+      const wPx = sx(ag.x + ag.length * 0.5) - x1, hPx = sy(ag.y - ag.width * 0.5) - y1;
+      ctx.fillStyle = (ag.class_id === 3 || ag.class_id === 4) ? '#f59e0b' : (ag.ego_vis ? '#64748b' : '#475569');
+      ctx.fillRect(x1, y1, wPx, hPx);
+      ctx.strokeStyle = ag.ego_vis ? '#e2e8f0' : '#f97316';
+      ctx.strokeRect(x1, y1, wPx, hPx);
+    }
+  });
+
+  // Ego vehicle
+  const ex1 = sx(ego.x - ego.length * 0.5), ey1 = sy(ego.y + ego.width * 0.5);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(ex1, ey1, sx(ego.x + ego.length * 0.5) - ex1, sy(ego.y - ego.width * 0.5) - ey1);
+  ctx.strokeStyle = '#ffffff'; ctx.strokeRect(ex1, ey1, sx(ego.x + ego.length * 0.5) - ex1, sy(ego.y - ego.width * 0.5) - ey1);
+  ctx.fillStyle = '#bae6fd'; ctx.font = 'bold 11px sans-serif';
+  ctx.fillText('EGO', ex1 + 3, ey1 - 4);
+
+  // Legend overlay
+  ctx.fillStyle = '#cbd5e1'; ctx.font = '12px sans-serif';
+  ctx.fillText('Blue: Ego | Amber: Bus/Truck Occluder | Red Dot: Ego-Occluded VRU | Green Triangle: Elevated RSU', 14, 20);
+  document.getElementById('frame-readout').textContent = `t = ${f.t.toFixed(1)}s | Signal: ${f.signal} | Ego v = ${ego.v.toFixed(1)} m/s`;
+}
+
+async function updateCalibration() {
+  const pw = document.getElementById('ctrl-pw').value;
+  const thr = document.getElementById('ctrl-thr').value;
+  document.getElementById('lbl-pw').textContent = parseFloat(pw).toFixed(3);
+  document.getElementById('lbl-thr').textContent = parseFloat(thr).toFixed(2);
+  const res = await fetch(`/api/calibration?pos_weight=${pw}&threshold=${thr}`);
+  const data = await res.json();
+
+  const svg = document.getElementById('cal-svg');
+  const px = l => 45 + ((l + 6) / 12) * 490;
+  const py = p => 195 - p * 170;
+  const pathFor = key => data.points.map((pt, i) => `${i === 0 ? 'M' : 'L'}${px(pt.true_logit).toFixed(1)},${py(pt[key]).toFixed(1)}`).join(' ');
+  const yThr = py(data.match_threshold).toFixed(1);
+
+  svg.innerHTML = `
+    <line x1="45" y1="${yThr}" x2="535" y2="${yThr}" stroke="#f59e0b" stroke-dasharray="5,4" stroke-width="1.5"/>
+    <text x="48" y="${parseFloat(yThr)-5}" fill="#f59e0b" font-size="11">Hungarian Accept Threshold (${data.match_threshold.toFixed(2)})</text>
+    <path d="${pathFor('p_raw')}" fill="none" stroke="#ef4444" stroke-width="2.5"/>
+    <path d="${pathFor('p_cal')}" fill="none" stroke="#38bdf8" stroke-width="2.5"/>
+    <text x="48" y="20" fill="#ef4444" font-size="11.5">Red: Raw Weighted-BCE (shift = ${data.logit_shift} logits)</text>
+    <text x="315" y="20" fill="#38bdf8" font-size="11.5">Blue: Prior-Corrected (exact posterior)</text>
+    <text x="240" y="214" fill="#94a3b8" font-size="11">True Posterior Logit</text>
+  `;
+}
+
+function renderCalPairs() {
+  const wrap = document.getElementById('cal-pairs-wrap');
+  const pairs = (overviewData && overviewData.calibration_pairs) || [];
+  if (!pairs.length) return;
+  let html = '<table><thead><tr><th>Strict A/B Pair</th><th>Raw HOTA_H</th><th>Cal HOTA_H</th><th>&Delta;HOTA_H</th><th>&Delta;AssA_H</th></tr></thead><tbody>';
+  pairs.forEach(p => {
+    const dh = ((p.cal_hota - p.raw_hota) * 100).toFixed(2);
+    const da = ((p.cal_assa - p.raw_assa) * 100).toFixed(2);
+    html += `<tr><td>${p.label}</td><td>${fmtPct(p.raw_hota)}</td><td><b>${fmtPct(p.cal_hota)}</b></td><td class="pill-ok">+${dh}%</td><td class="pill-ok">+${da}%</td></tr>`;
+  });
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+}
+
+function sortArms(key) {
+  if (sortKey === key) sortAsc = !sortAsc; else { sortKey = key; sortAsc = (key === 'arm' || key === 'encoded_crops' || key === 'HUMAN_IDSW'); }
+  renderArmsTable();
+}
+
+function renderArmsTable() {
+  if (!overviewData) return;
+  const q = (document.getElementById('arm-filter').value || '').trim().toLowerCase();
+  const baseArms = (overviewData.v3_arms && overviewData.v3_arms.length) ? overviewData.v3_arms : (overviewData.phase0b_arms || []);
+  const filtered = baseArms.filter(a => !q || String(a.arm || '').toLowerCase().includes(q));
+  filtered.sort((a, b) => {
+    const va = a[sortKey], vb = b[sortKey];
+    if (typeof va === 'string') return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+    return sortAsc ? ((va ?? 1e18) - (vb ?? 1e18)) : ((vb ?? -1e18) - (va ?? -1e18));
+  });
+  const tbody = document.getElementById('arms-tbody');
+  tbody.innerHTML = filtered.map(a => `
+    <tr>
+      <td><code>${a.arm}</code></td>
+      <td><b>${fmtPct(a.HUMAN_HOTA)}</b></td>
+      <td>${fmtPct(a.HUMAN_AssA)}</td>
+      <td>${a.HUMAN_IDSW ?? '--'}</td>
+      <td>${fmtPct(a.VEHICLE_HOTA)}</td>
+      <td>${fmtPct(a.cls_comb_det_av_HOTA)}</td>
+      <td>${(a.encoded_crops ?? 0).toLocaleString()}</td>
+    </tr>
+  `).join('');
+}
+
+function renderGallery() {
+  const el = document.getElementById('figures-gallery');
+  const figs = (overviewData && overviewData.figures) || [];
+  el.innerHTML = figs.map(f => `
+    <div class="card fig-card">
+      <h3>${f.group}</h3>
+      <h2>${f.name}</h2>
+      <img src="${f.url}" alt="${f.name}" onclick="openModal('${f.url}')" />
+    </div>
+  `).join('');
+}
+
+function openModal(url) {
+  document.getElementById('modal-img').src = url;
+  document.getElementById('img-modal').classList.add('open');
+}
+
+async function analyzeTracks() {
+  const path = document.getElementById('tracks-path').value.trim();
+  const out = document.getElementById('tracks-output');
+  out.textContent = 'Running Edie traffic flow + road-user analytics...';
+  const res = await fetch('/api/tracks/analyze?path=' + encodeURIComponent(path));
+  const data = await res.json();
+  out.textContent = JSON.stringify(data, null, 2);
+}
+
+init();
+</script>
+</body>
+</html>

@@ -1,1 +1,1 @@
-"""Smart Transportation (HKUST-GZ MSc SMTR) benchmark & figure generators."""
+"""Intelligent Transportation Systems (ITS) & V2I benchmark and figure generators."""

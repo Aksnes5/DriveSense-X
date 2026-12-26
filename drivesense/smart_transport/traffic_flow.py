@@ -1,4 +1,4 @@
-"""Traffic flow state estimation from tracked trajectories (SMTR 5310 / INTR 5110).
+"""Traffic flow state estimation from tracked road trajectories.
 
 Implements:
 - Pinhole / homography ground-plane projection from image-plane bounding boxes to metric road coordinates
@@ -436,4 +436,80 @@ def project_tracks_jsonl_to_traffic_state(
         "mean_density_vpkm": float(np.mean(densities)) if densities else 0.0,
         "mean_space_speed_kmh": float(np.mean(speeds)) if speeds else 0.0,
         "per_sequence": per_sequence,
+    }
+
+
+def analyze_tracks_jsonl_its(
+    tracks_jsonl: Path,
+    *,
+    projector: BirdEyeProjector | None = None,
+    x_min_m: float = 5.0,
+    x_max_m: float = 55.0,
+) -> dict[str, Any]:
+    """Comprehensive traffic & sensing analytics directly from any DriveSense-X ``tracks.jsonl``.
+
+    Combines metric Edie traffic-flow projection with image-plane sensing KPIs (vehicle vs. VRU
+    exposure, track persistence/fragmentation, encoded ReID crop ratio, and per-frame latency).
+    """
+    proj = projector or BirdEyeProjector()
+    traffic = project_tracks_jsonl_to_traffic_state(
+        tracks_jsonl, projector=proj, x_min_m=x_min_m, x_max_m=x_max_m,
+    )
+    frame_count = 0
+    vehicle_obs = 0
+    vru_obs = 0
+    vehicle_ids: set[tuple[str, int]] = set()
+    vru_ids: set[tuple[str, int]] = set()
+    track_lengths: dict[tuple[str, int], int] = defaultdict(int)
+    encoded_crops = 0
+    eligible_crops = 0
+    track_ms_vals: list[float] = []
+
+    stream = read_lines(Path(tracks_jsonl).resolve())
+    try:
+        header = next(stream, None)
+        if not header or header.get("type") != "tracks":
+            raise ValueError(f"Expected DriveSense-X tracks JSONL at {tracks_jsonl}")
+        for row in stream:
+            frame_count += 1
+            seq = str((row.get("frame") or {}).get("sequence") or "default")
+            app = row.get("appearance_work") or {}
+            encoded_crops += int(app.get("encoded_crops") or 0)
+            eligible_crops += int(app.get("eligible_crops") or 0)
+            if isinstance(row.get("track_ms"), (int, float)):
+                track_ms_vals.append(float(row["track_ms"]))
+            for tr in row.get("tracks") or []:
+                key = (seq, int(tr["track_id"]))
+                cid = int(tr["class_id"])
+                track_lengths[key] += 1
+                if cid in VEHICLE_CLASS_IDS:
+                    vehicle_obs += 1
+                    vehicle_ids.add(key)
+                elif cid in VRU_CLASS_IDS:
+                    vru_obs += 1
+                    vru_ids.add(key)
+    finally:
+        stream.close()
+
+    lengths = list(track_lengths.values())
+    short_tracks = sum(1 for n in lengths if n <= 2)
+    return {
+        "source_tracks_jsonl": str(Path(tracks_jsonl).resolve()),
+        "frames": frame_count,
+        "traffic_flow": traffic,
+        "road_users": {
+            "vehicle_observations": vehicle_obs,
+            "vru_observations": vru_obs,
+            "unique_vehicle_tracks": len(vehicle_ids),
+            "unique_vru_tracks": len(vru_ids),
+            "mean_track_length_frames": float(np.mean(lengths)) if lengths else 0.0,
+            "short_fragment_fraction": short_tracks / max(1, len(lengths)),
+        },
+        "compute_profile": {
+            "encoded_crops": encoded_crops,
+            "eligible_crops": eligible_crops,
+            "crop_ratio": encoded_crops / eligible_crops if eligible_crops else 0.0,
+            "mean_track_ms": float(np.mean(track_ms_vals)) if track_ms_vals else None,
+            "p95_track_ms": float(np.percentile(track_ms_vals, 95)) if track_ms_vals else None,
+        },
     }

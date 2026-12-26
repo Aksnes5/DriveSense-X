@@ -1,0 +1,94 @@
+"""End-to-end HTTP integration tests for the DriveSense-X interactive local dashboard."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import threading
+from urllib.error import HTTPError
+from urllib.request import urlopen
+
+import pytest
+
+from drivesense.dashboard import (
+    create_dashboard_server,
+    load_overview_payload,
+    run_interactive_calibration_demo,
+    run_interactive_corridor,
+)
+from drivesense.datasets.common import json_line
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_dashboard_backend_functions_return_consistent_data():
+    overview = load_overview_payload(REPO_ROOT)
+    assert len(overview["phase0b_arms"]) == 28
+    assert len(overview["calibration_pairs"]) == 6
+    assert len(overview["figures"]) >= 4
+
+    cal = run_interactive_calibration_demo(pos_weight=0.061, match_threshold=0.35)
+    assert cal["logit_shift"] < -2.5
+    assert len(cal["points"]) > 10
+
+    corr = run_interactive_corridor(policy="uncertainty_selective_v2i", bandwidth_kbps=2.0, latency_ms=50.0)
+    assert len(corr["frames"]) > 50
+    assert corr["summary"]["occluded_vru_recall"] > corr["ego_reference"]["occluded_vru_recall"]
+
+
+def test_dashboard_http_server_routes_and_security(tmp_path: Path):
+    # Create a tiny valid tracks.jsonl for /api/tracks/analyze
+    sample_tracks = tmp_path / "mini.tracks.jsonl"
+    with sample_tracks.open("w", encoding="utf-8") as fh:
+        fh.write(json_line({"type": "tracks", "version": 1, "manifest": {}}) + "\n")
+        for idx in range(6):
+            v_bot = 570.0 - idx * 12.0
+            fh.write(json_line({
+                "frame": {"sequence": "s1", "index": idx, "name": f"{idx:06d}.jpg", "time_seconds": idx * 0.2},
+                "tracks": [{"track_id": 1, "class_id": 2, "bbox": [600.0, v_bot - 50.0, 670.0, v_bot], "confidence": 0.9}],
+                "appearance_work": {"encoded_crops": 1, "eligible_crops": 2},
+                "track_ms": 5.5,
+            }) + "\n")
+
+    server = create_dashboard_server(host="127.0.0.1", port=0, repo_root=REPO_ROOT)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+        with urlopen(f"{base}/") as resp:
+            html = resp.read().decode("utf-8")
+            assert resp.status == 200 and "DriveSense-X" in html
+
+        with urlopen(f"{base}/api/overview") as resp:
+            ov = json.loads(resp.read().decode("utf-8"))
+            assert len(ov["phase0b_arms"]) == 28
+
+        with urlopen(f"{base}/api/corridor?policy=uncertainty_selective_v2i&bw=2.0&lat=100&drop=0.05&comp=1") as resp:
+            cor = json.loads(resp.read().decode("utf-8"))
+            assert cor["summary"]["policy"] == "uncertainty_selective_v2i"
+            assert len(cor["frames"]) > 50
+
+        with urlopen(f"{base}/api/calibration?pos_weight=0.068&threshold=0.35") as resp:
+            cal = json.loads(resp.read().decode("utf-8"))
+            assert abs(cal["pos_weight"] - 0.068) < 1e-6
+
+        with urlopen(f"{base}/api/tracks/analyze?path={sample_tracks}") as resp:
+            ana = json.loads(resp.read().decode("utf-8"))
+            assert ana["frames"] == 6
+            assert ana["road_users"]["unique_vehicle_tracks"] == 1
+            assert ana["compute_profile"]["encoded_crops"] == 6
+
+        # Valid figure route
+        with urlopen(f"{base}/figures/docs/smart_transport/figures/fig_smtr1_fundamental_diagram_and_bias.png") as resp:
+            png_bytes = resp.read()
+            assert resp.status == 200 and png_bytes.startswith(b"\x89PNG")
+
+        # Path traversal attempt MUST be rejected (404)
+        with pytest.raises(HTTPError) as exc_info:
+            urlopen(f"{base}/figures/../../README.md")
+        assert exc_info.value.code == 404
+    finally:
+        server.shutdown()
+        server.server_close()
