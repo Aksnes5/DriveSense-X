@@ -1,0 +1,18 @@
+\begin{table}[t]
+\centering
+\caption{Exact M/G/1 Pollaczek-Khinchine vs. Lindley Monte Carlo validation isolating CAV headway-variance queueing delay savings.}
+\label{tab:stochastic_queueing}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Traffic Profile & Service CV & Load $\rho$ & P-K Wait (s) & MC Wait (s) & Rel. Err \\
+\midrule
+human\_high\_variance\_cv065 & 0.65 & 0.70 & 3.32 & 3.24 & 2.40\% \\
+human\_high\_variance\_cv065 & 0.65 & 0.88 & 10.43 & 10.22 & 1.98\% \\
+mixed\_traffic\_cv035 & 0.35 & 0.70 & 2.62 & 2.55 & 2.73\% \\
+mixed\_traffic\_cv035 & 0.35 & 0.88 & 8.23 & 7.81 & 5.07\% \\
+cav\_low\_variance\_cv008 & 0.08 & 0.70 & 2.35 & 2.31 & 1.40\% \\
+cav\_low\_variance\_cv008 & 0.08 & 0.88 & 7.38 & 7.32 & 0.78\% \\
+\bottomrule
+\end{tabular}
+\end{table}

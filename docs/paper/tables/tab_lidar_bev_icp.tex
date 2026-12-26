@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{2D LiDAR BEV scan-matching odometry under 30\% dynamic moving-vehicle returns (3-seed curved corridor).}
+\label{tab:lidar_icp}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Scan Matcher & ATE RMSE (m) $\downarrow$ & End Drift (m) $\downarrow$ & Yaw RMSE ($^\circ$) $\downarrow$ & ms/Scan \\
+\midrule
+noisy\_wheel\_odom & 2.738 & 5.521 & 6.966 & 0.00 \\
+point\_to\_point\_icp & 5.147 & 8.583 & 2.450 & 5.54 \\
+point\_to\_plane\_icp & 11.517 & 19.817 & 5.673 & 16.00 \\
+trimmed\_huber\_p2pl\_icp\_ours & 0.030 & 0.043 & 0.067 & 11.30 \\
+\bottomrule
+\end{tabular}
+\end{table}

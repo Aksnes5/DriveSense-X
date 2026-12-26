@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Godunov CTM + Gaspari-Cohn localized EnKF incident shockwave reconstruction at 25\% spatial sensor coverage (5 seeds).}
+\label{tab:ctm_enkf}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Estimator & Corridor RMSE (veh/km) $\downarrow$ & Incident RMSE $\downarrow$ & Unobs. Cells RMSE $\downarrow$ & Travel-Time MAE (s) $\downarrow$ \\
+\midrule
+Open-Loop CTM PDE (No Assimilation) & 33.50 & 36.52 & 32.59 & 192.7 \\
+Biased Ego-Only EnKF (25\% Cells) & 20.67 & 23.62 & 21.28 & 150.4 \\
+\textbf{Cooperative V2I EnKF (25\% Cells)} & \textbf{9.99} & 12.88 & \textbf{11.33} & \textbf{30.1} \\
+\bottomrule
+\end{tabular}
+\end{table}

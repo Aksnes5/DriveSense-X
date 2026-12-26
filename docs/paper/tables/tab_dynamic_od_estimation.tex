@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Dynamic Origin-Destination (OD) matrix recovery from 14/25 sparse camera virtual loops under 35\% demand shift (5 seeds).}
+\label{tab:dynamic_od}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Estimator & OD RMSE (vph) $\downarrow$ & MAPE $\downarrow$ & Mean GEH $\downarrow$ & GEH$<$5 All $\uparrow$ & GEH$<$5 Unobs. $\uparrow$ \\
+\midrule
+stale\_prior\_od & 137.8 & 27.6\% & 4.18 & 66.4\% & 98.2\% \\
+entropy\_bregman\_ipf & 79.4 & 15.0\% & 0.82 & 100.0\% & 100.0\% \\
+gls\_bayesian\_map\_ours & 91.9 & 16.7\% & 0.84 & 100.0\% & 100.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}

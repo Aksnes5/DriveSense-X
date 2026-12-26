@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Bayesian Belief-Space POMDP / QMDP decision making on a bus-occluded pedestrian crosswalk (60 paired episodes).}
+\label{tab:pomdp_crosswalk}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Policy & Coll. Rate $\downarrow$ & Near-Miss $\downarrow$ & Mean Time (s) & Empty Time (s) & Entropy (bits) \\
+\midrule
+naive\_map\_ego\_only & 30.0\% & 30.0\% & 3.62 & 3.50 & 1.539 \\
+worst\_case\_ego\_only & 6.7\% & 6.7\% & 4.35 & 4.00 & 1.539 \\
+belief\_qmdp\_ego\_only & 0.0\% & 23.3\% & 4.83 & 4.50 & 1.539 \\
+belief\_qmdp\_v2i\_ours & 0.0\% & 0.0\% & 4.10 & 3.50 & 0.055 \\
+\bottomrule
+\end{tabular}
+\end{table}

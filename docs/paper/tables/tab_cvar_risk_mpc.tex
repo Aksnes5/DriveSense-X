@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Equal-$\lambda$ receding-horizon risk ablation on heavy-tailed bimodal crosswalk dart-outs (Expectation vs. CVaR$_{0.90}$ vs. Minimax).}
+\label{tab:cvar_risk_mpc}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Risk Functional & Coll. Rate $\downarrow$ & CVaR$_{0.90}$ Sev. $\downarrow$ & Calm Cross (s) $\downarrow$ & Dart Clear (m) $\uparrow$ \\
+\midrule
+expectation\_mean\_mpc & 15.0\% & 15.664 & 3.62 & 0.87 \\
+worst\_case\_minimax\_mpc & 0.0\% & 0.000 & 8.05 & 9.09 \\
+cvar\_risk\_sensitive\_ours & 0.0\% & 0.000 & 6.58 & 9.14 \\
+\bottomrule
+\end{tabular}
+\end{table}

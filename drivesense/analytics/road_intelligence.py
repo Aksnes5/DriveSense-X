@@ -459,6 +459,11 @@ class TrafficAnomalyMonitor:
                     )
             self._speed_window.append(mean_v)
 
+    @property
+    def events(self) -> tuple[AnomalyEvent, ...]:
+        """Return currently detected anomaly episodes."""
+        return tuple(self._events)
+
     def summary(self) -> dict[str, Any]:
         counts: dict[str, int] = defaultdict(int)
         for ev in self._events:

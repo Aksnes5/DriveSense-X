@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Multi-horizon urban road-network speed forecasting over a 16-node directed arterial graph.}
+\label{tab:st_dgcn}
+\small
+\begin{tabular}{lccc}
+\toprule
+Graph Forecasting Model & RMSE@5m (km/h) $\downarrow$ & RMSE@15m (km/h) $\downarrow$ & MAE@15m (km/h) $\downarrow$ \\
+\midrule
+persistence & 3.729 & 7.602 & 5.345 \\
+temporal\_ar & 3.493 & 6.640 & 4.834 \\
+undirected\_gcn & 3.256 & 6.313 & 4.511 \\
+st\_dgcn\_bidirectional & 3.049 & 5.726 & 3.912 \\
+\bottomrule
+\end{tabular}
+\end{table}

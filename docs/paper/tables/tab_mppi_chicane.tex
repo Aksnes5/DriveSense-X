@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Vectorized 160-rollout Model Predictive Path Integral (MPPI) vs. greedy sampling and IDM in a 2-obstacle urban chicane (3 seeds).}
+\label{tab:mppi_chicane}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Planner & Coll. Rate $\downarrow$ & Progress (m) $\uparrow$ & Mean Steer Rate (rad/s) $\downarrow$ & Solve (ms/step) \\
+\midrule
+lane\_keep\_idm\_baseline & 0.0\% & 19.3 & 0.000 & 0.00 \\
+greedy\_best\_of\_k\_sampling & 0.0\% & 99.7 & 1.036 & 1.30 \\
+mppi\_free\_energy\_ours & 0.0\% & 97.6 & 0.686 & 1.07 \\
+\bottomrule
+\end{tabular}
+\end{table}

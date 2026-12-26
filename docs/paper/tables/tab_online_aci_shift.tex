@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Online Adaptive Conformal Inference (ACI / AgACI) under 4-regime non-stationary perception shift (target 90\% coverage, 5 seeds).}
+\label{tab:online_aci_shift}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Method & Overall Cov. & Shock Cov. & Worst Cov. & Pinball Loss $\downarrow$ & Recov. Area (m$^2$) \\
+\midrule
+raw\_gaussian\_imm & 74.1\% & 48.5\% & 35.2\% & 0.3281 & 10.77 \\
+static\_split\_conformal & 59.2\% & 26.4\% & 17.0\% & 0.4788 & 5.18 \\
+online\_aci & 89.4\% & 89.0\% & 87.2\% & 0.1764 & 4.56 \\
+online\_agaci & 89.9\% & 89.2\% & 86.5\% & 0.1732 & 5.02 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{40-EV depot 24-hour smart charging under Time-of-Use (TOU) tariffs and a 340\,kW feeder transformer limit.}
+\label{tab:ev_charging}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Charging Scheduler & Cost (USD) $\downarrow$ & Peak Load (kW) $\downarrow$ & PAR $\downarrow$ & Overload Hrs $\downarrow$ & SoC Fulfill \\
+\midrule
+uncoordinated\_plug\_in & \$333.33 & 499.8 & 2.179 & 6 & 100.0\% \\
+naive\_tou\_cost\_only & \$103.96 & 542.0 & 2.363 & 3 & 100.0\% \\
+convex\_valley\_filling\_ours & \$126.09 & 285.0 & 1.244 & 0 & 99.5\% \\
+\bottomrule
+\end{tabular}
+\end{table}

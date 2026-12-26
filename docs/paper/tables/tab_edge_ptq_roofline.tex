@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Post-training quantization fidelity on DriveSense-X temporal-association MLP with outlier weight channels (FP32/FP16/INT8).}
+\label{tab:edge_ptq}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Quantization Scheme & Comp. & SQNR (dB) $\uparrow$ & Cosine $\uparrow$ & AUROC $\uparrow$ & $\Delta$AUROC $\downarrow$ \\
+\midrule
+fp32\_reference & 1.00$\times$ & 120.00 & 1.00000 & 0.8993 & 0.00000 \\
+fp16\_half & 2.00$\times$ & 65.92 & 1.00000 & 0.8993 & 0.00004 \\
+int8\_per\_tensor\_asym & 3.99$\times$ & 24.98 & 0.99841 & 0.9009 & 0.00000 \\
+int8\_per\_channel\_sym\_ours & 3.80$\times$ & 28.78 & 0.99935 & 0.8980 & 0.00133 \\
+\bottomrule
+\end{tabular}
+\end{table}

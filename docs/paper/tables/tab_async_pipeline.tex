@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{OS-threaded 3-stage real-time pipeline comparing synchronous, blocking FIFO, and drop-oldest adaptive ring-buffer execution.}
+\label{tab:async_pipeline}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Architecture & Timely \% $\uparrow$ & p50 AoI (ms) $\downarrow$ & p95 AoI (ms) $\downarrow$ & Fresh Drops & Mean Crops \\
+\midrule
+synchronous\_single\_thread & 45.0\% & 23.8 & 88.3 & 0 & 7.95 \\
+async\_fifo\_blocking & 42.5\% & 21.6 & 69.6 & 0 & 7.95 \\
+async\_ring\_adaptive\_ours & 85.0\% & 11.0 & 20.0 & 0 & 5.17 \\
+\bottomrule
+\end{tabular}
+\end{table}

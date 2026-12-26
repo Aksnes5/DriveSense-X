@@ -16,26 +16,44 @@ import webbrowser
 import numpy as np
 
 from ..analytics import (
+    StreamingRoadEngine,
+    format_sse_event,
     process_tracks_jsonl_full_analytics,
     run_multi_tracker_corridor_comparison,
 )
 from ..cooperation import (
     benchmark_extrinsic_drift_recovery,
+    benchmark_tracklet_stitching,
+    benchmark_v2x_congestion_and_aoi,
     evaluate_zero_oracle_v2i,
+)
+from ..deployment_profiler import (
+    HARDWARE_PROFILES,
+    benchmark_edge_hardware_matrix,
+    optimize_edge_deployment,
 )
 from ..forecasting_prob import (
     ConformalHorizonCalibrator,
     IMMForecaster,
     collision_probability_horizon,
 )
+from ..planning import (
+    LatticeTrajectorySelector,
+    audit_rss_safety_envelope,
+    benchmark_cbf_glosa_planning,
+    compute_probabilistic_risk_field,
+)
 from ..smart_transport import (
     ChannelProfile,
     CorridorSceneConfig,
     analyze_tracks_jsonl_its,
+    benchmark_arterial_coordination,
+    benchmark_ctm_enkf_incident_assimilation,
     benchmark_signal_control_suite,
     evaluate_v2i_policy,
     simulate_signalized_corridor,
 )
+from ..storage import TelemetryStore
 from ..tracking.deadline_controller import benchmark_deadline_controllers
 
 
@@ -391,6 +409,84 @@ def run_interactive_calibration_demo(pos_weight: float = 0.061, match_threshold:
     }
 
 
+def run_interactive_risk_field(
+    *,
+    ego_v: float = 11.0,
+    vru_y: float = 3.0,
+    vru_vy: float = -1.45,
+    lead_x: float = 28.0,
+    seed: int = 19,
+) -> dict[str, Any]:
+    """Build a live multi-agent IMM 3D risk field, run Lattice planner & Mobileye RSS audit."""
+    ev = max(2.0, min(22.0, float(ego_v)))
+    vy0 = max(-6.0, min(6.0, float(vru_y)))
+    vvy = max(-2.5, min(2.5, float(vru_vy)))
+    lx = max(12.0, min(42.0, float(lead_x)))
+
+    dt = 0.2
+    hist_n = 6
+    horizon = 8
+    ts = np.arange(hist_n, dtype=np.float64) * dt
+    imm = IMMForecaster(meas_noise_std=0.18)
+
+    # Agent 1: Crossing pedestrian stepping into ego path around x = 14.5 m
+    vru_hist = np.column_stack((
+        np.full(hist_n, 14.5) - 0.1 * (hist_n - 1 - np.arange(hist_n)) * dt,
+        vy0 - vvy * (hist_n - 1 - np.arange(hist_n)) * dt,
+    ))
+    fc_vru = imm.forecast(ts, vru_hist, horizon=horizon, dt_s=dt)
+
+    # Agent 2: Slower lead vehicle ahead in ego lane (y = 0.2 m)
+    lead_vx = 5.5
+    lead_hist = np.column_stack((
+        lx - lead_vx * (hist_n - 1 - np.arange(hist_n)) * dt,
+        np.full(hist_n, 0.2),
+    ))
+    fc_lead = imm.forecast(ts, lead_hist, horizon=horizon, dt_s=dt)
+
+    # Agent 3: Oncoming adjacent-lane vehicle (y = +3.5 m)
+    onc_hist = np.column_stack((
+        34.0 + 7.0 * (hist_n - 1 - np.arange(hist_n)) * dt,
+        np.full(hist_n, 3.5),
+    ))
+    fc_onc = imm.forecast(ts, onc_hist, horizon=horizon, dt_s=dt)
+
+    forecasts = [fc_vru, fc_lead, fc_onc]
+    classes = [0, 2, 2]
+
+    rf = compute_probabilistic_risk_field(
+        forecasts, classes, x_bounds=(0.0, 42.0), y_bounds=(-6.0, 6.0), nx=42, ny=18
+    )
+    rf_json = {k: v for k, v in rf.items() if k != "risk_tensor"}
+
+    selector = LatticeTrajectorySelector()
+    plan = selector.select_maneuver(
+        ego_x=0.0, ego_y=0.0, ego_v=ev,
+        forecasts=forecasts, agent_classes=classes, horizon=horizon, dt_s=dt,
+    )
+
+    rss = audit_rss_safety_envelope(
+        0.0, 0.0, ev, 0.0,
+        [
+            {"track_id": 1, "class_id": 0, "x_m": 14.5, "y_m": vy0, "vx_mps": 0.1, "vy_mps": vvy, "half_length_m": 0.45, "half_width_m": 0.45},
+            {"track_id": 2, "class_id": 2, "x_m": lx, "y_m": 0.2, "vx_mps": lead_vx, "vy_mps": 0.0, "half_length_m": 2.2, "half_width_m": 0.9},
+            {"track_id": 3, "class_id": 2, "x_m": 34.0, "y_m": 3.5, "vx_mps": -7.0, "vy_mps": 0.0, "half_length_m": 2.2, "half_width_m": 0.9},
+        ],
+    )
+    return {
+        "protocol": "drivesense-risk-field-lattice-live-v1",
+        "ego": {"x_m": 0.0, "y_m": 0.0, "v_mps": ev},
+        "agents": [
+            {"id": 1, "kind": "vru", "x_m": 14.5, "y_m": round(vy0, 2), "vx_mps": 0.1, "vy_mps": round(vvy, 2)},
+            {"id": 2, "kind": "vehicle", "x_m": round(lx, 2), "y_m": 0.2, "vx_mps": lead_vx, "vy_mps": 0.0},
+            {"id": 3, "kind": "vehicle", "x_m": 34.0, "y_m": 3.5, "vx_mps": -7.0, "vy_mps": 0.0},
+        ],
+        "risk_field": rf_json,
+        "lattice_plan": plan,
+        "rss_audit": rss,
+    }
+
+
 class _DashboardHandler(BaseHTTPRequestHandler):
     def __init__(self, *args, repo_root: Path, v3_handoff_dir: Path | None, **kwargs):
         self.repo_root = Path(repo_root).resolve()
@@ -495,10 +591,600 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 ))
                 return
 
+            if path == "/api/ctm_enkf":
+                inc_cell = max(6, min(20, int(qs.get("incident_cell", ["16"])[0])))
+                cap_fac = max(0.10, min(0.75, float(qs.get("cap_factor", ["0.28"])[0])))
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_ctm_enkf_incident_assimilation(
+                    incident_cell=inc_cell, incident_capacity_factor=cap_fac, seeds=(seed, seed + 12),
+                ))
+                return
+
+            if path == "/api/cbf_glosa":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_cbf_glosa_planning(seeds=(seed, seed + 12, seed + 28)))
+                return
+
+            if path == "/api/arterial":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_arterial_coordination(seeds=(seed, seed + 12, seed + 28)))
+                return
+
+            if path == "/api/v2x_aoi":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_v2x_congestion_and_aoi(seeds=(seed, seed + 12, seed + 28)))
+                return
+
+            if path == "/api/stitch_demo":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_tracklet_stitching(seeds=(seed, seed + 12, seed + 28)))
+                return
+
+            if path == "/api/risk_field":
+                ev = float(qs.get("ego_v", ["11.0"])[0])
+                vy = float(qs.get("vru_y", ["3.0"])[0])
+                vvy = float(qs.get("vru_vy", ["-1.45"])[0])
+                lx = float(qs.get("lead_x", ["28.0"])[0])
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(run_interactive_risk_field(
+                    ego_v=ev, vru_y=vy, vru_vy=vvy, lead_x=lx, seed=seed,
+                ))
+                return
+
+            if path == "/api/stream/corridor":
+                import time
+
+                n_frames = max(5, min(60, int(qs.get("n", ["24"])[0])))
+                delay_ms = max(0, min(250, int(qs.get("delay_ms", ["35"])[0])))
+                seed = int(qs.get("seed", ["19"])[0])
+                sim = simulate_signalized_corridor(CorridorSceneConfig(seed=seed))
+                eng = StreamingRoadEngine(window_s=8.0)
+
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "close")
+                self.end_headers()
+
+                for idx, f in enumerate(sim["timeline"][:n_frames]):
+                    ego = f["ego"]
+                    rec = {
+                        "sequence": f"sse_corridor_s{seed}",
+                        "frame_index": idx,
+                        "timestamp": f["timestamp"],
+                        "ego_state": {"x_m": ego.x, "y_m": ego.y, "vx_mps": ego.vx, "vy_mps": 0.0},
+                        "tracks": [
+                            {
+                                "track_id": ag.agent_id,
+                                "class_id": ag.class_id,
+                                "x_m": ag.x,
+                                "y_m": ag.y,
+                            }
+                            for ag in f["agents"]
+                        ],
+                    }
+                    ev = eng.ingest_frame(rec)
+                    ev["signal"] = f["signal"]
+                    chunk = format_sse_event(ev, event_name="telemetry", event_id=ev["event_seq"]).encode("utf-8")
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+                    if delay_ms > 0:
+                        time.sleep(delay_ms / 1000.0)
+                done_chunk = format_sse_event(
+                    {"status": "complete", "frames_streamed": min(n_frames, len(sim["timeline"]))},
+                    event_name="done",
+                ).encode("utf-8")
+                self.wfile.write(done_chunk)
+                self.wfile.flush()
+                return
+
+            if path == "/api/edge_optimize":
+                hw = qs.get("hardware", ["jetson_agx_orin"])[0]
+                if hw not in HARDWARE_PROFILES:
+                    raise ValueError(f"Unknown hardware: {hw!r}")
+                fps = max(5.0, min(120.0, float(qs.get("fps", ["30"])[0])))
+                objs = max(1, min(60, int(qs.get("objects", ["12"])[0])))
+                opt = optimize_edge_deployment(hw, target_fps=fps, avg_scene_objects=objs)
+                opt["matrix"] = benchmark_edge_hardware_matrix()["yolo11m_960_fp16_matrix"]
+                self._send_json(opt)
+                return
+
+            if path == "/api/telemetry/heatmap":
+                seed = int(qs.get("seed", ["19"])[0])
+                class_group = qs.get("class_group", ["all"])[0]
+                severity = qs.get("severity", [""])[0].strip() or None
+                with tempfile.TemporaryDirectory() as td:
+                    tmp_dir = Path(td)
+                    jsonl = tmp_dir / "corridor.tracks.jsonl"
+                    run_multi_tracker_corridor_comparison(n_frames=75, fps=5.0, seed=seed, export_tracks_jsonl=jsonl)
+                    with TelemetryStore(tmp_dir / "telemetry.db") as store:
+                        ing = store.ingest_tracks_jsonl(jsonl, run_label=f"corridor_seed_{seed}")
+                        rid = int(ing["run_id"])
+                        hm = store.query_spatial_heatmap(rid, nx=24, ny=10, class_group=class_group)
+                        anoms = store.query_anomalies(rid, severity=severity, limit=40)
+                        runs = store.compare_runs([rid])
+                        self._send_json({
+                            "protocol": "drivesense-sqlite-telemetry-live-v1",
+                            "ingest": ing,
+                            "run": runs[0] if runs else None,
+                            "heatmap": hm,
+                            "anomalies": anoms,
+                        })
+                return
+
             if path == "/api/calibration":
                 w = float(qs.get("pos_weight", ["0.061"])[0])
                 thr = float(qs.get("threshold", ["0.35"])[0])
                 self._send_json(run_interactive_calibration_demo(pos_weight=w, match_threshold=thr))
+                return
+
+            # --- Tab 8: SLAM, Nonlinear Fusion, Online ACI & Formal Verification APIs ---
+            if path == "/api/factor_graph":
+                from ..cooperation import benchmark_multi_rsu_factor_graph_calibration
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_multi_rsu_factor_graph_calibration(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/v2x_codec":
+                from ..cooperation import benchmark_v2x_wire_codecs
+
+                self._send_json(benchmark_v2x_wire_codecs())
+                return
+
+            if path == "/api/jpda":
+                from ..tracking import benchmark_jpda_vs_gnn_clutter
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_jpda_vs_gnn_clutter(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/aci_shift":
+                from ..uncertainty import benchmark_nonstationary_conformal_shift
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_nonstationary_conformal_shift(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/stl_verify":
+                from ..planning import verify_planner_traces_stl
+
+                seed = int(qs.get("seed", ["19"])[0])
+                cbf = benchmark_cbf_glosa_planning(seeds=(seed,))
+                self._send_json(verify_planner_traces_stl(cbf["representative_traces"]))
+                return
+
+            if path == "/api/bicycle_nmpc":
+                from ..planning import benchmark_bicycle_nmpc_2d_avoidance
+
+                self._send_json(benchmark_bicycle_nmpc_2d_avoidance())
+                return
+
+            if path == "/api/intersection_game":
+                from ..planning import benchmark_unsignalized_intersection_game
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_unsignalized_intersection_game(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/sensor_fusion":
+                from ..cooperation import benchmark_heterogeneous_oosm_fusion
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_heterogeneous_oosm_fusion(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/ood_fault":
+                from ..uncertainty import benchmark_sensor_fault_quarantine
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_sensor_fault_quarantine(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/ukf_pf":
+                from ..cooperation import benchmark_ukf_and_pf_nonlinear_multimodal
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_ukf_and_pf_nonlinear_multimodal(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/triangulation":
+                from ..cooperation import benchmark_multiview_3d_on_sloped_corridor
+
+                seed = int(qs.get("seed", ["19"])[0])
+                grade = max(0.0, min(12.0, float(qs.get("grade", ["6.0"])[0])))
+                self._send_json(benchmark_multiview_3d_on_sloped_corridor(seeds=(seed, seed + 12), road_grade_pct=grade))
+                return
+
+            if path == "/api/occupancy_grid":
+                from ..cooperation import benchmark_v2i_occupancy_grid_fusion
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_v2i_occupancy_grid_fusion(seeds=(seed,)))
+                return
+
+            if path == "/api/sotif_falsify":
+                from ..planning import run_sotif_stl_falsification
+
+                seed = int(qs.get("seed", ["19"])[0])
+                n_lhs = max(8, min(32, int(qs.get("samples", ["16"])[0])))
+                n_evo = max(2, min(12, int(qs.get("evo", ["4"])[0])))
+                self._send_json(run_sotif_stl_falsification(n_lhs_samples=n_lhs, n_evo_refine=n_evo, seed=seed))
+                return
+
+            if path == "/api/hybrid_astar":
+                from ..planning import benchmark_hybrid_astar_curbside_dropoff
+
+                self._send_json(benchmark_hybrid_astar_curbside_dropoff())
+                return
+
+            if path == "/api/digital_twin":
+                from ..analytics import run_unified_digital_twin_pipeline
+
+                seed = int(qs.get("seed", ["19"])[0])
+                steps = max(40, min(140, int(qs.get("steps", ["95"])[0])))
+                self._send_json(run_unified_digital_twin_pipeline(seed=seed, n_steps=steps))
+                return
+
+            # --- Tab 9: City-Scale Smart Mobility & Networked ITS Lab APIs ---
+            if path == "/api/arz_pde":
+                from ..smart_transport import benchmark_arz_vs_ctm_hysteresis
+
+                self._send_json(benchmark_arz_vs_ctm_hysteresis())
+                return
+
+            if path == "/api/cacc_stability":
+                from ..smart_transport import benchmark_cacc_string_stability
+
+                self._send_json(benchmark_cacc_string_stability())
+                return
+
+            if path == "/api/mobil_bottleneck":
+                from ..smart_transport import benchmark_multilane_mobil_bottleneck
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_multilane_mobil_bottleneck(seeds=(seed,), duration_s=120.0))
+                return
+
+            if path == "/api/wardrop":
+                from ..smart_transport import benchmark_wardrop_network_assignment
+
+                self._send_json(benchmark_wardrop_network_assignment())
+                return
+
+            if path == "/api/rsu_placement":
+                from ..smart_transport import optimize_rsu_placement_submodular
+
+                budget = max(1, min(10, int(qs.get("budget", ["5"])[0])))
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(optimize_rsu_placement_submodular(budget_k=budget, seed=seed))
+                return
+
+            if path == "/api/tsp_signal":
+                from ..smart_transport import benchmark_transit_signal_priority
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_transit_signal_priority(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/st_dgcn":
+                from ..smart_transport import benchmark_st_dgcn_network_forecasting
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_st_dgcn_network_forecasting(seeds=(seed,)))
+                return
+
+            if path == "/api/rl_signal":
+                from ..smart_transport import benchmark_shielded_rl_signal_control
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_shielded_rl_signal_control(train_episodes=90, eval_seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/emissions_ev":
+                from ..smart_transport import benchmark_eco_planning_emissions_and_ev
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_eco_planning_emissions_and_ev(seed=seed))
+                return
+
+            if path == "/api/amod_dispatch":
+                from ..smart_transport import benchmark_amod_fleet_dispatch
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_amod_fleet_dispatch(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/hmm_mapmatch":
+                from ..cooperation import benchmark_hmm_map_matching
+
+                seed = int(qs.get("seed", ["19"])[0])
+                sigma = max(2.0, min(25.0, float(qs.get("sigma", ["10.5"])[0])))
+                self._send_json(benchmark_hmm_map_matching(seeds=(seed, seed + 12), gps_sigma_m=sigma))
+                return
+
+            if path == "/api/aim_reservation":
+                from ..planning import AIMConfig, benchmark_cooperative_aim_cbs
+
+                seed = int(qs.get("seed", ["19"])[0])
+                dem = max(0.08, min(0.32, float(qs.get("demand_vps", ["0.20"])[0])))
+                self._send_json(benchmark_cooperative_aim_cbs(seeds=(seed, seed + 12), cfg=AIMConfig(arrival_rate_vps_per_approach=dem)))
+                return
+
+            if path == "/api/od_estimation":
+                from ..smart_transport import benchmark_dynamic_od_estimation
+
+                seed = int(qs.get("seed", ["19"])[0])
+                cov = max(0.25, min(0.95, float(qs.get("coverage", ["0.58"])[0])))
+                self._send_json(benchmark_dynamic_od_estimation(seeds=(seed, seed + 12), sensor_coverage_frac=cov))
+                return
+
+            if path == "/api/lidar_icp":
+                from ..cooperation import benchmark_lidar_bev_icp_odometry
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_lidar_bev_icp_odometry(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/ev_charging":
+                from ..smart_transport import benchmark_ev_charging_and_routing
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_ev_charging_and_routing(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/frenet_lattice":
+                from ..planning import benchmark_frenet_optimal_lattice_curved_road
+
+                self._send_json(benchmark_frenet_optimal_lattice_curved_road())
+                return
+
+            if path == "/api/calibration_crc":
+                from ..uncertainty import benchmark_calibration_and_crc
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_calibration_and_crc(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/incident_aid":
+                from ..smart_transport import benchmark_traffic_incident_detection
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_traffic_incident_detection(seed=seed))
+                return
+
+            if path == "/api/gm_phd":
+                from ..tracking import benchmark_gm_phd_rfs_tracking
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_gm_phd_rfs_tracking(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/mfd_perimeter":
+                from ..smart_transport import benchmark_mfd_perimeter_control
+
+                self._send_json(benchmark_mfd_perimeter_control())
+                return
+
+            if path == "/api/federated_rsu":
+                from ..cooperation import benchmark_federated_rsu_learning
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_federated_rsu_learning(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/pose_slam":
+                from ..cooperation import benchmark_pose_graph_slam_loop_closure
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_pose_graph_slam_loop_closure(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/pomdp_crosswalk":
+                from ..planning import benchmark_pomdp_occluded_crosswalk
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_pomdp_occluded_crosswalk(n_episodes=40, seed=seed))
+                return
+
+            if path == "/api/multimodal_maas":
+                from ..smart_transport import benchmark_multimodal_maas_policies
+
+                self._send_json(benchmark_multimodal_maas_policies())
+                return
+
+            # --- Tab 10: Real-Time Systems, Security, Distributed Fusion, Risk-Sensitive Control & Freeway ITS ---
+            if path == "/api/async_pipeline":
+                from ..runtime_async_pipeline import benchmark_async_realtime_pipeline
+
+                seed = int(qs.get("seed", ["19"])[0])
+                n_frames = max(20, min(60, int(qs.get("frames", ["36"])[0])))
+                self._send_json(benchmark_async_realtime_pipeline(seed=seed, n_frames=n_frames))
+                return
+
+            if path == "/api/v2x_security":
+                from ..cooperation import benchmark_v2x_security_and_mbd
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_v2x_security_and_mbd(n_steps=70, seed=seed))
+                return
+
+            if path == "/api/queueing_cav":
+                from ..smart_transport import benchmark_stochastic_queueing_and_cav_variance
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_stochastic_queueing_and_cav_variance(seed=seed))
+                return
+
+            if path == "/api/ilqr_feedback":
+                from ..planning import benchmark_ilqr_closed_loop_disturbance
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_ilqr_closed_loop_disturbance(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/consensus_ci":
+                from ..cooperation import benchmark_distributed_consensus_ci
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_distributed_consensus_ci(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/cvar_mpc":
+                from ..planning import benchmark_cvar_risk_sensitive_mpc
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_cvar_risk_sensitive_mpc(n_episodes=42, seed=seed))
+                return
+
+            if path == "/api/curbside_vcg":
+                from ..smart_transport import benchmark_curbside_vcg_allocation
+
+                seed = int(qs.get("seed", ["19"])[0])
+                bays = max(2, min(8, int(qs.get("bays", ["5"])[0])))
+                self._send_json(benchmark_curbside_vcg_allocation(n_epochs=16, n_bays=bays, seed=seed))
+                return
+
+            if path == "/api/mot_cascade":
+                from ..tracking import benchmark_bytetrack_uncertainty_cascade
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_bytetrack_uncertainty_cascade(n_frames=70, n_targets=10, seed=seed))
+                return
+
+            if path == "/api/edge_quant_roofline":
+                from ..analytics import benchmark_edge_quantization_and_roofline
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_edge_quantization_and_roofline(seed=seed))
+                return
+
+            if path == "/api/nsga2_pareto":
+                from ..smart_transport import benchmark_nsga2_corridor_pareto
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_nsga2_corridor_pareto(seed=seed))
+                return
+
+            if path == "/api/nash_merge":
+                from ..planning import benchmark_nash_ibr_highway_merge
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_nash_ibr_highway_merge(seed=seed))
+                return
+
+            if path == "/api/mono_bev_cov":
+                from ..cooperation import benchmark_monocular_bev_depth_uncertainty
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_monocular_bev_depth_uncertainty(n_trials_per_range=60, seed=seed))
+                return
+
+            if path == "/api/ramp_metering":
+                from ..smart_transport import benchmark_alinea_hero_ramp_metering
+
+                self._send_json(benchmark_alinea_hero_ramp_metering())
+                return
+
+            if path == "/api/ekf_slam":
+                from ..cooperation import benchmark_ekf_slam_2d_landmarks
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_ekf_slam_2d_landmarks(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/hot_tolling":
+                from ..smart_transport import benchmark_dynamic_hot_toll_pricing
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_dynamic_hot_toll_pricing(seed=seed))
+                return
+
+            if path == "/api/mcts_left_turn":
+                from ..planning import benchmark_mcts_unprotected_left_turn
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_mcts_unprotected_left_turn(n_episodes=30, seed=seed))
+                return
+
+            if path == "/api/vio_esekf":
+                from ..cooperation import benchmark_vio_esekf_tunnel_localization
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_vio_esekf_tunnel_localization(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/cbf_qp_platoon":
+                from ..planning import benchmark_cbf_qp_platoon_safety
+
+                self._send_json(benchmark_cbf_qp_platoon_safety())
+                return
+
+            if path == "/api/emergency_evp":
+                from ..smart_transport import benchmark_emergency_evp_corridor
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_emergency_evp_corridor(seeds=(seed, seed + 12, seed + 28)))
+                return
+
+            if path == "/api/mppi_chicane":
+                from ..planning import benchmark_mppi_urban_chicane
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_mppi_urban_chicane(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/adwin_drift":
+                from ..uncertainty import benchmark_online_drift_adwin
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_online_drift_adwin(seeds=(seed, seed + 12, seed + 28)))
+                return
+
+            if path == "/api/micromobility_lp":
+                from ..smart_transport import benchmark_micromobility_lp_rebalancing
+
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(benchmark_micromobility_lp_rebalancing(seeds=(seed, seed + 12, seed + 28)))
+                return
+
+            if path == "/api/health":
+                import platform, sys
+
+                self._send_json({
+                    "status": "ok",
+                    "service": "drivesense-x-workbench",
+                    "python": sys.version.split()[0],
+                    "platform": platform.system(),
+                    "repo_root": str(self.repo_root),
+                    "openapi_url": "/api/openapi.json",
+                })
+                return
+
+            if path == "/api/openapi.json":
+                import re
+
+                src = Path(__file__).read_text(encoding="utf-8")
+                discovered = sorted(set(re.findall(r'path == "(/api/[^"]+)"', src)))
+                paths_obj = {
+                    ep: {
+                        "get": {
+                            "summary": f"DriveSense-X live endpoint {ep}",
+                            "responses": {"200": {"description": "JSON or SSE response payload"}},
+                        }
+                    }
+                    for ep in discovered
+                }
+                self._send_json({
+                    "openapi": "3.0.3",
+                    "info": {
+                        "title": "DriveSense-X Research & ITS Engineering API",
+                        "version": "3.2.0",
+                        "description": "Zero-dependency local HTTP + SSE API powering DriveSense-X perception, fusion, SLAM, planning, real-time systems, and smart transportation benchmarks.",
+                    },
+                    "endpoint_count": len(discovered),
+                    "paths": paths_obj,
+                })
                 return
 
             if path == "/api/tracks/analyze":

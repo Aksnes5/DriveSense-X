@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Online perception domain-shift detection across abrupt rain-blur and gradual dusk-fog regimes (5 seeds, 540 frames).}
+\label{tab:adwin_drift}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Drift Detector & False Alarm \% $\downarrow$ & Abrupt Delay $\downarrow$ & Gradual Delay $\downarrow$ & Unmitigated Frames $\downarrow$ \\
+\midrule
+unmonitored\_no\_fallback & 0.00\% & 160.0 & 180.0 & 340.0 \\
+fixed\_window\_zscore & 0.00\% & 4.4 & 153.2 & 157.6 \\
+page\_hinkley\_test & 0.00\% & 32.2 & 92.2 & 124.4 \\
+adwin\_bernstein\_ours & 0.00\% & 24.4 & 96.0 & 120.4 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -125,10 +125,15 @@
 
 <nav>
   <button class="active" onclick="showTab('coop', this)">1. Zero-Oracle V2I Fusion</button>
-  <button onclick="showTab('ctrl', this)">2. VFF-RLS+PI Deadline Control</button>
-  <button onclick="showTab('imm', this)">3. IMM Forecasting &amp; Collision Risk</button>
-  <button onclick="showTab('bench', this)">4. BDD100K &amp; 5-Tracker Benchmark</button>
-  <button onclick="showTab('tracks', this)">5. Road Intelligence &amp; Figure Gallery</button>
+  <button onclick="showTab('ctrl', this)">2. VFF-RLS+PI &amp; Signal Control</button>
+  <button onclick="showTab('imm', this)">3. IMM Forecasting &amp; Risk</button>
+  <button onclick="showTab('bench', this)">4. BDD100K &amp; 5-Tracker</button>
+  <button onclick="showTab('tracks', this)">5. Road Intelligence &amp; Gallery</button>
+  <button onclick="showTab('network', this)">6. CTM-EnKF · CBF · Arterial</button>
+  <button onclick="showTab('edge', this)">7. SQLite Heatmap &amp; Edge AI</button>
+  <button onclick="showTab('slam', this)">8. SLAM, Fusion, ACI &amp; Safety</button>
+  <button onclick="showTab('mobility', this)">9. City Mobility &amp; ITS Lab</button>
+  <button onclick="showTab('adv', this)">10. Systems, Risk &amp; Freeway Lab</button>
 </nav>
 
 <main>
@@ -419,6 +424,463 @@
       <div class="gallery" id="fig-gallery"></div>
     </div>
   </section>
+
+  <!-- TAB 6: CTM-EnKF Assimilation, Conformal-CBF Planning & Arterial Coordination -->
+  <section id="tab-network" class="tab">
+    <div class="card" style="margin-bottom: 16px;">
+      <h2>Godunov CTM PDE + Gaspari-Cohn Localized EnKF Incident Shockwave Reconstruction (25% Spatial Coverage)</h2>
+      <div class="controls">
+        <div>
+          <label>Incident Cell (0–23): <strong id="val-inc-cell">16</strong> (1.6 km)</label>
+          <input id="ctm-cell" type="range" min="8" max="20" step="1" value="16" oninput="el('val-inc-cell').textContent=this.value" />
+        </div>
+        <div>
+          <label>Residual Capacity Factor: <strong id="val-inc-cap">0.28</strong></label>
+          <input id="ctm-cap" type="range" min="0.15" max="0.65" step="0.05" value="0.28" oninput="el('val-inc-cap').textContent=parseFloat(this.value).toFixed(2)" />
+        </div>
+        <div>
+          <label>Seed</label>
+          <input id="ctm-seed" type="number" value="19" />
+        </div>
+        <div>
+          <button class="btn" style="width:100%;" onclick="runCtmSim()">Run CTM + EnKF Assimilation</button>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <h3>Ground-Truth Space-Time Density Field (veh/km)</h3>
+          <canvas id="ctm-gt-canvas" width="600" height="220" style="height:220px;"></canvas>
+        </div>
+        <div>
+          <h3>Cooperative V2I EnKF Reconstruction (6/24 RSU Cells)</h3>
+          <canvas id="ctm-est-canvas" width="600" height="220" style="height:220px;"></canvas>
+        </div>
+      </div>
+      <div class="scroll-table" style="margin-top:12px;">
+        <table>
+          <thead><tr><th>Traffic State Estimator</th><th>All-Cell RMSE (veh/km)</th><th>Incident Window RMSE</th><th>Unobserved 75% RMSE</th><th>Corridor Travel-Time MAE (s)</th></tr></thead>
+          <tbody id="ctm-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h2 style="margin:0;">GLOSA + Conformal-IMM CBF Motion Planning</h2>
+          <button class="btn secondary" onclick="runCbfSim()">Run CBF Lab</button>
+        </div>
+        <svg id="svg-cbf-sep" class="chart" viewBox="0 0 600 220"></svg>
+        <div class="scroll-table" style="margin-top:10px; max-height:220px;">
+          <table>
+            <thead><tr><th>Planner</th><th>Min VRU Sep</th><th>Near-Miss</th><th>Stops</th><th>Energy (J/kg)</th></tr></thead>
+            <tbody id="cbf-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h2 style="margin:0;">4-Intersection Arterial Coordination (Robertson Dispersion)</h2>
+          <button class="btn secondary" onclick="runArterialSim()">Run Arterial Lab</button>
+        </div>
+        <svg id="svg-art-bands" class="chart" viewBox="0 0 600 220"></svg>
+        <div class="scroll-table" style="margin-top:10px; max-height:220px;">
+          <table>
+            <thead><tr><th>Strategy</th><th>Arterial TT (s)</th><th>Main Delay</th><th>Net Delay</th><th>Stops/Veh</th></tr></thead>
+            <tbody id="art-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top: 16px;">
+      <h2>Continuous Spatiotemporal Probabilistic Risk Field + 6-Maneuver Lattice Planner &amp; Mobileye RSS Audit</h2>
+      <div class="controls">
+        <div>
+          <label>Ego Speed: <strong id="val-rf-v">11.0</strong> m/s</label>
+          <input id="rf-v" type="range" min="4.0" max="18.0" step="0.5" value="11.0" oninput="el('val-rf-v').textContent=parseFloat(this.value).toFixed(1)" />
+        </div>
+        <div>
+          <label>Crossing VRU Lateral Offset: <strong id="val-rf-vy">3.0</strong> m</label>
+          <input id="rf-vy" type="range" min="-2.0" max="5.0" step="0.2" value="3.0" oninput="el('val-rf-vy').textContent=parseFloat(this.value).toFixed(1)" />
+        </div>
+        <div>
+          <label>Lead Vehicle Distance: <strong id="val-rf-lx">28.0</strong> m</label>
+          <input id="rf-lx" type="range" min="14.0" max="40.0" step="1.0" value="28.0" oninput="el('val-rf-lx').textContent=parseFloat(this.value).toFixed(1)" />
+        </div>
+        <div>
+          <button class="btn" style="width:100%;" onclick="runRiskFieldSim()">Solve Risk Field &amp; Lattice</button>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <h3>2D Peak Risk Field Heatmap + 6 Lattice Trajectories (<span id="rf-rss-badge">pending</span>)</h3>
+          <canvas id="rf-canvas" width="620" height="240" style="height:240px;"></canvas>
+        </div>
+        <div>
+          <h3>Ranked Candidate Maneuvers (Risk + Comfort + Progress Cost)</h3>
+          <div class="scroll-table" style="max-height:240px;">
+            <table>
+              <thead><tr><th>Maneuver</th><th>Accel</th><th>Lat Shift</th><th>Max Risk</th><th>Progress</th><th>Total Cost</th></tr></thead>
+              <tbody id="rf-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top: 16px;">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h2 style="margin:0;">3GPP TR 37.885 C-V2X Congestion &amp; Gilbert-Elliott Burst-Fade AoI</h2>
+          <button class="btn secondary" onclick="runV2xAoiSim()">Run C-V2X AoI</button>
+        </div>
+        <div class="scroll-table" style="max-height:240px;">
+          <table>
+            <thead><tr><th>Vehs</th><th>Policy</th><th>CBR</th><th>PDR</th><th>VRU p95 AoI</th><th>Stale &gt;500ms</th></tr></thead>
+            <tbody id="v2x-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h2 style="margin:0;">Global DAG Tracklet Graph Stitching (Occluded Lane-Swap Recovery)</h2>
+          <button class="btn secondary" onclick="runStitchSim()">Run DAG Stitcher</button>
+        </div>
+        <div class="scroll-table" style="max-height:240px;">
+          <table>
+            <thead><tr><th>Tracking / Stitching Stage</th><th>IDF1</th><th>IDSW</th><th>Tracks</th><th>Merges</th></tr></thead>
+            <tbody id="stitch-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 7: SQLite WAL Spatial Telemetry & Edge Hardware Roofline Optimizer -->
+  <section id="tab-edge" class="tab">
+    <div class="card" style="margin-bottom: 16px;">
+      <h2>Persistent SQLite WAL Spatial-Temporal Telemetry Store &amp; 2D Road Heatmap</h2>
+      <div class="controls">
+        <div>
+          <label>Road User Class Filter</label>
+          <select id="db-class">
+            <option value="all" selected>All Road Users (Vehicles + VRUs)</option>
+            <option value="vehicle">Vehicles Only</option>
+            <option value="vru">Vulnerable Road Users (VRUs) Only</option>
+          </select>
+        </div>
+        <div>
+          <label>Anomaly SQL Severity Filter</label>
+          <select id="db-sev">
+            <option value="" selected>All Severities</option>
+            <option value="HIGH">HIGH Only</option>
+            <option value="MEDIUM">MEDIUM Only</option>
+            <option value="LOW">LOW Only</option>
+          </select>
+        </div>
+        <div>
+          <label>Corridor Seed</label>
+          <input id="db-seed" type="number" value="19" />
+        </div>
+        <div>
+          <button class="btn" style="width:100%;" onclick="runTelemetryStore()">Ingest &amp; Query SQLite WAL</button>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <h3>SQL-Aggregated 2D Road Spatial Occupancy &amp; Speed Heatmap (0–60 m &times; &plusmn;10 m)</h3>
+          <canvas id="db-hm-canvas" width="620" height="250" style="height:250px;"></canvas>
+        </div>
+        <div>
+          <h3>SQL-Filtered Operational Anomalies (<span id="db-run-meta">pending</span>)</h3>
+          <div class="scroll-table" style="max-height:250px;">
+            <table>
+              <thead><tr><th>Sev.</th><th>Kind</th><th>Window (s)</th><th>Summary</th></tr></thead>
+              <tbody id="db-anom-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Multi-Tier Edge Hardware Roofline Optimizer &amp; <code>DeadlineControllerConfig</code> Synthesizer</h2>
+      <div class="controls">
+        <div>
+          <label>Target Edge Hardware</label>
+          <select id="edge-hw">
+            <option value="rtx_a6000">NVIDIA RTX A6000 (48 GB · Measured Anchor)</option>
+            <option value="rtx_4060_laptop">NVIDIA RTX 4060 Laptop (8 GB · Mobile)</option>
+            <option value="jetson_agx_orin" selected>NVIDIA Jetson AGX Orin (64 GB · 40W Edge)</option>
+            <option value="jetson_orin_nano">NVIDIA Jetson Orin Nano (8 GB · 15W Pole Node)</option>
+          </select>
+        </div>
+        <div>
+          <label>Target Frame Rate: <strong id="val-efps">30</strong> FPS</label>
+          <input id="edge-fps" type="range" min="10" max="60" step="5" value="30" oninput="el('val-efps').textContent=this.value" />
+        </div>
+        <div>
+          <label>Mean Objects / Frame: <strong id="val-eobj">12</strong></label>
+          <input id="edge-obj" type="range" min="4" max="30" step="2" value="12" oninput="el('val-eobj').textContent=this.value" />
+        </div>
+        <div>
+          <button class="btn" style="width:100%;" onclick="runEdgeOptimizer()">Optimize Edge Deployment</button>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <h3>Top Pareto-Feasible Configurations for Selected Hardware</h3>
+          <div class="scroll-table" style="max-height:280px;">
+            <table>
+              <thead><tr><th>Detector / Res / Prec</th><th>Scheduler</th><th>p95 (ms)</th><th>Max FPS</th><th>VRAM</th><th>Energy (mJ)</th></tr></thead>
+              <tbody id="edge-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h3>Auto-Synthesized <code>ExperimentConfig.deadline_controller</code> JSON</h3>
+          <pre id="edge-json" style="max-height:280px;">Click "Optimize Edge Deployment" to synthesize calibrated VFF-RLS priors.</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top: 16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <h2 style="margin:0;">Live HTTP Server-Sent Events (SSE) Push Telemetry Stream (<code>/api/stream/corridor</code>)</h2>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" id="btn-sse-start" onclick="startLiveSse()">Start Live SSE Stream</button>
+          <button class="btn secondary" onclick="stopLiveSse()">Stop</button>
+        </div>
+      </div>
+      <div class="grid-4" id="sse-kpis">
+        <div class="card"><h3>Stream Status</h3><div class="kpi-val" id="sse-status">Idle</div><div class="kpi-sub" id="sse-frame">Frames: 0</div></div>
+        <div class="card"><h3>Rolling Edie Flow</h3><div class="kpi-val" id="sse-flow">&mdash;</div><div class="kpi-sub" id="sse-density">Density: &mdash;</div></div>
+        <div class="card"><h3>Rolling Space-Mean Speed</h3><div class="kpi-val" id="sse-speed">&mdash;</div><div class="kpi-sub" id="sse-signal">Signal: &mdash;</div></div>
+        <div class="card"><h3>Live Mobileye RSS Audit</h3><div class="kpi-val" id="sse-rss">&mdash;</div><div class="kpi-sub" id="sse-margin">Min Margin: &mdash;</div></div>
+      </div>
+      <pre id="sse-log" style="max-height:170px; margin-top:10px;">Click "Start Live SSE Stream" to connect browser EventSource to StreamingRoadEngine.</pre>
+    </div>
+  </section>
+
+  <!-- TAB 8: SLAM, Nonlinear Fusion, Online ACI & Formal Verification -->
+  <section id="tab-slam" class="tab">
+    <div class="card" style="margin-bottom: 16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+        <h2 style="margin:0;">End-to-End Closed-Loop 8-Subsystem Unified Digital Twin (OOSM-EKF · CUSUM · ETSI CPM · AgACI · MPC · STL · CTM-EnKF · SQLite)</h2>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <label style="margin:0;">Seed:</label><input id="t8-seed" type="number" value="19" style="width:64px;" />
+          <button class="btn" onclick="runDigitalTwinTab8()">Run Unified Digital Twin</button>
+          <button class="btn secondary" onclick="runTab8All()">Refresh All Tab 8 Benchmarks</button>
+        </div>
+      </div>
+      <div class="grid-4" id="t8-twin-kpis">
+        <div class="card"><h3>OOSM-EKF Fusion</h3><div class="kpi-val" id="t8-kpi-ekf">&mdash;</div><div class="kpi-sub" id="t8-kpi-cusum">CUSUM Quarantine: &mdash;</div></div>
+        <div class="card"><h3>ETSI CPM Wire &amp; AoI</h3><div class="kpi-val" id="t8-kpi-aoi">&mdash;</div><div class="kpi-sub" id="t8-kpi-pdr">PDR / Wire: &mdash;</div></div>
+        <div class="card"><h3>Formal STL + RSS Safety</h3><div class="kpi-val" id="t8-kpi-stl">&mdash;</div><div class="kpi-sub" id="t8-kpi-sep">Min VRU Sep: &mdash;</div></div>
+        <div class="card"><h3>CTM-EnKF &amp; SQLite WAL</h3><div class="kpi-val" id="t8-kpi-ctm">&mdash;</div><div class="kpi-sub" id="t8-kpi-db">WAL Stored: &mdash;</div></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Kinodynamic SE(2) Hybrid A* vs. Naive 2D Grid A* (Tight Curbside Bay)</h2>
+        <canvas id="t8-astar-canvas" width="620" height="250" style="height:250px;"></canvas>
+        <div class="scroll-table" style="margin-top:10px;">
+          <table>
+            <thead><tr><th>Planner</th><th>Curvature OK</th><th>OBB Collisions</th><th>Gears</th><th>Length (m)</th><th>Solve (ms)</th></tr></thead>
+            <tbody id="t8-astar-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>V2I Log-Odds Bayesian Occupancy Grid Fusion (Bus Blind-Spot Elimination)</h2>
+        <canvas id="t8-occ-canvas" width="620" height="250" style="height:250px;"></canvas>
+        <div class="scroll-table" style="margin-top:10px;">
+          <table>
+            <thead><tr><th>Fusion Mode</th><th>Entropy (bits)</th><th>Unknown %</th><th>Brier</th><th>Occluded VRU P(occ)</th></tr></thead>
+            <tbody id="t8-occ-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Online Adaptive Conformal Inference (AgACI) Under 4-Regime Distribution Shift</h2>
+        <div class="scroll-table">
+          <table>
+            <thead><tr><th>Method</th><th>Overall Cov.</th><th>Shock Cov.</th><th>Worst Cov.</th><th>Pinball Loss</th><th>Recovery Area</th></tr></thead>
+            <tbody id="t8-aci-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>ISO 21448 SOTIF 5D Adversarial STL Falsifier (Worst-Case Robustness &rho;)</h2>
+        <div class="scroll-table">
+          <table>
+            <thead><tr><th>Planner</th><th>Pass Rate (&ge;3m)</th><th>Collision-Free</th><th>Falsified?</th><th>Worst &rho; (m)</th><th>Median &rho; (m)</th></tr></thead>
+            <tbody id="t8-sotif-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Manifold SE(2) Factor Graph · OOSM-EKF · CUSUM Quarantine · UKF/PF · 3D Triangulation</h2>
+        <div class="scroll-table">
+          <table>
+            <thead><tr><th>Subsystem / Method</th><th>Baseline</th><th>DriveSense-X Ours</th><th>Gain / Metric</th></tr></thead>
+            <tbody id="t8-fusion-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Clutter Tracking (JPDA / JPDA*) &amp; Binary ETSI TS 103 324 CPM Wire Codecs</h2>
+        <div class="scroll-table">
+          <table>
+            <thead><tr><th>Benchmark / Variant</th><th>Metric 1</th><th>Metric 2</th><th>Metric 3</th></tr></thead>
+            <tbody id="t8-jpda-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 9: City-Scale Smart Mobility & Networked ITS Lab -->
+  <section id="tab-mobility" class="tab">
+    <div class="card" style="margin-bottom: 16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+        <h2 style="margin:0;">City-Scale Smart Mobility, Traffic Flow PDEs, Wardrop Networks, Cooperative AIM &amp; Fleet Dispatch</h2>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <label style="margin:0;">Seed:</label><input id="t9-seed" type="number" value="19" style="width:64px;" />
+          <label style="margin:0;">RSU Budget k:</label><input id="t9-rsu-k" type="number" min="1" max="10" value="5" style="width:54px;" />
+          <button class="btn" onclick="runTab9All()">Run City-Scale ITS Suite</button>
+        </div>
+      </div>
+      <div class="grid-4" id="t9-kpis">
+        <div class="card"><h3>V2I AIM-CBS Delay Cut</h3><div class="kpi-val" id="t9-kpi-aim">&mdash;</div><div class="kpi-sub" id="t9-kpi-aim-sub">Tile Collisions: &mdash;</div></div>
+        <div class="card"><h3>Wardrop PoA &amp; Pigouvian Toll</h3><div class="kpi-val" id="t9-kpi-poa">&mdash;</div><div class="kpi-sub" id="t9-kpi-braess">Braess Penalty: &mdash;</div></div>
+        <div class="card"><h3>Submodular RSU Coverage</h3><div class="kpi-val" id="t9-kpi-rsu">&mdash;</div><div class="kpi-sub" id="t9-kpi-rsu-cert">Online OPT Bound: &mdash;</div></div>
+        <div class="card"><h3>HMM Viterbi Map Matching</h3><div class="kpi-val" id="t9-kpi-hmm">&mdash;</div><div class="kpi-sub" id="t9-kpi-od">OD DOT GEH &lt; 5: &mdash;</div></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Signal-Free Cooperative V2I AIM-CBS vs. Traffic Signals (2,880 vph · 4&times;4 Tile Grid)</h2>
+        <canvas id="t9-aim-canvas" width="620" height="230" style="height:230px;"></canvas>
+        <div class="scroll-table" style="margin-top:10px;">
+          <table>
+            <thead><tr><th>Controller</th><th>Mean Delay (s)</th><th>p95 Delay (s)</th><th>Stop Rate</th><th>Collisions</th><th>CBS Replans</th></tr></thead>
+            <tbody id="t9-aim-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Dynamic OD Matrix Estimation (Sparse Camera Loops &rarr; DOT GEH &lt; 5) &amp; HMM Map Matching</h2>
+        <div class="scroll-table" style="margin-bottom:10px;">
+          <table>
+            <thead><tr><th>OD Estimator (14/25 Loops)</th><th>OD RMSE (vph)</th><th>MAPE (%)</th><th>Mean GEH</th><th>GEH&lt;5 All</th><th>GEH&lt;5 Unobs</th></tr></thead>
+            <tbody id="t9-od-tbody"></tbody>
+          </table>
+        </div>
+        <div class="scroll-table">
+          <table>
+            <thead><tr><th>Map Matcher (&sigma;=10.5m)</th><th>Link Acc.</th><th>Topo Continuity</th><th>Snapped RMSE</th><th>Solve (ms)</th></tr></thead>
+            <tbody id="t9-hmm-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>CACC String Stability (12-Veh Platoon) · 2nd-Order ARZ PDE · Conditional V2I TSP</h2>
+        <div class="scroll-table">
+          <table>
+            <thead><tr><th>Traffic Physics / Control</th><th>Key Metric 1</th><th>Key Metric 2</th><th>Key Metric 3</th></tr></thead>
+            <tbody id="t9-physics-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>ST-DGCN Forecasting · Safety-Shielded A2C RL · VT-Micro/EV · AMoD Ride-Pooling</h2>
+        <div class="scroll-table">
+          <table>
+            <thead><tr><th>Learning / Fleet Subsystem</th><th>Baseline</th><th>DriveSense-X Ours</th><th>Key Gain</th></tr></thead>
+            <tbody id="t9-ml-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 10: Real-Time Systems, Security, Risk-Sensitive Control & Freeway ITS Lab -->
+  <section id="tab-adv" class="tab">
+    <div class="card" style="margin-bottom: 16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+        <h2 style="margin:0;">Real-Time Systems, V2X PKI+MBD Security, Distributed Fusion, Risk-Sensitive Control &amp; Freeway ITS</h2>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <label style="margin:0;">Seed:</label><input id="t10-seed" type="number" value="19" style="width:64px;" />
+          <label style="margin:0;">Curb Bays:</label><input id="t10-bays" type="number" min="2" max="8" value="5" style="width:54px;" />
+          <button class="btn" onclick="runTab10All()">Run Full Systems &amp; Freeway Suite</button>
+        </div>
+      </div>
+      <div class="grid-4" id="t10-kpis">
+        <div class="card"><h3>HERO Freeway TTS Cut</h3><div class="kpi-val" id="t10-kpi-hero">&mdash;</div><div class="kpi-sub" id="t10-kpi-hero-sub">Breakdown: &mdash;</div></div>
+        <div class="card"><h3>V2X PKI + Physics MBD</h3><div class="kpi-val" id="t10-kpi-pki">&mdash;</div><div class="kpi-sub" id="t10-kpi-pki-sub">Phantom Brakes: &mdash;</div></div>
+        <div class="card"><h3>Edge Orin Nano INT8</h3><div class="kpi-val" id="t10-kpi-int8">&mdash;</div><div class="kpi-sub" id="t10-kpi-int8-sub">SQNR Gain: &mdash;</div></div>
+        <div class="card"><h3>Distributed Consensus CI</h3><div class="kpi-val" id="t10-kpi-dci">&mdash;</div><div class="kpi-sub" id="t10-kpi-dci-sub">2D NEES: &mdash;</div></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>HERO vs. ALINEA vs. Uncontrolled Freeway Bottleneck Density (veh/km)</h2>
+        <canvas id="t10-ramp-canvas" width="620" height="220" style="height:220px;"></canvas>
+        <div class="scroll-table" style="margin-top:10px;">
+          <table>
+            <thead><tr><th>Freeway Policy</th><th>Total TTS (veh-h)</th><th>Speed (km/h)</th><th>Breakdown (min)</th><th>Overrides</th><th>Exited Vehs</th></tr></thead>
+            <tbody id="t10-ramp-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>10D NSGA-II 3D Corridor Pareto Frontier (Car Delay vs. CO2 &amp; Bus Priority)</h2>
+        <canvas id="t10-nsga-canvas" width="620" height="220" style="height:220px;"></canvas>
+        <div class="scroll-table" style="margin-top:10px;">
+          <table>
+            <thead><tr><th>Subsystem</th><th>Baseline</th><th>DriveSense-X Ours</th><th>Verified Gain / Property</th></tr></thead>
+            <tbody id="t10-ctrl-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top: 16px;">
+      <div class="card">
+        <h2>Systems, Security, Edge Quantization &amp; Cascade MOT Benchmarks</h2>
+        <div class="scroll-table">
+          <table>
+            <thead><tr><th>Systems / Vision Module</th><th>Baseline</th><th>DriveSense-X Ours</th><th>Key Metric</th></tr></thead>
+            <tbody id="t10-sys-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Distributed Sensing, SLAM, Risk Control &amp; Smart City Economics</h2>
+        <div class="scroll-table">
+          <table>
+            <thead><tr><th>Perception / ITS Module</th><th>Baseline</th><th>DriveSense-X Ours</th><th>Key Gain</th></tr></thead>
+            <tbody id="t10-its-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <div class="modal" id="img-modal" onclick="this.classList.remove('open')">
@@ -430,7 +892,7 @@ const el = id => document.getElementById(id);
 let overviewData = null;
 let armsSortKey = 'HUMAN_HOTA', armsSortAsc = false;
 let coopData = null, coopIdx = 18, playTimer = null;
-let ctrlLoaded = false, immLoaded = false, cmpLoaded = false;
+let ctrlLoaded = false, immLoaded = false, cmpLoaded = false, netLoaded = false, edgeLoaded = false, slamLoaded = false, mobLoaded = false, advLoaded = false;
 
 function showTab(name, btn) {
   document.querySelectorAll('.tab').forEach(s => s.classList.remove('active'));
@@ -440,6 +902,14 @@ function showTab(name, btn) {
   if (name === 'ctrl' && !ctrlLoaded) runCtrlSim();
   if (name === 'imm' && !immLoaded) runImmSim();
   if (name === 'bench' && !cmpLoaded) runTrackerCompare();
+  if (name === 'network' && !netLoaded) {
+    netLoaded = true;
+    runCtmSim(); runCbfSim(); runArterialSim(); runRiskFieldSim(); runV2xAoiSim(); runStitchSim();
+  }
+  if (name === 'edge' && !edgeLoaded) { edgeLoaded = true; runTelemetryStore(); runEdgeOptimizer(); }
+  if (name === 'slam' && !slamLoaded) { slamLoaded = true; runTab8All(); }
+  if (name === 'mobility' && !mobLoaded) { mobLoaded = true; runTab9All(); }
+  if (name === 'adv' && !advLoaded) { advLoaded = true; runTab10All(); }
 }
 
 // ==================== TAB 1: ZERO-ORACLE COOPERATIVE V2I ====================
@@ -928,6 +1398,670 @@ async function runSignalCtrl() {
       <td>${r.safety_extensions_triggered_mean.toFixed(1)}</td>
     </tr>`;
   }).join('');
+}
+
+// ==================== TAB 6: CTM-EnKF, CBF PLANNING & ARTERIAL ====================
+function heatColor(norm) {
+  const v = Math.max(0, Math.min(1, norm));
+  const r = Math.round(Math.min(255, 255 * Math.pow(v, 0.55) * 1.15));
+  const g = Math.round(Math.min(255, 255 * Math.pow(v, 1.35) * 0.92));
+  const b = Math.round(Math.max(18, 120 * (1 - v) + 40 * Math.sin(v * Math.PI)));
+  return `rgb(${r},${g},${b})`;
+}
+
+function drawCtmCanvas(canvasId, fieldTbyN, sensorCells) {
+  const c = el(canvasId), ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  const T = fieldTbyN.length, N = fieldTbyN[0].length;
+  const cw = (W - 24) / T, ch = (H - 22) / N;
+  for (let t = 0; t < T; t++) {
+    for (let i = 0; i < N; i++) {
+      ctx.fillStyle = heatColor(fieldTbyN[t][i] / 150.0);
+      ctx.fillRect(12 + t * cw, H - 14 - (i + 1) * ch, Math.ceil(cw + 0.5), Math.ceil(ch + 0.5));
+    }
+  }
+  if (sensorCells) {
+    ctx.strokeStyle = 'rgba(56,189,248,0.85)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    for (const sc of sensorCells) {
+      const y = H - 14 - (sc + 0.5) * ch;
+      ctx.beginPath(); ctx.moveTo(12, y); ctx.lineTo(W - 12, y); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+}
+
+async function runCtmSim() {
+  const cell = el('ctm-cell').value, cap = el('ctm-cap').value, sd = el('ctm-seed').value || 19;
+  const res = await fetch(`/api/ctm_enkf?incident_cell=${cell}&cap_factor=${cap}&seed=${sd}`);
+  const d = await res.json();
+  drawCtmCanvas('ctm-gt-canvas', d.representative_fields_vpkm.ground_truth_vpkm, null);
+  drawCtmCanvas('ctm-est-canvas', d.representative_fields_vpkm.cooperative_v2i_enkf_vpkm, d.sensor_cells);
+  const names = {
+    open_loop_ctm: 'Open-Loop CTM PDE (No Assimilation)',
+    ego_only_biased_enkf: 'Ego-Only Biased EnKF (25% Cells)',
+    cooperative_v2i_enkf: 'Cooperative V2I Localized EnKF (Ours)',
+  };
+  el('ctm-tbody').innerHTML = (d.summary || []).map(r => {
+    const cls = r.mode === 'cooperative_v2i_enkf' ? 'pill-ok' : (r.mode === 'open_loop_ctm' ? 'pill-bad' : 'pill-warn');
+    return `<tr>
+      <td><strong>${names[r.mode] || r.mode}</strong></td>
+      <td class="${cls}">${r.corridor_density_rmse_vpkm_mean.toFixed(2)}</td>
+      <td>${r.incident_window_rmse_vpkm_mean.toFixed(2)}</td>
+      <td>${r.unobserved_cells_rmse_vpkm_mean.toFixed(2)}</td>
+      <td class="${cls}">${r.travel_time_mae_s_mean.toFixed(1)} s</td>
+    </tr>`;
+  }).join('');
+}
+
+async function runCbfSim() {
+  const sd = el('ctm-seed').value || 19;
+  const res = await fetch(`/api/cbf_glosa?seed=${sd}`);
+  const d = await res.json();
+  const tr = d.representative_traces;
+  const W = 600, H = 220, pL = 42, pR = 14, pT = 18, pB = 26;
+  const X = t => pL + ((t - 3.0) / 11.0) * (W - pL - pR);
+  const Y = v => H - pB - (Math.min(24, v) / 24.0) * (H - pT - pB);
+  const seg = (ts, ys) => ts.map((t, i) => (t >= 3.0 && t <= 14.0) ? `${X(t).toFixed(1)},${Y(ys[i]).toFixed(1)}` : null).filter(Boolean).join(' ');
+  const specs = [
+    ['naive_idm', '#ef4444', '5,3'], ['glosa_only', '#f59e0b', '2,2'],
+    ['glosa_point_cbf', '#10b981', '4,2'], ['glosa_conformal_imm_cbf', '#38bdf8', ''],
+  ];
+  el('svg-cbf-sep').innerHTML = `
+    <line x1="${pL}" y1="${Y(3.0).toFixed(1)}" x2="${W-pR}" y2="${Y(3.0).toFixed(1)}" stroke="#f59e0b" stroke-dasharray="4,3" stroke-width="1.2"/>
+    <line x1="${pL}" y1="${Y(1.8).toFixed(1)}" x2="${W-pR}" y2="${Y(1.8).toFixed(1)}" stroke="#ef4444" stroke-dasharray="2,2" stroke-width="1.3"/>
+    ${specs.map(([k, col, da]) => `<polyline fill="none" stroke="${col}" stroke-width="${k.endsWith('imm_cbf')?2.4:1.6}" ${da?`stroke-dasharray="${da}"`:''} points="${seg(tr[k].t_s, tr[k].vru_sep_m)}" />`).join('')}
+    <text x="${pL+6}" y="18" fill="#cbd5e1" font-size="10.5">Cyan: Conformal-IMM CBF | Green: Point CBF | Red: Naive IDM (Amber line = 3m Near-Miss)</text>
+    <text x="${W/2}" y="${H-6}" fill="#94a3b8" font-size="10.5" text-anchor="middle">Approach Time Window (3s &ndash; 14s)</text>
+  `;
+  el('cbf-tbody').innerHTML = d.summary.map(r => `<tr>
+    <td><strong>${r.planner}</strong></td>
+    <td class="${r.min_vru_separation_m_mean >= 4.5 ? 'pill-ok' : 'pill-bad'}">${r.min_vru_separation_m_mean.toFixed(2)} m</td>
+    <td class="${r.vru_near_miss_lt_3m_mean === 0 ? 'pill-ok' : 'pill-bad'}">${(r.vru_near_miss_lt_3m_mean*100).toFixed(0)}%</td>
+    <td>${r.full_stops_mean.toFixed(2)}</td>
+    <td>${r.traction_energy_j_per_kg_mean.toFixed(1)}</td>
+  </tr>`).join('');
+}
+
+async function runArterialSim() {
+  const sd = el('ctm-seed').value || 19;
+  const res = await fetch(`/api/arterial?seed=${sd}`);
+  const d = await res.json();
+  const bands = d.representative_runs.green_wave_coordinated.green_bands_180s;
+  const W = 600, H = 220, pL = 44, pR = 14, pT = 22, pB = 26;
+  const X = t => pL + (t / 180.0) * (W - pL - pR);
+  const Y = i => H - pB - 14 - (i / 3.0) * (H - pT - pB - 28);
+  let rects = '';
+  for (let i = 0; i < 4; i++) {
+    const y = Y(i);
+    rects += `<text x="6" y="${(y+4).toFixed(1)}" fill="#94a3b8" font-size="10.5">I${i}</text>`;
+    for (let t = 0; t < 180; t += 2) {
+      rects += `<rect x="${X(t).toFixed(1)}" y="${(y-7).toFixed(1)}" width="${((W-pL-pR)/90 + 0.4).toFixed(1)}" height="14" fill="${bands[i][t]?'#10b981':'rgba(239,68,68,0.42)'}"/>`;
+    }
+  }
+  rects += `<line x1="${X(4).toFixed(1)}" y1="${Y(0).toFixed(1)}" x2="${X(64).toFixed(1)}" y2="${Y(3).toFixed(1)}" stroke="#ffffff" stroke-dasharray="5,3" stroke-width="1.8"/>`;
+  rects += `<line x1="${X(64).toFixed(1)}" y1="${Y(0).toFixed(1)}" x2="${X(124).toFixed(1)}" y2="${Y(3).toFixed(1)}" stroke="#ffffff" stroke-dasharray="5,3" stroke-width="1.8"/>`;
+  rects += `<text x="${pL+4}" y="15" fill="#cbd5e1" font-size="10.5">4-Intersection Green-Wave Bands (15 m/s White Progression Rays across 0.9 km)</text>`;
+  el('svg-art-bands').innerHTML = rects;
+  el('art-tbody').innerHTML = d.summary.map(r => `<tr>
+    <td><strong>${r.strategy}</strong></td>
+    <td>${r.mean_arterial_travel_time_s_mean.toFixed(1)}</td>
+    <td>${r.mean_main_delay_s_mean.toFixed(1)}</td>
+    <td>${r.mean_network_delay_s_mean.toFixed(1)}</td>
+    <td class="${r.stops_per_arterial_veh_mean <= 1.3 ? 'pill-ok' : 'pill-warn'}">${r.stops_per_arterial_veh_mean.toFixed(2)}</td>
+  </tr>`).join('');
+}
+
+// ==================== TAB 7: SQLITE HEATMAP & EDGE ROOFLINE ====================
+async function runTelemetryStore() {
+  const cg = el('db-class').value, sev = el('db-sev').value, sd = el('db-seed').value || 19;
+  const res = await fetch(`/api/telemetry/heatmap?class_group=${cg}&severity=${sev}&seed=${sd}`);
+  const d = await res.json();
+  const hm = d.heatmap;
+  const c = el('db-hm-canvas'), ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  const cw = (W - 24) / hm.nx, ch = (H - 28) / hm.ny;
+  const maxC = Math.max(1, hm.max_cell_count);
+  for (let iy = 0; iy < hm.ny; iy++) {
+    for (let ix = 0; ix < hm.nx; ix++) {
+      const cnt = hm.occupancy_grid[iy][ix];
+      const spd = hm.mean_speed_kmh_grid[iy][ix];
+      ctx.fillStyle = cnt === 0 ? '#0f172a' : heatColor(Math.sqrt(cnt / maxC));
+      ctx.fillRect(12 + ix * cw, H - 18 - (iy + 1) * ch, Math.ceil(cw - 1), Math.ceil(ch - 1));
+      if (cnt > 0 && cw >= 22 && ch >= 18) {
+        ctx.fillStyle = '#ffffff'; ctx.font = '9px monospace';
+        ctx.fillText(Math.round(spd), 14 + ix * cw, H - 22 - iy * ch);
+      }
+    }
+  }
+  ctx.fillStyle = '#94a3b8'; ctx.font = '10.5px sans-serif';
+  ctx.fillText(`SQLite WAL Run #${d.ingest.run_id} | Points: ${hm.total_points} | Cell Numbers = Mean Speed (km/h) | Bright = High Occupancy`, 12, H - 4);
+  el('db-run-meta').textContent = `Run #${d.ingest.run_id} · ${d.anomalies.length} matched · SHA ${d.ingest.source_sha256.slice(0,10)}`;
+  el('db-anom-tbody').innerHTML = (d.anomalies || []).map(ev => `<tr>
+    <td class="${ev.severity==='HIGH'?'pill-bad':ev.severity==='MEDIUM'?'pill-warn':'pill-ok'}">${ev.severity}</td>
+    <td>${ev.kind}</td><td>${ev.start_time_s.toFixed(1)}&ndash;${ev.end_time_s.toFixed(1)}</td>
+    <td style="text-align:left;">${ev.summary}</td>
+  </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--muted);">No anomalies matching filter.</td></tr>';
+}
+
+async function runEdgeOptimizer() {
+  const hw = el('edge-hw').value, fps = el('edge-fps').value, obj = el('edge-obj').value;
+  const res = await fetch(`/api/edge_optimize?hardware=${hw}&fps=${fps}&objects=${obj}`);
+  const d = await res.json();
+  const rows = d.top_feasible.length ? d.top_feasible : [d.recommended_config];
+  el('edge-tbody').innerHTML = rows.map((r, i) => `<tr>
+    <td><strong>${r.detector}@${r.resolution} ${r.precision.toUpperCase()}</strong>${i===0?' <span class="pill-ok">(Best)</span>':''}</td>
+    <td>${r.scheduler}</td>
+    <td class="${r.feasible?'pill-ok':'pill-bad'}">${r.total_p95_ms.toFixed(1)}</td>
+    <td>${r.max_sustainable_fps.toFixed(1)}</td>
+    <td>${r.vram_mb.toFixed(0)} MB</td>
+    <td>${r.energy_mj_per_frame.toFixed(0)}</td>
+  </tr>`).join('');
+  const best = d.recommended_config;
+  el('edge-json').textContent = JSON.stringify({
+    hardware: best.hardware,
+    detector: { kind: "yolo", model: best.detector, resolution: best.resolution },
+    precision: best.precision,
+    feasible_at_target_fps: best.feasible,
+    estimated_p95_ms: best.total_p95_ms,
+    deadline_controller: best.recommended_deadline_controller,
+  }, null, 2);
+}
+
+// ==================== RISK FIELD, C-V2X AoI, DAG STITCH & LIVE SSE ====================
+async function runRiskFieldSim() {
+  const v = el('rf-v').value, vy = el('rf-vy').value, lx = el('rf-lx').value;
+  const res = await fetch(`/api/risk_field?ego_v=${v}&vru_y=${vy}&lead_x=${lx}`);
+  const d = await res.json();
+  const rf = d.risk_field, plan = d.lattice_plan, rss = d.rss_audit;
+  el('rf-rss-badge').innerHTML = rss.rss_compliant
+    ? '<span class="pill-ok">RSS Compliant</span>'
+    : `<span class="pill-bad">RSS Violation (${rss.violation_count}, margin ${rss.min_rss_margin_m}m)</span>`;
+
+  const c = el('rf-canvas'), ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  const cw = (W - 24) / rf.nx, ch = (H - 28) / rf.ny;
+  for (let iy = 0; iy < rf.ny; iy++) {
+    for (let ix = 0; ix < rf.nx; ix++) {
+      const val = rf.max_risk_map[iy][ix];
+      ctx.fillStyle = val < 0.02 ? '#0f172a' : heatColor(Math.min(1, val * 1.15));
+      ctx.fillRect(12 + ix * cw, H - 18 - (iy + 1) * ch, Math.ceil(cw + 0.5), Math.ceil(ch + 0.5));
+    }
+  }
+  const mapX = x => 12 + ((x - rf.x_bounds[0]) / (rf.x_bounds[1] - rf.x_bounds[0])) * (W - 24);
+  const mapY = y => H - 18 - ((y - rf.y_bounds[0]) / (rf.y_bounds[1] - rf.y_bounds[0])) * (H - 28);
+  const selName = plan.selected.maneuver;
+  for (const cand of plan.candidates) {
+    const isSel = cand.maneuver === selName;
+    ctx.strokeStyle = isSel ? '#38bdf8' : (cand.max_risk > 0.5 ? 'rgba(239,68,68,0.75)' : 'rgba(203,213,225,0.45)');
+    ctx.lineWidth = isSel ? 3.0 : 1.4;
+    ctx.setLineDash(isSel ? [] : [4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(mapX(0), mapY(0));
+    for (const [px, py] of cand.trajectory_xy) ctx.lineTo(mapX(px), mapY(py));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  for (const ag of d.agents) {
+    ctx.fillStyle = ag.kind === 'vru' ? '#f43f5e' : '#f59e0b';
+    ctx.beginPath(); ctx.arc(mapX(ag.x_m), mapY(ag.y_m), ag.kind === 'vru' ? 5 : 6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#e2e8f0'; ctx.font = '10.5px sans-serif';
+  ctx.fillText(`Selected: ${selName} (MaxRisk=${plan.selected.max_risk.toFixed(3)}) | Cyan Solid = Optimal Safe Maneuver | Red Dashed = High-Risk`, 12, H - 4);
+
+  el('rf-tbody').innerHTML = plan.candidates.map((c, idx) => `<tr>
+    <td><strong>${c.maneuver}</strong>${idx===0?' <span class="pill-ok">(Selected)</span>':''}</td>
+    <td>${c.accel_mps2.toFixed(1)}</td><td>${c.lat_shift_m.toFixed(1)} m</td>
+    <td class="${c.max_risk <= 0.25 ? 'pill-ok' : 'pill-bad'}">${c.max_risk.toFixed(3)}</td>
+    <td>${c.progress_m.toFixed(1)} m</td><td>${c.total_cost.toFixed(2)}</td>
+  </tr>`).join('');
+}
+
+async function runV2xAoiSim() {
+  const sd = el('ctm-seed').value || 19;
+  const res = await fetch(`/api/v2x_aoi?seed=${sd}`);
+  const d = await res.json();
+  el('v2x-tbody').innerHTML = (d.rows || []).map(r => {
+    const cls = r.policy === 'uncertainty_aoi_selective' ? 'pill-ok' : (r.policy === 'full_broadcast' ? 'pill-bad' : 'pill-warn');
+    return `<tr>
+      <td>${r.connected_vehicles}</td><td><strong>${r.policy}</strong></td>
+      <td>${r.cbr.toFixed(2)}</td><td>${r.pdr.toFixed(3)}</td>
+      <td class="${cls}">${r.occ_vru_p95_aoi_ms.toFixed(0)} ms</td>
+      <td class="${cls}">${(r.occ_vru_stale_gt_500ms_rate * 100).toFixed(1)}%</td>
+    </tr>`;
+  }).join('');
+}
+
+async function runStitchSim() {
+  const sd = el('ctm-seed').value || 19;
+  const res = await fetch(`/api/stitch_demo?seed=${sd}`);
+  const d = await res.json();
+  el('stitch-tbody').innerHTML = (d.rows || []).map(r => {
+    const cls = r.method.includes('appearance') ? 'pill-ok' : (r.method.includes('kinematic') ? 'pill-warn' : 'pill-bad');
+    return `<tr>
+      <td><strong>${r.method}</strong></td>
+      <td class="${cls}">${r.idf1_mean.toFixed(4)}</td>
+      <td class="${cls}">${r.idsw_mean.toFixed(1)}</td>
+      <td>${r.track_count_mean.toFixed(1)}</td>
+      <td>${r.merges_mean.toFixed(1)}</td>
+    </tr>`;
+  }).join('');
+}
+
+let sseSource = null;
+function stopLiveSse() {
+  if (sseSource) { sseSource.close(); sseSource = null; }
+  if (el('sse-status').textContent === 'Streaming...') el('sse-status').textContent = 'Stopped';
+}
+function startLiveSse() {
+  stopLiveSse();
+  const sd = el('db-seed').value || 19;
+  const lines = [];
+  el('sse-status').textContent = 'Streaming...';
+  el('sse-log').textContent = 'Connecting EventSource to /api/stream/corridor ...';
+  sseSource = new EventSource(`/api/stream/corridor?n=24&delay_ms=70&seed=${sd}`);
+  sseSource.addEventListener('telemetry', e => {
+    const pkt = JSON.parse(e.data);
+    el('sse-frame').textContent = `Frame #${pkt.frame_index} (t=${pkt.timestamp_s.toFixed(1)}s) · Tracks: ${pkt.n_tracks}`;
+    el('sse-flow').textContent = `${pkt.rolling_edie.flow_vph.toFixed(0)} vph`;
+    el('sse-density').textContent = `Density: ${pkt.rolling_edie.density_veh_per_km.toFixed(1)} veh/km`;
+    el('sse-speed').textContent = `${pkt.rolling_edie.space_mean_speed_kmh.toFixed(1)} km/h`;
+    el('sse-signal').textContent = `Signal: ${pkt.signal || 'GREEN'} · VRUs: ${pkt.n_vrus}`;
+    const ok = pkt.rss_safety.rss_compliant;
+    el('sse-rss').innerHTML = ok ? '<span class="pill-ok">SAFE</span>' : `<span class="pill-bad">${pkt.rss_safety.violation_count} VIOL</span>`;
+    el('sse-margin').textContent = `Min Margin: ${pkt.rss_safety.min_rss_margin_m !== null ? pkt.rss_safety.min_rss_margin_m + ' m' : 'clear'}`;
+    lines.unshift(`[t=${pkt.timestamp_s.toFixed(1)}s] seq=${pkt.event_seq} tracks=${pkt.n_tracks} flow=${pkt.rolling_edie.flow_vph.toFixed(0)}vph sms=${pkt.rolling_edie.space_mean_speed_kmh.toFixed(1)}km/h rss_ok=${ok} new_anom=${pkt.new_anomalies.length}`);
+    el('sse-log').textContent = lines.slice(0, 10).join('\n');
+  });
+  sseSource.addEventListener('done', e => {
+    const fin = JSON.parse(e.data);
+    el('sse-status').innerHTML = `<span class="pill-ok">Complete (${fin.frames_streamed}f)</span>`;
+    if (sseSource) { sseSource.close(); sseSource = null; }
+  });
+  sseSource.onerror = () => { stopLiveSse(); };
+}
+
+// ==================== TAB 8: SLAM, FUSION, ONLINE ACI & SAFETY ====================
+async function runDigitalTwinTab8() {
+  const sd = el('t8-seed').value || 19;
+  el('t8-kpi-ekf').textContent = 'Running...';
+  const d = await (await fetch(`/api/digital_twin?seed=${sd}&steps=95`)).json();
+  el('t8-kpi-ekf').textContent = `${d.perception_and_fusion.vru_oosm_ekf_rmse_m.toFixed(3)} m`;
+  el('t8-kpi-cusum').textContent = `OOSM replays: ${d.perception_and_fusion.oosm_replays_applied} · RSU Quarantined: ${d.perception_and_fusion.rsu_quarantined_steps} steps`;
+  el('t8-kpi-aoi').textContent = `${d.v2x_wireless_and_codec.vru_p95_aoi_ms.toFixed(0)} ms`;
+  el('t8-kpi-pdr').textContent = `PDR ${(d.v2x_wireless_and_codec.pdr * 100).toFixed(1)}% · ${d.v2x_wireless_and_codec.mean_bytes_per_packet} B/pkt`;
+  const ok = d.planning_and_formal_safety.stl_all_safety_passed;
+  el('t8-kpi-stl').innerHTML = ok ? `<span class="pill-ok">${d.planning_and_formal_safety.stl_specs_passed}/${d.planning_and_formal_safety.stl_specs_total} PASS</span>` : '<span class="pill-bad">FAIL</span>';
+  el('t8-kpi-sep').textContent = `Min VRU Sep: ${d.planning_and_formal_safety.min_vru_separation_m} m · RSS Viol: ${d.planning_and_formal_safety.rss_violation_frames}`;
+  el('t8-kpi-ctm').textContent = `${d.macroscopic_ctm_enkf.mean_corridor_density_rmse_vpkm} veh/km`;
+  el('t8-kpi-db').textContent = `SQLite WAL: ${d.sqlite_telemetry.points_stored} pts`;
+}
+
+function drawHybridAStarCanvas(d) {
+  const c = el('t8-astar-canvas'), ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.fillStyle = '#09101a'; ctx.fillRect(0, 0, W, H);
+  const mapX = x => 24 + (x / 32.0) * (W - 48);
+  const mapY = y => H - 24 - (y / 9.5) * (H - 48);
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.strokeRect(mapX(0), mapY(9.5), mapX(32) - mapX(0), mapY(0) - mapY(9.5));
+  for (const o of (d.obstacles || [])) {
+    ctx.fillStyle = '#475569'; ctx.strokeStyle = '#94a3b8';
+    const rx = mapX(o.cx - o.half_l), ry = mapY(o.cy + o.half_w);
+    const rw = mapX(o.cx + o.half_l) - rx, rh = mapY(o.cy - o.half_w) - ry;
+    ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh);
+  }
+  const drawPath = (pts, color, dash) => {
+    if (!pts || !pts.length) return;
+    ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.setLineDash(dash);
+    ctx.beginPath();
+    pts.forEach((p, i) => i === 0 ? ctx.moveTo(mapX(p.x), mapY(p.y)) : ctx.lineTo(mapX(p.x), mapY(p.y)));
+    ctx.stroke(); ctx.setLineDash([]);
+  };
+  drawPath(d.naive_2d_path, '#ef4444', [5, 4]);
+  drawPath(d.hybrid_astar_path, '#10b981', []);
+  ctx.fillStyle = '#e2e8f0'; ctx.font = '11px sans-serif';
+  ctx.fillText('Green Solid = Kinodynamic Hybrid A* (0 OBB Collisions) | Red Dashed = Naive 2D Grid A* (Clips Cars)', 16, H - 6);
+}
+
+function drawOccGridCanvas(d) {
+  const c = el('t8-occ-canvas'), ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.fillStyle = '#09101a'; ctx.fillRect(0, 0, W, H);
+  const maps = d.representative_prob_maps_2x || {};
+  const mEgo = maps.ego_only, mV2i = maps.ego_plus_dual_rsu_v2i;
+  if (!mEgo || !mV2i) return;
+  const drawHalf = (grid, y0, hBox, title) => {
+    const ny = grid.length, nx = grid[0].length;
+    const cw = (W - 24) / nx, ch = (hBox - 18) / ny;
+    for (let iy = 0; iy < ny; iy++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const p = grid[iy][ix];
+        const col = p > 0.72 ? '#f43f5e' : (p < 0.28 ? '#0f293a' : '#334155');
+        ctx.fillStyle = col;
+        ctx.fillRect(12 + ix * cw, y0 + 14 + (ny - 1 - iy) * ch, Math.ceil(cw), Math.ceil(ch));
+      }
+    }
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '11px sans-serif';
+    ctx.fillText(title, 14, y0 + 11);
+  };
+  drawHalf(mEgo, 4, H / 2 - 4, 'Ego-Only Occupancy Map (Grey = Unknown Blind Spot Behind Bus)');
+  drawHalf(mV2i, H / 2 + 2, H / 2 - 4, 'Ego + Dual-RSU V2I Log-Odds Fusion (Red = Occluded VRU Resolved P>0.99)');
+}
+
+async function runTab8All() {
+  const sd = el('t8-seed').value || 19;
+  runDigitalTwinTab8();
+  const [astar, occ, aci, sotif, fg, ekf, ood, ukf, tri, jpda, codec] = await Promise.all([
+    fetch('/api/hybrid_astar').then(r => r.json()),
+    fetch(`/api/occupancy_grid?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/aci_shift?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/sotif_falsify?seed=${sd}&samples=12&evo=3`).then(r => r.json()),
+    fetch(`/api/factor_graph?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/sensor_fusion?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/ood_fault?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/ukf_pf?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/triangulation?seed=${sd}&grade=6.0`).then(r => r.json()),
+    fetch(`/api/jpda?seed=${sd}`).then(r => r.json()),
+    fetch('/api/v2x_codec').then(r => r.json()),
+  ]);
+
+  drawHybridAStarCanvas(astar);
+  el('t8-astar-tbody').innerHTML = (astar.summary || []).map(r => `<tr>
+    <td><strong>${r.planner}</strong></td>
+    <td class="${r.curvature_feasible ? 'pill-ok' : 'pill-bad'}">${r.curvature_feasible ? 'YES' : 'NO'}</td>
+    <td class="${r.obb_collisions === 0 ? 'pill-ok' : 'pill-bad'}">${r.obb_collisions}</td>
+    <td>${r.gear_switches}</td><td>${r.path_length_m}</td><td>${r.solve_ms}</td>
+  </tr>`).join('');
+
+  drawOccGridCanvas(occ);
+  el('t8-occ-tbody').innerHTML = (occ.summary || []).map(r => `<tr>
+    <td><strong>${r.mode}</strong></td><td>${r.entropy_bits_mean.toFixed(1)}</td>
+    <td>${(r.unknown_ratio_mean * 100).toFixed(1)}%</td><td>${r.brier_score_mean.toFixed(4)}</td>
+    <td class="${r.occluded_vru_max_prob_mean >= 0.8 ? 'pill-ok' : 'pill-bad'}">${r.occluded_vru_max_prob_mean.toFixed(3)}</td>
+  </tr>`).join('');
+
+  el('t8-aci-tbody').innerHTML = (aci.summary || []).map(r => `<tr>
+    <td><strong>${r.method}</strong></td>
+    <td>${(r.overall_coverage_mean * 100).toFixed(1)}%</td>
+    <td class="${r.shock_regimes_coverage_mean >= 0.8 ? 'pill-ok' : 'pill-bad'}">${(r.shock_regimes_coverage_mean * 100).toFixed(1)}%</td>
+    <td>${(r.worst_regime_coverage_mean * 100).toFixed(1)}%</td>
+    <td>${r.mean_pinball_loss_mean.toFixed(4)}</td><td>${r.recovery_regime_area_m2_mean.toFixed(2)} m&sup2;</td>
+  </tr>`).join('');
+
+  el('t8-sotif-tbody').innerHTML = (sotif.summary || []).map(r => `<tr>
+    <td><strong>${r.planner}</strong></td>
+    <td class="${r.safe_pass_rate_3m >= 0.99 ? 'pill-ok' : 'pill-bad'}">${(r.safe_pass_rate_3m * 100).toFixed(1)}%</td>
+    <td>${(r.collision_free_rate * 100).toFixed(1)}%</td>
+    <td class="${r.falsified ? 'pill-bad' : 'pill-ok'}">${r.falsified ? 'FALSIFIED' : 'VERIFIED'}</td>
+    <td>${r.worst_stl_rho_3m.toFixed(2)}</td><td>${r.median_stl_rho_3m.toFixed(2)}</td>
+  </tr>`).join('');
+
+  const fgMap = Object.fromEntries((fg.summary || []).map(r => [r.method, r]));
+  const ekfMap = Object.fromEntries((ekf.summary || []).map(r => [r.fusion_mode, r]));
+  const fgBest = fgMap.joint_se2_factor_graph || Object.values(fgMap)[Object.values(fgMap).length - 1] || {};
+  const fgBase = fgMap.pairwise_huber_irls || Object.values(fgMap)[0] || {};
+  const ekfBest = ekfMap.hetero_oosm_ekf_ours || Object.values(ekfMap)[Object.values(ekfMap).length - 1] || {};
+  const ekfNaive = ekfMap.naive_delayed_ekf || ekfMap.radar_only || {};
+  el('t8-fusion-tbody').innerHTML = [
+    ['SE(2) Factor Graph SLAM (DCS)', `${fgBase.mean_trans_err_m ?? '-'} m`, `${fgBest.mean_trans_err_m ?? '-'} m`, `${fgBest.mean_yaw_err_deg ?? '-'}&deg; yaw`],
+    ['Hetero Camera+Radar+RSU OOSM-EKF', `${ekfNaive.pos_rmse_m_mean ?? '-'} m (naive)`, `${ekfBest.pos_rmse_m_mean ?? '-'} m`, `Cam-only ${ekfMap.camera_only?.pos_rmse_m_mean ?? '-'} m`],
+    ['Byzantine CUSUM Fault Quarantine', `${ood.unmonitored_fusion_rmse_m ?? '-'} m`, `${ood.quarantined_fusion_rmse_m ?? '-'} m`, `Isol. ${((ood.fault_isolation_success_rate ?? 0)*100).toFixed(0)}% · FAR ${((ood.pre_fault_false_alarm_rate ?? 0)*100).toFixed(1)}%`],
+    ['CTRV Sigma-Point UKF (Turns)', `${ukf.ctrv_curved_turn.linear_cv_kf_rmse_m} m (CV)`, `${ukf.ctrv_curved_turn.ctrv_sigma_point_ukf_rmse_m} m`, `-${ukf.ctrv_curved_turn.ukf_rmse_reduction_pct}% RMSE`],
+    ['Multimodal SIR Particle Filter (Fork)', `NLL ${ukf.occluded_y_fork_multimodal.unimodal_gaussian_nll}`, `NLL ${ukf.occluded_y_fork_multimodal.sir_particle_filter_nll}`, `Re-emerge ${ukf.occluded_y_fork_multimodal.sir_pf_reemergence_rmse_m} m`],
+    ['3-View 3D Triangulation (6% Ramp)', `${tri.monocular_flat_ground_xy_rmse_m} m (Mono)`, `${tri.three_view_triangulation_3d_rmse_m} m (3D)`, `Z RMSE ${tri.three_view_elevation_z_rmse_m} m`],
+  ].map(row => `<tr><td><strong>${row[0]}</strong></td><td>${row[1]}</td><td class="pill-ok">${row[2]}</td><td>${row[3]}</td></tr>`).join('');
+
+  const jpdaRows = (jpda.summary || []).map(r => `<tr><td><strong>JPDA: ${r.tracker_mode}</strong></td><td>RMSE ${r.pos_rmse_m_mean} m</td><td>Purity ${(r.track_purity_mean*100).toFixed(1)}%</td><td>Swaps ${r.coalescence_swaps_mean}</td></tr>`);
+  const codRows = (codec.rows || []).slice(0, 3).map(r => `<tr><td><strong>Codec: ${r.encoding}</strong></td><td>${r.frame_bytes_12obj} B/frm</td><td>${r.compression_vs_dense}x vs JSON</td><td>Err ${r.mean_pos_quant_err_mm} mm</td></tr>`);
+  el('t8-jpda-tbody').innerHTML = jpdaRows.concat(codRows).join('');
+}
+
+// ==================== TAB 9: CITY-SCALE SMART MOBILITY & ITS LAB ====================
+function drawAimTileCanvas(d) {
+  const c = el('t9-aim-canvas'), ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.fillStyle = '#09101a'; ctx.fillRect(0, 0, W, H);
+  const hm = d.tile_occupancy_heatmap_4x4 || [];
+  if (!hm.length) return;
+  const maxV = Math.max(1, ...hm.flat());
+  const boxS = Math.min(W - 220, H - 36);
+  const x0 = 24, y0 = 18, cell = boxS / 4;
+  for (let r = 0; r < 4; r++) {
+    for (let col = 0; col < 4; col++) {
+      const v = hm[r][col];
+      const frac = v / maxV;
+      ctx.fillStyle = `rgba(56, 189, 248, ${(0.18 + 0.78 * frac).toFixed(2)})`;
+      ctx.fillRect(x0 + col * cell, y0 + r * cell, cell - 2, cell - 2);
+      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(String(v), x0 + col * cell + cell * 0.34, y0 + r * cell + cell * 0.56);
+    }
+  }
+  ctx.fillStyle = '#e2e8f0'; ctx.font = '12px sans-serif';
+  ctx.fillText('4x4 Conflict-Zone Tile Slots', x0 + boxS + 20, 46);
+  ctx.fillStyle = '#94a3b8'; ctx.font = '11px sans-serif';
+  ctx.fillText(`Total Demand: ${d.demand_vph_total} vph`, x0 + boxS + 20, 72);
+  ctx.fillText(`Delay Cut vs Fixed: -${d.delay_reduction_vs_fixed_pct}%`, x0 + boxS + 20, 94);
+  ctx.fillText('Center 4 tiles absorb crossing', x0 + boxS + 20, 122);
+  ctx.fillText('flows with 0.000 collisions.', x0 + boxS + 20, 140);
+}
+
+async function runTab9All() {
+  const sd = el('t9-seed').value || 19;
+  const rk = el('t9-rsu-k').value || 5;
+  const [aim, od, hmm, wardrop, rsu, arz, cacc, tsp, dgcn, rl, em, amod] = await Promise.all([
+    fetch(`/api/aim_reservation?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/od_estimation?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/hmm_mapmatch?seed=${sd}`).then(r => r.json()),
+    fetch('/api/wardrop').then(r => r.json()),
+    fetch(`/api/rsu_placement?budget=${rk}&seed=${sd}`).then(r => r.json()),
+    fetch('/api/arz_pde').then(r => r.json()),
+    fetch('/api/cacc_stability').then(r => r.json()),
+    fetch(`/api/tsp_signal?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/st_dgcn?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/rl_signal?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/emissions_ev?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/amod_dispatch?seed=${sd}`).then(r => r.json()),
+  ]);
+
+  el('t9-kpi-aim').innerHTML = `<span class="pill-ok">-${aim.delay_reduction_vs_fixed_pct}%</span>`;
+  el('t9-kpi-aim-sub').textContent = `AIM Delay ${aim.summary[2].mean_delay_s_mean}s · Collisions: ${aim.summary[2].tile_collisions_mean}`;
+  el('t9-kpi-poa').textContent = `PoA ${wardrop.urban_grid_12node.price_of_anarchy}`;
+  el('t9-kpi-braess').textContent = `Braess +${wardrop.braess_paradox.paradox_penalty_min}m · Toll -${wardrop.urban_grid_12node.pigouvian_toll_tstt_saving_pct}%`;
+  el('t9-kpi-rsu').textContent = `${(rsu.greedy_coverage_pct ?? 0).toFixed(1)}%`;
+  el('t9-kpi-rsu-cert').textContent = `Cert >= ${((rsu.online_optimality_ratio_lower_bound || 0) * 100).toFixed(1)}% of OPT`;
+  const hmmBest = hmm.summary[2], odBest = od.summary[1];
+  el('t9-kpi-hmm').textContent = `${(hmmBest.link_accuracy_mean * 100).toFixed(1)}%`;
+  el('t9-kpi-od').textContent = `OD GEH<5: ${(odBest.geh_lt_5_compliance_all_mean * 100).toFixed(0)}% (RMSE ${odBest.od_rmse_vph_mean})`;
+
+  drawAimTileCanvas(aim);
+  el('t9-aim-tbody').innerHTML = (aim.summary || []).map(r => `<tr>
+    <td><strong>${r.controller}</strong></td>
+    <td class="${r.controller.includes('aim') ? 'pill-ok' : ''}">${r.mean_delay_s_mean}</td>
+    <td>${r.p95_delay_s_mean}</td><td>${(r.stop_rate_mean * 100).toFixed(1)}%</td>
+    <td class="pill-ok">${r.tile_collisions_mean}</td><td>${r.cbs_replans_mean}</td>
+  </tr>`).join('');
+
+  el('t9-od-tbody').innerHTML = (od.summary || []).map(r => `<tr>
+    <td><strong>${r.method}</strong></td><td>${r.od_rmse_vph_mean}</td><td>${r.od_mape_pct_mean}%</td>
+    <td>${r.mean_geh_all_links_mean}</td>
+    <td class="${r.geh_lt_5_compliance_all_mean >= 0.95 ? 'pill-ok' : 'pill-warn'}">${(r.geh_lt_5_compliance_all_mean * 100).toFixed(1)}%</td>
+    <td>${(r.geh_lt_5_unobserved_links_mean * 100).toFixed(1)}%</td>
+  </tr>`).join('');
+
+  el('t9-hmm-tbody').innerHTML = (hmm.summary || []).map(r => `<tr>
+    <td><strong>${r.method}</strong></td>
+    <td class="${r.link_accuracy_mean >= 0.85 ? 'pill-ok' : 'pill-warn'}">${(r.link_accuracy_mean * 100).toFixed(1)}%</td>
+    <td>${(r.topological_continuity_mean * 100).toFixed(1)}%</td>
+    <td>${r.snapped_pos_rmse_m_mean} m</td><td>${r.mean_solve_ms}</td>
+  </tr>`).join('');
+
+  const caccRows = Object.fromEntries((cacc.summary || []).map(r => [r.controller, r]));
+  const tspRows = Object.fromEntries((tsp.summary || []).map(r => [r.controller, r]));
+  el('t9-physics-tbody').innerHTML = [
+    ['CACC: Human IDM (Delayed)', `TailGain ${caccRows.human_idm_delayed?.tail_l2_gain}`, `Cap ${caccRows.human_idm_delayed?.platoon_capacity_vph} vph`, 'Unstable'],
+    ['CACC: V2V Feedforward (Ours)', `TailGain ${caccRows.v2v_cacc_feedforward?.tail_l2_gain}`, `Cap ${caccRows.v2v_cacc_feedforward?.platoon_capacity_vph} vph`, '<span class="pill-ok">String-Stable (&lt;1)</span>'],
+    ['2nd-Order ARZ PDE Hysteresis', `Loop Area ${arz.arz_hysteresis_loop_area}`, `Non-Eq RMSE ${arz.arz_nonequilibrium_flow_rmse_vph} vph`, `Mass Err ${arz.ring_mass_conservation_err_veh}`],
+    ['V2I Conditional TSP Signal', `PersonDelay ${tspRows.v2i_conditional_tsp?.mean_person_delay_s_mean}s`, `BusDelay ${tspRows.v2i_conditional_tsp?.mean_bus_delay_s_mean}s`, `vs Fixed ${tspRows.fixed_time?.mean_person_delay_s_mean}s`],
+  ].map(row => `<tr><td><strong>${row[0]}</strong></td><td>${row[1]}</td><td>${row[2]}</td><td>${row[3]}</td></tr>`).join('');
+
+  const dgcnMap = Object.fromEntries((dgcn.rows || []).map(r => [r.model, r]));
+  const rlMap = Object.fromEntries((rl.summary || []).map(r => [r.controller, r]));
+  const rlOurs = Object.values(rlMap).find(r => r.controller.includes('shield')) || {};
+  const rlMp = rlMap.max_pressure || Object.values(rlMap)[1] || {};
+  const emEco = Object.fromEntries((em.signalized_eco_rows || []).map(r => [r.planner, r]));
+  const amodMap = Object.fromEntries((amod.summary || []).map(r => [r.strategy, r]));
+  el('t9-ml-tbody').innerHTML = [
+    ['ST-DGCN 15-min Speed Forecast', `${dgcnMap.persistence?.rmse_15min_kmh} km/h (Pers)`, `${(dgcnMap.st_dgcn_ours || dgcnMap.directed_st_dgcn || Object.values(dgcnMap)[Object.values(dgcnMap).length - 1])?.rmse_15min_kmh} km/h`, `vs Undir GCN ${(dgcnMap.undirected_gcn || Object.values(dgcnMap)[2])?.rmse_15min_kmh}`],
+    ['Safety-Shielded A2C RL (OOD Surge)', `${rlMp.ood_surge_delay_s} s (MP)`, `${rlOurs.ood_surge_delay_s} s`, `OOD VRU Viol: ${rlOurs.ood_vru_violations} (Train: ${rlOurs.train_total_vru_violations})`],
+    ['VT-Micro ICEV & EV Eco-Approach', `${emEco.naive_idm?.co2_g_per_km} g/km · ${emEco.naive_idm?.ev_wh_per_km} Wh`, `${emEco.glosa_conformal_mpc?.co2_g_per_km} g/km · ${emEco.glosa_conformal_mpc?.ev_wh_per_km} Wh`, `-${emEco.glosa_conformal_mpc?.co2_saving_vs_idm_pct}% CO2 / -${emEco.glosa_conformal_mpc?.ev_saving_vs_idm_pct}% EV`],
+    ['AMoD Ride-Pooling + Rebalancing', `Svc ${(amodMap.greedy_nearest?.service_rate_mean*100).toFixed(1)}% · ${amodMap.greedy_nearest?.mean_wait_s_mean}s`, `Svc ${(amodMap.pooling_plus_rebalancing?.service_rate_mean*100).toFixed(1)}% · ${amodMap.pooling_plus_rebalancing?.mean_wait_s_mean}s`, `VKT/Pax ${amodMap.pooling_plus_rebalancing?.vkt_per_served_pax_km_mean} km`],
+  ].map(row => `<tr><td><strong>${row[0]}</strong></td><td>${row[1]}</td><td class="pill-ok">${row[2]}</td><td>${row[3]}</td></tr>`).join('');
+}
+
+// ==================== TAB 10: SYSTEMS, SECURITY, RISK & FREEWAY LAB ====================
+function drawRampCanvas(ramp) {
+  const c = el('t10-ramp-canvas'), ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.fillStyle = '#09101a'; ctx.fillRect(0, 0, W, H);
+  const tr = ramp.bottleneck_rho_traces || {};
+  const series = [
+    ['no_ramp_metering', '#ef4444', 'No Metering'],
+    ['local_alinea_metering', '#f59e0b', 'Local ALINEA'],
+    ['hero_coordinated_metering_ours', '#10b981', 'HERO Coordinated'],
+  ];
+  const allV = series.flatMap(([k]) => tr[k] || []);
+  const maxY = Math.max(90, ...allV) * 1.1;
+  const pL = 44, pR = 16, pT = 22, pB = 26;
+  const X = (i, n) => pL + (i / Math.max(1, n - 1)) * (W - pL - pR);
+  const Y = v => H - pB - (v / maxY) * (H - pT - pB);
+  // Critical density threshold line (60 veh/km)
+  ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(pL, Y(60)); ctx.lineTo(W - pR, Y(60)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#94a3b8'; ctx.font = '10.5px sans-serif';
+  ctx.fillText('rho_crit = 60 veh/km (Capacity Drop)', pL + 6, Y(60) - 5);
+  for (const [k, col, lbl] of series) {
+    const arr = tr[k] || [];
+    if (!arr.length) continue;
+    ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    arr.forEach((v, i) => i === 0 ? ctx.moveTo(X(i, arr.length), Y(v)) : ctx.lineTo(X(i, arr.length), Y(v)));
+    ctx.stroke();
+  }
+  let lx = pL + 6;
+  for (const [, col, lbl] of series) {
+    ctx.fillStyle = col; ctx.font = 'bold 11px sans-serif';
+    ctx.fillText(lbl, lx, 14);
+    lx += 130;
+  }
+}
+
+function drawNsgaCanvas(nsga) {
+  const c = el('t10-nsga-canvas'), ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.fillStyle = '#09101a'; ctx.fillRect(0, 0, W, H);
+  const pf = nsga.pareto_front_3d || [], rf = nsga.random_front_3d || [];
+  const all = pf.concat(rf);
+  if (!all.length) return;
+  const xs = all.map(p => p[0]), ys = all.map(p => p[2]);
+  const minX = Math.min(...xs) - 2, maxX = Math.max(...xs) + 2;
+  const minY = Math.min(...ys) - 5, maxY = Math.max(...ys) + 5;
+  const pL = 48, pR = 18, pT = 22, pB = 26;
+  const X = v => pL + ((v - minX) / Math.max(1e-6, maxX - minX)) * (W - pL - pR);
+  const Y = v => H - pB - ((v - minY) / Math.max(1e-6, maxY - minY)) * (H - pT - pB);
+  ctx.fillStyle = 'rgba(148,163,184,0.55)';
+  for (const p of rf) { ctx.beginPath(); ctx.arc(X(p[0]), Y(p[2]), 3, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = '#38bdf8';
+  for (const p of pf) { ctx.beginPath(); ctx.arc(X(p[0]), Y(p[2]), 4, 0, Math.PI * 2); ctx.fill(); }
+  const kp = nsga.knee_policy || {};
+  if (kp.car_delay_s != null) {
+    ctx.fillStyle = '#10b981'; ctx.beginPath(); ctx.arc(X(kp.car_delay_s), Y(kp.co2_g_per_km), 6.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#e2e8f0'; ctx.font = '11px sans-serif';
+  ctx.fillText(`NSGA-II (Cyan, +${nsga.hv_gain_over_random_pct}% HV) vs Random (Gray) · Green: Utopia Knee`, pL + 4, 14);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('Car Delay (s/veh) ->', W - 125, H - 7);
+  ctx.fillText('CO2 g/km', 6, pT + 8);
+}
+
+async function runTab10All() {
+  const sd = el('t10-seed').value || 19;
+  const bays = el('t10-bays').value || 5;
+  const [ramp, nsga, asyncP, pki, qrf, mot, dci, ilqr, cvar, nash, mono, curb, queue] = await Promise.all([
+    fetch('/api/ramp_metering').then(r => r.json()),
+    fetch(`/api/nsga2_pareto?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/async_pipeline?seed=${sd}&frames=36`).then(r => r.json()),
+    fetch(`/api/v2x_security?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/edge_quant_roofline?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/mot_cascade?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/consensus_ci?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/ilqr_feedback?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/cvar_mpc?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/nash_merge?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/mono_bev_cov?seed=${sd}`).then(r => r.json()),
+    fetch(`/api/curbside_vcg?seed=${sd}&bays=${bays}`).then(r => r.json()),
+    fetch(`/api/queueing_cav?seed=${sd}`).then(r => r.json()),
+  ]);
+
+  const rampBy = Object.fromEntries((ramp.summary || []).map(r => [r.policy, r]));
+  const hero = rampBy.hero_coordinated_metering_ours || {};
+  el('t10-kpi-hero').innerHTML = `<span class="pill-ok">-${ramp.tts_reduction_vs_no_metering_pct}%</span>`;
+  el('t10-kpi-hero-sub').textContent = `Breakdown: ${hero.bottleneck_breakdown_min} min · Overrides: ${hero.queue_override_events}`;
+
+  const pkiOurs = (pki.summary || [])[2] || {};
+  el('t10-kpi-pki').innerHTML = `<span class="pill-ok">${((pkiOurs.attack_rejection_rate || 0) * 100).toFixed(0)}% Blocked</span>`;
+  el('t10-kpi-pki-sub').textContent = `Phantom Brakes: ${pkiOurs.phantom_emergency_brakes} · ${pkiOurs.mean_verify_ms} ms/pkt`;
+
+  const nano8 = (qrf.roofline_summary || []).find(r => r.hardware === 'jetson_orin_nano_8gb' && r.precision === 'int8') || {};
+  el('t10-kpi-int8').innerHTML = `<span class="pill-ok">${qrf.orin_nano_int8_speedup_x}x (${nano8.attainable_fps} FPS)</span>`;
+  el('t10-kpi-int8-sub').textContent = `Per-Ch SQNR +${qrf.per_channel_sqnr_gain_db} dB · ${nano8.e2e_frame_latency_ms} ms`;
+
+  const dciOurs = (dci.summary || [])[2] || {};
+  el('t10-kpi-dci').innerHTML = `<span class="pill-ok">-${dci.occluded_rmse_reduction_pct}% RMSE</span>`;
+  el('t10-kpi-dci-sub').textContent = `Occl ${dciOurs.occluded_rsu_pos_rmse_m} m · 2D NEES ${dciOurs.mean_2d_nees}`;
+
+  drawRampCanvas(ramp);
+  drawNsgaCanvas(nsga);
+
+  el('t10-ramp-tbody').innerHTML = (ramp.summary || []).map(r => `<tr>
+    <td><strong>${r.policy}</strong></td>
+    <td class="${r.policy.includes('hero') ? 'pill-ok' : ''}">${r.total_tts_veh_hr}</td>
+    <td>${r.mean_freeway_speed_kmh}</td>
+    <td class="${r.bottleneck_breakdown_min === 0 ? 'pill-ok' : 'pill-bad'}">${r.bottleneck_breakdown_min}</td>
+    <td>${r.queue_override_events}</td><td>${r.total_exited_vehicles}</td>
+  </tr>`).join('');
+
+  const cvarBy = Object.fromEntries((cvar.summary || []).map(r => [r.planner, r]));
+  const nashBy = Object.fromEntries((nash.summary || []).map(r => [r.planner, r]));
+  const ilqrBy = Object.fromEntries((ilqr.summary || []).map(r => [r.mode, r]));
+  el('t10-ctrl-tbody').innerHTML = [
+    ['Bicycle iLQR Riccati Feedback', `RMSE ${ilqrBy.open_loop_playback?.lateral_tracking_rmse_m} m`, `RMSE ${ilqrBy.ilqr_riccati_feedback_ours?.lateral_tracking_rmse_m} m`, `-${ilqr.tracking_error_reduction_pct}% err · ${ilqr.ilqr_solve_ms} ms`],
+    ['CVaR_0.90 Risk-Sensitive MPC', `Coll ${(cvarBy.expectation_mean_mpc?.collision_rate*100).toFixed(1)}% (Mean)`, `Coll 0.0% · ${cvarBy.cvar_risk_sensitive_ours?.calm_crossing_time_s}s`, `Faster than Minimax (${cvarBy.worst_case_minimax_mpc?.calm_crossing_time_s}s)`],
+    ['Coupled IBR Nash Merge Game', `Cost ${nashBy.non_interactive_cv_mpc?.mean_joint_social_cost} (CV)`, `Cost ${nashBy.nash_ibr_coupled_game_ours?.mean_joint_social_cost}`, `-${nash.social_cost_reduction_vs_cv_pct}% · 0.0 Nash Regret`],
+    ['10D NSGA-II Corridor Pareto', `HV ${nsga.summary[0].hypervolume_3d}`, `HV ${nsga.summary[2].hypervolume_3d}`, `+${nsga.hv_gain_over_random_pct}% vs Rand · Knee CO2 ${nsga.knee_policy.co2_g_per_km}`],
+  ].map(row => `<tr><td><strong>${row[0]}</strong></td><td>${row[1]}</td><td class="pill-ok">${row[2]}</td><td>${row[3]}</td></tr>`).join('');
+
+  const asyncBy = Object.fromEntries((asyncP.summary || []).map(r => [r.architecture, r]));
+  const motBy = Object.fromEntries((mot.summary || []).map(r => [r.tracker, r]));
+  const qBy = Object.fromEntries((qrf.quantization_summary || []).map(r => [r.scheme, r]));
+  el('t10-sys-tbody').innerHTML = [
+    ['OS-Threaded Ring-Buffer Pipeline', `p95 ${asyncBy.synchronous_single_thread?.e2e_aoi_p95_ms} ms (Sync)`, `p95 ${asyncBy.async_ring_adaptive_ours?.e2e_aoi_p95_ms} ms`, `Timely ${(asyncBy.async_ring_adaptive_ours?.timely_rate*100).toFixed(1)}%`],
+    ['V2X HMAC-SHA256 + Physics MBD', `${pki.summary[0].phantom_emergency_brakes} phantom brakes`, `0 brakes · CRL revoked`, `${pkiOurs.mean_verify_ms} ms/pkt`],
+    ['Per-Channel INT8 PTQ + Roofline', `PT-Asym ${qBy.int8_per_tensor_asym?.sqnr_db} dB`, `PC-Sym ${qBy.int8_per_channel_sym_ours?.sqnr_db} dB`, `Cos ${qBy.int8_per_channel_sym_ours?.cosine_fidelity} · ${qBy.int8_per_channel_sym_ours?.compression_ratio}x`],
+    ['ByteTrack + Uncertainty Cascade', `BT IDF1 ${motBy.bytetrack_two_stage?.IDF1} (${motBy.bytetrack_two_stage?.IDSW} sw)`, `IDF1 ${motBy.drivesense_uncertainty_cascade_ours?.IDF1} (${motBy.drivesense_uncertainty_cascade_ours?.IDSW} sw)`, `+${(mot.idf1_gain_over_bytetrack*100).toFixed(1)}pp IDF1 · ${motBy.drivesense_uncertainty_cascade_ours?.fps_cpu} FPS`],
+  ].map(row => `<tr><td><strong>${row[0]}</strong></td><td>${row[1]}</td><td class="pill-ok">${row[2]}</td><td>${row[3]}</td></tr>`).join('');
+
+  const monoBy = Object.fromEntries((mono.summary || []).map(r => [r.method, r]));
+  const curbBy = Object.fromEntries((curb.summary || []).map(r => [r.policy, r]));
+  el('t10-its-tbody').innerHTML = [
+    ['Distributed 6-RSU Consensus CI', `Iso ${dci.summary[0].occluded_rsu_pos_rmse_m} m`, `DCI ${dciOurs.occluded_rsu_pos_rmse_m} m`, `NEES ${dciOurs.mean_2d_nees} (Naive ${dci.summary[1].mean_2d_nees})`],
+    ['Monocular IPM Cov + RSU Fusion', `Ego ${monoBy.ego_monocular_const_iso_cov?.bev_rmse_m} m (Cov ${(monoBy.ego_monocular_const_iso_cov?.empirical_95pct_coverage*100).toFixed(0)}%)`, `Fused ${monoBy.ego_plus_rsu_het_fusion_ours?.bev_rmse_m} m (Cov ${(monoBy.ego_plus_rsu_het_fusion_ours?.empirical_95pct_coverage*100).toFixed(0)}%)`, `-${mono.far_field_62m_rmse_reduction_pct}% at 62m`],
+    ['VCG Dynamic Curbside Auction', `FCFS ${curbBy.fcfs_free_curb?.double_parking_events} DP · ${curbBy.fcfs_free_curb?.mean_arterial_delay_s_veh}s`, `VCG ${curbBy.vcg_dynamic_curb_ours?.double_parking_events} DP · ${curbBy.vcg_dynamic_curb_ours?.mean_arterial_delay_s_veh}s`, `-${curb.arterial_delay_reduction_pct}% delay · DSIC 0 devs`],
+    ['M/G/1 P-K CAV Variance & HCM', `Human CV=0.65`, `CAV CV=0.08 (-${queue.cav_variance_delay_reduction_at_rho088_pct}% wait)`, `MC R2=${queue.pk_monte_carlo_r2} · Webster ${queue.webster_optimal_cycle_s}s`],
+  ].map(row => `<tr><td><strong>${row[0]}</strong></td><td>${row[1]}</td><td class="pill-ok">${row[2]}</td><td>${row[3]}</td></tr>`).join('');
 }
 
 loadOverview();

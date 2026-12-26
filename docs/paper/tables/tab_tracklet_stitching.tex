@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Globally optimal Fulkerson DAG tracklet graph stitching across occluded lane-swaps and crossing VRUs (5 seeds).}
+\label{tab:tracklet_stitching}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Association Stage & IDF1 $\uparrow$ & IDSW $\downarrow$ & Track Count & True Merges \\
+\midrule
+Online Fragmented Tracker (Raw) & 0.6040 & 14.0 & 26.0 & 0.0 \\
+Global DAG Stitcher (Kinematic Only) & 0.8488 & 5.2 & 14.0 & 12.0 \\
+\textbf{Global DAG Stitcher (Kin. + ReID)} & \textbf{0.9278} & \textbf{2.4} & 14.0 & 12.0 \\
+\bottomrule
+\end{tabular}
+\end{table}

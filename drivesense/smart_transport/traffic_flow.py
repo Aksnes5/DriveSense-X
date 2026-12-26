@@ -387,10 +387,13 @@ def project_tracks_jsonl_to_traffic_state(
             ts = float(frame.get("time_seconds") or 0.0)
             seq_times[seq].append(ts)
             for tr in row.get("tracks") or []:
-                pt = proj.project_bbox_footpoint(tr["bbox"])
-                if pt is None:
-                    continue
-                x_rel, y_rel = pt
+                if "x_m" in tr and "y_m" in tr:
+                    x_rel, y_rel = float(tr["x_m"]), float(tr["y_m"])
+                else:
+                    pt = proj.project_bbox_footpoint(tr["bbox"])
+                    if pt is None:
+                        continue
+                    x_rel, y_rel = pt
                 # Convert relative longitudinal coordinate to road-fixed frame using ego displacement
                 x_road = x_rel + ego_speed_mps * ts
                 by_seq[seq].append(TrajectorySample(

@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Peer-to-peer 6-RSU decentralized Metropolis-Hastings Consensus Covariance Intersection under 4/6 occlusion and 20\% link drops.}
+\label{tab:distributed_consensus_ci}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Fusion Mode & All-RSU RMSE (m) $\downarrow$ & Occl. RMSE (m) $\downarrow$ & Disagr. (m) $\downarrow$ & 2D NEES & Consistent \\
+\midrule
+isolated\_local\_rsu & 6.109 & 7.472 & 4.211 & 3.38 & No \\
+naive\_state\_avg\_sum\_info & 7.439 & 7.440 & 0.001 & 5567021.93 & No \\
+distributed\_consensus\_ci\_ours & 0.561 & 0.574 & 0.040 & 1.42 & Yes \\
+\bottomrule
+\end{tabular}
+\end{table}

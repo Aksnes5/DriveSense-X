@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Monocular ground-plane IPM analytical Jacobian covariance propagation and cross-view elevated RSU fusion across 12--62\,m.}
+\label{tab:monocular_bev_cov}
+\small
+\begin{tabular}{lccc}
+\toprule
+BEV Estimator & BEV RMSE (m) $\downarrow$ & 95\% Ellipse Cov. & Mean 2D NEES \\
+\midrule
+ego\_monocular\_const\_iso\_cov & 7.933 & 58.8\% & 34.78 \\
+ego\_monocular\_jacobian\_het\_cov & 7.933 & 93.0\% & 2.15 \\
+ego\_plus\_rsu\_het\_fusion\_ours & 0.800 & 94.3\% & 2.09 \\
+\bottomrule
+\end{tabular}
+\end{table}

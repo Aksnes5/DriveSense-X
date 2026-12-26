@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{44-pose urban city-block SE(2) Pose-Graph SLAM under 4 perceptual-aliasing false loop closures (3 seeds).}
+\label{tab:pose_graph_slam}
+\small
+\begin{tabular}{lccccc}
+\toprule
+SLAM Backend & ATE RMSE (m) $\downarrow$ & Loop Err (m) $\downarrow$ & Yaw ($^\circ$) $\downarrow$ & False LC Rej. & Solve (ms) \\
+\midrule
+dead\_reckoning\_odom & 13.259 & 14.236 & 15.49 & 0\% & 0.0 \\
+naive\_l2\_pose\_graph & 62.221 & 2.981 & 107.21 & 0\% & 71.1 \\
+robust\_dcs\_pose\_graph\_ours & 1.611 & 0.329 & 1.18 & 100\% & 84.4 \\
+\bottomrule
+\end{tabular}
+\end{table}

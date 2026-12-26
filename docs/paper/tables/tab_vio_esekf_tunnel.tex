@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{7-state Error-State EKF (ES-EKF) with VO non-holonomic constraints and red-light ZUPT across an 11\,s curved GPS-denied tunnel (3 seeds).}
+\label{tab:vio_esekf_tunnel}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Localization Method & Tunnel RMSE (m) $\downarrow$ & Exit Err (m) $\downarrow$ & Route RMSE (m) $\downarrow$ & Gyro Bias Err & Tunnel NEES \\
+\midrule
+raw\_imu\_dead\_reckoning & 35.390 & 52.642 & 33.313 & 0.0280 & 0.00 \\
+gnss\_cv\_tunnel\_extrap & 30.162 & 51.821 & 20.210 & 0.0280 & 0.00 \\
+esekf\_vio\_zupt\_ours & 1.089 & 2.065 & 0.775 & 0.0030 & 1.27 \\
+\bottomrule
+\end{tabular}
+\end{table}

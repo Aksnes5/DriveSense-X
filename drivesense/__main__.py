@@ -178,6 +178,121 @@ def parser():
     tables = sub.add_parser("export-tables", help="Generate publication-ready booktabs LaTeX tables from system benchmark JSON")
     tables.add_argument("--report", required=True, type=Path)
     tables.add_argument("--output-dir", required=True, type=Path)
+
+    s_in = sub.add_parser("store-ingest", help="Ingest DriveSense-X tracks JSONL into persistent SQLite WAL telemetry store")
+    s_in.add_argument("--db", required=True, type=Path)
+    s_in.add_argument("--predictions", required=True, type=Path)
+    s_in.add_argument("--label", default=None)
+    s_in.add_argument("--homography", type=Path, default=None)
+
+    s_q = sub.add_parser("store-query", help="Query stored runs, spatial heatmaps, anomalies, or CSV export from SQLite store")
+    s_q.add_argument("--db", required=True, type=Path)
+    s_q.add_argument("--run-id", type=int, default=None)
+    s_q.add_argument("--severity", choices=("LOW", "MEDIUM", "HIGH"), default=None)
+    s_q.add_argument("--kind", default=None)
+    s_q.add_argument("--heatmap", action="store_true")
+    s_q.add_argument("--class-group", choices=("all", "vehicle", "vru"), default="all")
+    s_q.add_argument("--export-csv", type=Path, default=None)
+
+    edge = sub.add_parser("optimize-edge", help="Optimize real-time detector/precision/budget config via hardware roofline model")
+    edge.add_argument("--hardware", choices=("rtx_a6000", "rtx_4060_laptop", "jetson_agx_orin", "jetson_orin_nano"), default="jetson_agx_orin")
+    edge.add_argument("--target-fps", type=float, default=30.0)
+    edge.add_argument("--avg-objects", type=int, default=12)
+    edge.add_argument("--output", type=Path, default=None)
+
+    stitch = sub.add_parser("stitch-tracklets", help="Globally stitch fragmented tracks across occlusions via DAG min-cost path cover")
+    stitch.add_argument("--predictions", required=True, type=Path, help="Input tracks JSONL path")
+    stitch.add_argument("--output", required=True, type=Path, help="Output stitched tracks JSONL path")
+    stitch.add_argument("--max-gap", type=float, default=3.2, help="Maximum occlusion gap duration (s)")
+    stitch.add_argument("--max-mahalanobis", type=float, default=3.2, help="Kinematic Mahalanobis gating threshold")
+
+    stl = sub.add_parser("verify-stl", help="Run formal Signal Temporal Logic (STL) quantitative safety verification on tracks JSONL")
+    stl.add_argument("--predictions", required=True, type=Path, help="Input tracks JSONL path")
+    stl.add_argument("--output", type=Path, default=None, help="Optional JSON report output path")
+
+    v2x_enc = sub.add_parser("encode-v2x", help="Encode tracks JSONL into binary CRC-16 ETSI TS 103 324 CPM stream")
+    v2x_enc.add_argument("--predictions", required=True, type=Path, help="Input tracks JSONL path")
+    v2x_enc.add_argument("--output", required=True, type=Path, help="Output binary ETSI CPM stream path (.bin)")
+    v2x_enc.add_argument("--include-reid", action="store_true", help="Include INT8 quantized 16-D appearance descriptors")
+    v2x_enc.add_argument("--station-id", type=int, default=1001, help="ETSI ITS Station ID")
+
+    conv = sub.add_parser("convert-tracks", help="Convert tracks between DriveSense-X JSONL, KITTI, MOTChallenge, and SUMO FCD XML")
+    conv.add_argument("--from", dest="src_fmt", required=True, choices=("drivesense", "kitti", "mot", "sumo_fcd"))
+    conv.add_argument("--to", dest="dst_fmt", required=True, choices=("drivesense", "kitti", "mot", "sumo_fcd"))
+    conv.add_argument("--input", required=True, type=Path)
+    conv.add_argument("--output", required=True, type=Path)
+    conv.add_argument("--sequence", default="seq_0000", help="Sequence identifier when importing external formats")
+
+    rsu = sub.add_parser("optimize-rsu", help="Submodular greedy RSU roadside sensor placement with (1-1/e) optimality bound")
+    rsu.add_argument("--budget", type=int, default=4, help="Maximum number of RSU units to deploy")
+    rsu.add_argument("--seed", type=int, default=19)
+    rsu.add_argument("--output", type=Path, default=None)
+
+    assign = sub.add_parser("solve-assignment", help="Solve Wardrop User Equilibrium, System Optimum & Pigouvian Congestion Tolls")
+    assign.add_argument("--network", choices=("all", "braess", "urban_grid"), default="all")
+    assign.add_argument("--output", type=Path, default=None)
+
+    twin = sub.add_parser("run-digital-twin", help="Run closed-loop 8-subsystem Unified Digital Twin pipeline")
+    twin.add_argument("--seed", type=int, default=19)
+    twin.add_argument("--steps", type=int, default=125)
+    twin.add_argument("--db", type=Path, default=None, help="Optional SQLite WAL database path")
+    twin.add_argument("--gif", type=Path, default=None, help="Optional animated GIF output path")
+    twin.add_argument("--output", type=Path, default=None, help="Optional JSON report output path")
+
+    sotif = sub.add_parser("falsify-sotif", help="Run ISO 21448 SOTIF 5D LHS + Evolutionary STL Adversarial Falsifier")
+    sotif.add_argument("--samples", type=int, default=24, help="Number of 5D Latin-Hypercube corner cases")
+    sotif.add_argument("--evo", type=int, default=8, help="Evolutionary refinement steps around worst cases")
+    sotif.add_argument("--seed", type=int, default=19)
+    sotif.add_argument("--output", type=Path, default=None)
+
+    amod = sub.add_parser("dispatch-amod", help="Simulate Shared Autonomous Mobility-on-Demand (AMoD) Ride-Pooling & Rebalancing")
+    amod.add_argument("--strategy", choices=("all", "greedy_nearest", "hungarian_batch", "pooling_plus_rebalancing"), default="all")
+    amod.add_argument("--seed", type=int, default=19)
+    amod.add_argument("--output", type=Path, default=None)
+
+    mm = sub.add_parser("map-match", help="Run Newson-Krumm HMM Viterbi road-network map matching benchmark")
+    mm.add_argument("--sigma", type=float, default=10.5, help="Urban-canyon GPS noise sigma (m)")
+    mm.add_argument("--seed", type=int, default=19)
+    mm.add_argument("--output", type=Path, default=None)
+
+    aim = sub.add_parser("plan-aim", help="Benchmark Signal-Free Cooperative V2I AIM-CBS Intersection Reservation vs Traffic Signals")
+    aim.add_argument("--demand-vps", type=float, default=0.20, help="Arrival rate per approach (veh/s)")
+    aim.add_argument("--seed", type=int, default=19)
+    aim.add_argument("--output", type=Path, default=None)
+
+    od = sub.add_parser("estimate-od", help="Estimate Dynamic Origin-Destination (OD) Matrix from Sparse Link Counts (GLS/IPF + GEH)")
+    od.add_argument("--coverage", type=float, default=0.58, help="Fraction of network links equipped with camera virtual loops")
+    od.add_argument("--seed", type=int, default=19)
+    od.add_argument("--output", type=Path, default=None)
+
+    aud = sub.add_parser("audit-dossier", help="Audit all benchmark artifacts (SHA-256 + Holm-Bonferroni significance) and export offline HTML dossier")
+    aud.add_argument("--repo-root", type=Path, default=Path("."))
+    aud.add_argument("--output", type=Path, default=None, help="Output offline HTML dossier path")
+
+    ap = sub.add_parser("benchmark-async", help="Benchmark real OS-threaded async ring-buffer pipeline vs sync & blocking FIFO")
+    ap.add_argument("--frames", type=int, default=40)
+    ap.add_argument("--seed", type=int, default=19)
+    ap.add_argument("--output", type=Path, default=None)
+
+    pki = sub.add_parser("verify-v2x-pki", help="Run V2X HMAC-SHA256 + Replay + Physics MBD + Auto-CRL security benchmark")
+    pki.add_argument("--steps", type=int, default=80)
+    pki.add_argument("--seed", type=int, default=19)
+    pki.add_argument("--output", type=Path, default=None)
+
+    ns = sub.add_parser("optimize-nsga2", help="Solve 10D 4-intersection corridor 3D Pareto frontier via exact NSGA-II")
+    ns.add_argument("--seed", type=int, default=19)
+    ns.add_argument("--output", type=Path, default=None)
+
+    qr = sub.add_parser("audit-quant-roofline", help="Audit FP32/FP16/Per-Channel INT8 PTQ fidelity & Williams Roofline across edge GPUs")
+    qr.add_argument("--seed", type=int, default=19)
+    qr.add_argument("--output", type=Path, default=None)
+
+    mg = sub.add_parser("solve-merge-game", help="Solve SVO coupled highway merging game (Non-Interactive vs Stackelberg vs IBR Nash)")
+    mg.add_argument("--seed", type=int, default=19)
+    mg.add_argument("--output", type=Path, default=None)
+
+    rm = sub.add_parser("run-ramp-metering", help="Simulate macroscopic freeway capacity-drop control (No Metering vs ALINEA vs HERO)")
+    rm.add_argument("--output", type=Path, default=None)
     return cli
 
 
@@ -284,25 +399,39 @@ def run(args):
         from .analytics import run_multi_tracker_corridor_comparison
         from .cooperation import (
             benchmark_extrinsic_drift_recovery,
+            benchmark_tracklet_stitching,
+            benchmark_v2x_congestion_and_aoi,
             evaluate_multi_rsu_corridor_handoff,
             run_zero_oracle_bandwidth_benchmark,
         )
+        from .deployment_profiler import benchmark_edge_hardware_matrix
         from .forecasting_prob import benchmark_maneuver_forecasting
-        from .smart_transport import benchmark_signal_control_suite
+        from .planning import benchmark_cbf_glosa_planning
+        from .smart_transport import (
+            benchmark_arterial_coordination,
+            benchmark_ctm_enkf_incident_assimilation,
+            benchmark_signal_control_suite,
+        )
         from .tracking.deadline_controller import benchmark_deadline_controllers_multiseed
 
         seeds = tuple(int(s) for s in args.seeds)
         out_dir = args.output.resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
         report = {
-            "protocol": "drivesense-full-system-benchmarks-v1",
+            "protocol": "drivesense-full-system-benchmarks-v2",
             "seeds": list(seeds),
             "zero_oracle_cooperative_mot": run_zero_oracle_bandwidth_benchmark(seeds=seeds),
             "multi_rsu_handoff": evaluate_multi_rsu_corridor_handoff(seeds=seeds),
             "extrinsic_self_calibration": benchmark_extrinsic_drift_recovery(seed=seeds[0]),
+            "v2x_congestion_aoi": benchmark_v2x_congestion_and_aoi(seeds=seeds),
+            "tracklet_graph_stitching": benchmark_tracklet_stitching(seeds=seeds),
             "imm_probabilistic_forecasting": benchmark_maneuver_forecasting(seed=seeds[0]),
             "deadline_controller": benchmark_deadline_controllers_multiseed(seeds=seeds)["summary"],
             "adaptive_signal_control": benchmark_signal_control_suite(seeds=seeds)["summary"],
+            "ctm_enkf_assimilation": benchmark_ctm_enkf_incident_assimilation(seeds=seeds)["summary"],
+            "cbf_glosa_planning": benchmark_cbf_glosa_planning(seeds=seeds)["summary"],
+            "arterial_coordination": benchmark_arterial_coordination(seeds=seeds)["summary"],
+            "edge_hardware_matrix": benchmark_edge_hardware_matrix(),
             "multi_tracker_corridor": run_multi_tracker_corridor_comparison(
                 seed=seeds[0], export_tracks_jsonl=out_dir / "demo_corridor.tracks.jsonl",
             ),
@@ -323,6 +452,218 @@ def run(args):
         from .analytics import export_system_benchmark_tables
 
         return export_system_benchmark_tables(args.report, args.output_dir)
+    if args.command == "store-ingest":
+        from .storage import TelemetryStore
+
+        with TelemetryStore(args.db) as store:
+            return store.ingest_tracks_jsonl(
+                args.predictions, run_label=args.label, homography_path=args.homography,
+            )
+    if args.command == "store-query":
+        from .storage import TelemetryStore
+
+        with TelemetryStore(args.db) as store:
+            if args.run_id is None:
+                return {"runs": store.compare_runs()}
+            out: dict = {"run_id": args.run_id}
+            if args.heatmap:
+                out["heatmap"] = store.query_spatial_heatmap(args.run_id, class_group=args.class_group)
+            out["anomalies"] = store.query_anomalies(
+                args.run_id, severity=args.severity, kind=args.kind,
+            )
+            if args.export_csv is not None:
+                out["csv_export"] = store.export_run_csv(args.run_id, args.export_csv)
+            return out
+    if args.command == "optimize-edge":
+        from .deployment_profiler import optimize_edge_deployment
+
+        res = optimize_edge_deployment(
+            args.hardware, target_fps=args.target_fps, avg_scene_objects=args.avg_objects,
+        )
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "stitch-tracklets":
+        from .cooperation import TrackletStitchConfig, stitch_tracks_jsonl
+
+        cfg = TrackletStitchConfig(
+            max_gap_s=args.max_gap,
+            max_mahalanobis=args.max_mahalanobis,
+        )
+        return stitch_tracks_jsonl(args.predictions, args.output, cfg=cfg)
+    if args.command == "verify-stl":
+        from .planning import verify_tracks_jsonl_stl
+
+        res = verify_tracks_jsonl_stl(args.predictions)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "encode-v2x":
+        from .cooperation import encode_tracks_jsonl_to_cpm_stream
+
+        return encode_tracks_jsonl_to_cpm_stream(
+            args.predictions,
+            args.output,
+            station_id=args.station_id,
+            include_reid_int8=args.include_reid,
+        )
+    if args.command == "convert-tracks":
+        import tempfile
+        from .datasets import (
+            dsx_jsonl_to_kitti_tracking,
+            dsx_jsonl_to_motchallenge,
+            dsx_jsonl_to_sumo_fcd_xml,
+            kitti_tracking_to_dsx_jsonl,
+            motchallenge_to_dsx_jsonl,
+            sumo_fcd_xml_to_dsx_jsonl,
+        )
+
+        if args.src_fmt == args.dst_fmt:
+            raise ValueError(f"Source and destination format must differ (got {args.src_fmt!r})")
+
+        def _import_to_dsx(src_fmt: str, src_path: Path, dsx_path: Path) -> dict:
+            if src_fmt == "kitti":
+                return kitti_tracking_to_dsx_jsonl(src_path, dsx_path, sequence_name=args.sequence)
+            if src_fmt == "mot":
+                return motchallenge_to_dsx_jsonl(src_path, dsx_path, sequence_name=args.sequence)
+            return sumo_fcd_xml_to_dsx_jsonl(src_path, dsx_path, sequence_name=args.sequence)
+
+        def _export_from_dsx(dst_fmt: str, dsx_path: Path, dst_path: Path) -> dict:
+            if dst_fmt == "kitti":
+                return dsx_jsonl_to_kitti_tracking(dsx_path, dst_path)
+            if dst_fmt == "mot":
+                return dsx_jsonl_to_motchallenge(dsx_path, dst_path)
+            return dsx_jsonl_to_sumo_fcd_xml(dsx_path, dst_path)
+
+        if args.dst_fmt == "drivesense":
+            return _import_to_dsx(args.src_fmt, args.input, args.output)
+        if args.src_fmt == "drivesense":
+            return _export_from_dsx(args.dst_fmt, args.input, args.output)
+        with tempfile.TemporaryDirectory() as td:
+            pivot = Path(td) / "pivot.tracks.jsonl"
+            imp = _import_to_dsx(args.src_fmt, args.input, pivot)
+            exp = _export_from_dsx(args.dst_fmt, pivot, args.output)
+            return {"source_format": args.src_fmt, "target_format": args.dst_fmt, "import": imp, "export": exp}
+    if args.command == "optimize-rsu":
+        from .smart_transport import optimize_rsu_placement_submodular
+
+        res = optimize_rsu_placement_submodular(budget_k=args.budget, seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "solve-assignment":
+        from .smart_transport import benchmark_wardrop_network_assignment
+
+        full = benchmark_wardrop_network_assignment()
+        if args.network == "braess":
+            res = {"protocol": full["protocol"], "braess_paradox": full["braess_paradox"]}
+        elif args.network == "urban_grid":
+            res = {"protocol": full["protocol"], "urban_grid_12node": full["urban_grid_12node"]}
+        else:
+            res = full
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "run-digital-twin":
+        from .analytics import run_unified_digital_twin_pipeline
+
+        res = run_unified_digital_twin_pipeline(
+            seed=args.seed,
+            n_steps=args.steps,
+            persist_db_path=args.db,
+            render_gif_path=args.gif,
+        )
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "falsify-sotif":
+        from .planning import run_sotif_stl_falsification
+
+        res = run_sotif_stl_falsification(n_lhs_samples=args.samples, n_evo_refine=args.evo, seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "dispatch-amod":
+        from .smart_transport import benchmark_amod_fleet_dispatch, simulate_amod_dispatch
+
+        res = (
+            benchmark_amod_fleet_dispatch(seeds=(args.seed,))
+            if args.strategy == "all"
+            else simulate_amod_dispatch(args.strategy, seed=args.seed)
+        )
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "map-match":
+        from .cooperation import benchmark_hmm_map_matching
+
+        res = benchmark_hmm_map_matching(seeds=(args.seed,), gps_sigma_m=args.sigma)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "plan-aim":
+        from .planning import AIMConfig, benchmark_cooperative_aim_cbs
+
+        res = benchmark_cooperative_aim_cbs(
+            seeds=(args.seed,),
+            cfg=AIMConfig(arrival_rate_vps_per_approach=args.demand_vps),
+        )
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "estimate-od":
+        from .smart_transport import benchmark_dynamic_od_estimation
+
+        res = benchmark_dynamic_od_estimation(seeds=(args.seed,), sensor_coverage_frac=args.coverage)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "audit-dossier":
+        from .analytics import export_offline_html_dossier
+
+        return export_offline_html_dossier(args.repo_root, args.output)
+    if args.command == "benchmark-async":
+        from .runtime_async_pipeline import benchmark_async_realtime_pipeline
+
+        res = benchmark_async_realtime_pipeline(seed=args.seed, n_frames=args.frames)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "verify-v2x-pki":
+        from .cooperation import benchmark_v2x_security_and_mbd
+
+        res = benchmark_v2x_security_and_mbd(n_steps=args.steps, seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "optimize-nsga2":
+        from .smart_transport import benchmark_nsga2_corridor_pareto
+
+        res = benchmark_nsga2_corridor_pareto(seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "audit-quant-roofline":
+        from .analytics import benchmark_edge_quantization_and_roofline
+
+        res = benchmark_edge_quantization_and_roofline(seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "solve-merge-game":
+        from .planning import benchmark_nash_ibr_highway_merge
+
+        res = benchmark_nash_ibr_highway_merge(seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "run-ramp-metering":
+        from .smart_transport import benchmark_alinea_hero_ramp_metering
+
+        res = benchmark_alinea_hero_ramp_metering()
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
     if args.command == "dashboard":
         from .dashboard.server import serve_dashboard
 
