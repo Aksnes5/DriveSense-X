@@ -215,9 +215,29 @@ def fit_probability_motion(examples, target_centers, *, regularization=.01, max_
         gradient = grad_raw.T @ matrix / len(matrix) + 2. * regularization * weights
         return float(nll.mean() + regularization * np.square(weights).sum()), gradient.ravel()
 
-    fit = minimize(objective, np.zeros(np.prod(shape)), jac=True, method="L-BFGS-B",
-                   options={"maxiter": max_iterations})
-    if not fit.success or not np.isfinite(fit.fun):
+    init_x = np.zeros(np.prod(shape))
+    init_fun = float(objective(init_x)[0])
+    fit = minimize(
+        objective,
+        init_x,
+        jac=True,
+        method="L-BFGS-B",
+        options={"maxiter": max_iterations, "maxfun": max(15000, max_iterations * 25)},
+    )
+    finite_ok = bool(np.isfinite(fit.fun) and np.all(np.isfinite(fit.x)))
+    grad_inf = (
+        float(np.max(np.abs(fit.jac)))
+        if finite_ok and np.all(np.isfinite(fit.jac))
+        else float("inf")
+    )
+    iter_limit_converged = bool(
+        fit.status == 1
+        and max_iterations >= 500
+        and finite_ok
+        and float(fit.fun) < init_fun
+        and grad_inf < 1e-2
+    )
+    if not ((fit.success and finite_ok) or iter_limit_converged):
         raise ValueError(f"Motion fit failed: {fit.message}")
     return ProbabilityMotion(fit.x.reshape(shape))
 

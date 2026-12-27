@@ -35,6 +35,7 @@ from scripts.v3_showcase.generate_paper_assets import generate_all_assets
 from scripts.v3_showcase.render_showcase_demo import render_multipanel_demo, select_best_demo_sequences
 from scripts.v3_showcase.run_a6000_suite import (
     _check_gpu_safe,
+    _write_paced_subset_policy,
     build_base_mot_config,
     build_parser as build_suite_parser,
     build_v3_baselines_matrix,
@@ -447,4 +448,68 @@ def test_check_stage_fails_closed_when_gpu_unavailable(tmp_path: Path, monkeypat
         execute_suite(args)
     assert (out / "env_and_assets.json").is_file()
     assert not (out / "receipts/check.receipt.json").exists()
+
+
+def test_fit_probability_motion_handles_noisy_dataset_and_keeps_low_budget_fail_closed():
+    rng = np.random.default_rng(19)
+    examples, targets = [], []
+    for i in range(1500):
+        w = float(rng.uniform(18.0, 260.0))
+        h = float(rng.uniform(28.0, 220.0))
+        x = float(rng.uniform(0.0, 1280.0 - w))
+        y = float(rng.uniform(0.0, 720.0 - h))
+        box = (x, y, x + w, y + h)
+        kf = MotionState(box)
+        dt = float(rng.choice([0.2, 0.4, 0.8]))
+        kf.predict(dt)
+        occ = float(rng.choice([0.0, 1.0]))
+        ex = motion_example(kf, [(0.0, box)], dt, last_observed=0.0, dt=dt, occlusion=occ)
+        # Mix normal jitter + 5% heavy-tailed urban occlusion shifts
+        scale_mult = 0.6 if (i % 20 == 0) else 0.14
+        noise = rng.normal(0.0, [scale_mult * w, scale_mult * h])
+        examples.append(ex)
+        targets.append(ex.center + noise)
+    targets_arr = np.asarray(targets, dtype=np.float64)
+
+    # Low iteration limit must still fail closed rather than silently returning an unconverged fit
+    with pytest.raises(ValueError, match="Motion fit failed"):
+        fit_probability_motion(examples, targets_arr, regularization=0.01, max_iterations=1)
+
+    # Production V3 budget (max_iterations=1500) converges cleanly with finite weights
+    model = fit_probability_motion(examples, targets_arr, regularization=0.01, max_iterations=1500)
+    assert np.all(np.isfinite(model.weights))
+    pred = model.predict(examples[0])
+    assert np.all(np.isfinite(pred.mean)) and np.all(np.isfinite(pred.covariance))
+
+
+def test_write_paced_subset_policy_passes_verified_membership_without_final_leakage(tmp_path: Path):
+    from drivesense.datasets.partitions import load_policy, verified_membership
+
+    val_dir = tmp_path / "images/track/val"
+    train_seqs = [f"train_{i:02d}" for i in range(5)]
+    dev_seqs = [f"dev_{i:02d}" for i in range(10)]
+    final_seqs = [f"fin_{i:02d}" for i in range(10)]
+    for name in dev_seqs + final_seqs:
+        (val_dir / name).mkdir(parents=True)
+
+    orig_policy_path = tmp_path / "sequence-policy.json"
+    write_json(orig_policy_path, {
+        "version": 1,
+        "train": train_seqs,
+        "development": dev_seqs,
+        "final": final_seqs,
+    })
+    orig_policy = load_policy(orig_policy_path)
+
+    subset_policy_path = tmp_path / "paced/paced_dev_subset_policy.json"
+    subset_seqs = _write_paced_subset_policy(orig_policy_path, subset_policy_path, num_sequences=4)
+    assert subset_seqs == ["dev_00", "dev_01", "dev_02", "dev_03"]
+
+    loaded = load_policy(subset_policy_path)
+    assert sorted(loaded["development"]) == subset_seqs
+    # Zero sealed final sequences may enter the paced development slice
+    assert not (loaded["development"] & orig_policy["final"])
+    # Must match the full installed images/track/val directory cleanly
+    assert verified_membership(val_dir, loaded, "val") == frozenset(dev_seqs + final_seqs)
+
 

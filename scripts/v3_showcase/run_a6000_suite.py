@@ -735,6 +735,7 @@ def _mine_and_calibrate_motion_1280(
     cfg_dict["encoder_checkpoint"] = str(encoder_checkpoint) if encoder_checkpoint else None
     cfg_dict["tracker"]["association"] = "heuristic" if encoder_checkpoint else "iou"
     cfg_dict["tracker"]["scheduler"] = "uncertainty"
+    cfg_dict["tracker"]["memory_policy"] = "diversity"
     write_json(base_cfg_path, cfg_dict)
     cfg = load_config(base_cfg_path)
 
@@ -826,7 +827,8 @@ def _mine_and_calibrate_motion_1280(
     dev_ex, dev_y = _collect_examples_from_gt_or_det("val", dev_names, use_detector=True)
 
     _log(f"Collected motion rows: fit={len(fit_ex)}, cal={len(cal_ex)}, dev={len(dev_ex)}")
-    base_model = fit_probability_motion(fit_ex, np.asarray(fit_y, dtype=np.float64), regularization=0.01, max_iterations=150)
+    _log("Fitting probability motion model (L-BFGS-B, max_iterations=1500)...")
+    base_model = fit_probability_motion(fit_ex, np.asarray(fit_y, dtype=np.float64), regularization=0.01, max_iterations=1500)
     try:
         base_model = calibrate_probability_motion(base_model, cal_ex, np.asarray(cal_y, dtype=np.float64), coverage=0.90)
     except ValueError:
@@ -846,6 +848,7 @@ def _mine_and_calibrate_motion_1280(
     )
     base_sha = digest_file(base_ckpt)["sha256"]
 
+    _log("Fitting age*scale conditional conformal motion calibration...")
     cond_model, cal_report = calibrate_conditional_motion(
         base_model, cal_ex, np.asarray(cal_y, dtype=np.float64),
         coverage=0.90, min_stratum_samples=30, max_scale=4.0,
@@ -862,6 +865,7 @@ def _mine_and_calibrate_motion_1280(
         min_stratum_samples=30,
         report=cal_report,
     )
+    _log("Evaluating conditional motion model on held-out dev split...")
     dev_eval = evaluate_conditional_motion(cond_model, dev_ex, np.asarray(dev_y, dtype=np.float64), coverage=0.90)
     dev_eval_path = motion_dir / "conditional_motion_dev_eval.json"
     write_json(dev_eval_path, dev_eval)
@@ -874,6 +878,28 @@ def _mine_and_calibrate_motion_1280(
         "dev_rows": len(dev_ex),
         "dev_overall": dev_eval["overall"],
     }
+
+
+def _write_paced_subset_policy(split_policy: Path, output_path: Path, num_sequences: int) -> list[str]:
+    """Write a valid v1 split policy selecting the first ``num_sequences`` dev videos.
+
+    Keeps ``development | final`` equal to the full validation directory so
+    ``verified_membership()`` passes on ``images/track/val``, while
+    ``--evaluation-role development`` strictly evaluates only ``subset_seqs``
+    and never accesses any sealed final sequence.
+    """
+    policy = load_policy(split_policy)
+    subset_seqs = sorted(policy["development"])[:num_sequences]
+    if not subset_seqs:
+        raise ValueError("Cannot build paced subset policy from empty development split")
+    other_val = sorted((policy["development"] | policy["final"]) - set(subset_seqs))
+    write_json(output_path, {
+        "version": 1,
+        "train": sorted(policy["train"]),
+        "development": subset_seqs,
+        "final": other_val,
+    })
+    return subset_seqs
 
 
 def _run_tight_deadline_paced(
@@ -889,10 +915,8 @@ def _run_tight_deadline_paced(
 ) -> dict[str, Any]:
     """Run real binding tight-deadline paced replay (25 / 33.3 / 50 ms) on dense dev sequences."""
     paced_dir.mkdir(parents=True, exist_ok=True)
-    policy = load_policy(split_policy)
-    subset_seqs = sorted(policy["development"])[:num_sequences]
     subset_policy = paced_dir / "paced_dev_subset_policy.json"
-    write_json(subset_policy, {**policy, "development": subset_seqs})
+    subset_seqs = _write_paced_subset_policy(split_policy, subset_policy, num_sequences)
 
     # Optional TensorRT FP16 export (falls back smoothly to PyTorch FP16 if TRT unavailable)
     active_weights = detector_weights
