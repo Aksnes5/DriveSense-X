@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Real-pixel binocular stereo correspondence under calibrated and left-right auto-exposure mismatch (+24\% gain) regimes (KITTI-scaled rig, zero OpenCV).}
+\label{tab:stereo_depth_sgm}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Stereo Method & Clean Bad-1px $\downarrow$ & Mismatch Bad-1px $\downarrow$ & Disp.~MAE $\downarrow$ & Depth RMSE $\downarrow$ & CPU Time \\
+\midrule
+SAD 5$\times$5 Block Matching & 7.0\% & 84.5\% & 10.029\,px & 103.13\,m & 9.0\,ms \\
+5$\times$5 Census + Box 5$\times$5 & 15.7\% & 14.3\% & 0.778\,px & 16.81\,m & 23.1\,ms \\
+\textbf{5$\times$5 Census + 4-Dir SGM + LRC (Ours)} & 7.4\% & 6.4\% & 0.375\,px & 3.47\,m & 83.5\,ms \\
+\bottomrule
+\end{tabular}
+\end{table}

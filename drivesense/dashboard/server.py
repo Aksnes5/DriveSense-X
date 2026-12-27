@@ -26,7 +26,11 @@ from ..analytics import (
     run_bdd_real_evidence_audit,
     run_cpu_systems_kernel_benchmark,
     run_edge_runtime_profiler,
+    run_mot_metrics_verifier_benchmark,
     run_multi_tracker_corridor_comparison,
+    run_onnx_edge_runtime_benchmark,
+    run_realtime_systems_benchmark,
+    run_systems_memory_roofline_benchmark,
     run_tensor_compiler_fusion_benchmark,
 )
 from ..cooperation import (
@@ -37,13 +41,18 @@ from ..cooperation import (
     benchmark_tracklet_stitching,
     benchmark_v2x_congestion_and_aoi,
     evaluate_zero_oracle_v2i,
+    run_amcl_localization_benchmark,
     run_bev_occupancy_grid_benchmark,
     run_camera_lidar_fusion_benchmark,
+    run_distributed_consensus_benchmark,
     run_epipolar_vo_benchmark,
+    run_imu_preintegration_vio_benchmark,
     run_ipm_lane_perception_benchmark,
     run_lidar_3d_detection_benchmark,
     run_lidar_camera_extrinsic_benchmark,
     run_ndt_3d_registration_benchmark,
+    run_stereo_depth_benchmark,
+    run_surround_bev_benchmark,
     run_visual_cmc_benchmark,
 )
 from ..deployment_profiler import (
@@ -56,6 +65,11 @@ from ..forecasting_prob import (
     IMMForecaster,
     collision_probability_horizon,
 )
+from ..learning import (
+    run_bev_transformer_lift_benchmark,
+    run_detection_postproc_benchmark,
+    run_ood_uncertainty_benchmark,
+)
 from ..learning.transformer_trajectory_predictor import benchmark_social_attention_transformer
 from ..planning import (
     LatticeTrajectorySelector,
@@ -66,10 +80,18 @@ from ..planning import (
     benchmark_hybrid_astar_curbside_dropoff,
     benchmark_lateral_path_tracking,
     compute_probabilistic_risk_field,
+    run_behavior_idm_mobil_benchmark,
     run_grid_astar_navigation_benchmark,
+    run_mppi_planner_benchmark,
+    run_spline_qp_trajectory_benchmark,
 )
 from ..runtime_async_pipeline import benchmark_async_realtime_pipeline
-from ..simulation import CorridorIntegrationConfig, benchmark_ad_corridor_integration, run_ad_corridor_episode
+from ..simulation import (
+    CorridorIntegrationConfig,
+    benchmark_ad_corridor_integration,
+    run_ad_corridor_episode,
+    run_fault_injection_resilience_benchmark,
+)
 from ..smart_transport import (
     ChannelProfile,
     CorridorSceneConfig,
@@ -99,6 +121,9 @@ CORE_API_ROUTES: dict[str, str] = {
     "/api/bdd_real_evidence": "Full real RTX A6000 BDD100K evidence audit + Pareto frontier + corridor flow propagation",
     "/api/bdd_failures": "Real 100-sequence BDD100K occlusion tax, recall-HOTA correlation & paired Win/Tie/Loss audit",
     "/api/bdd_deep_diagnostics": "Real BDD100K Oracle decomposition, scale AP50, 6-pair mechanistic rescue & density quartiles",
+    "/api/mot_metrics_verifier": "From-scratch exact HOTA/DetA/AssA/MOTA/IDF1 metric verifier & controlled failure sensitivity proofs",
+    "/api/det_postproc_losses": "Crowded-occlusion NMS/Soft-NMS/DIoU/WBF, exact-gradient GIoU/DIoU/CIoU & Focal/Prior-Shift benchmark",
+    "/api/ood_uncertainty": "Deep Ensemble aleatoric/epistemic uncertainty decomposition, Temperature Scaling, OOD detection & Split Conformal sets",
     "/api/tracker_ablation": "Controlled 4-regime classical MOT ablation (SORT, ByteTrack, OC-SORT, BoT-SORT, DriveSense-X)",
     "/api/calibration": "Interactive analytical weighted-BCE prior-shift curve",
     "/api/corridor": "Live V2I bus-occlusion corridor simulation",
@@ -108,10 +133,17 @@ CORE_API_ROUTES: dict[str, str] = {
     "/api/edge_optimize": "Edge hardware roofline optimizer",
     "/api/edge_quant_roofline": "FP32/FP16/INT8 PTQ fidelity & Jetson Orin roofline analysis",
     "/api/edge_runtime_profiler": "TensorRT KL-Divergence INT8 calibration, crop micro-batching, Amdahl breakdown & Graph IR proof",
+    "/api/onnx_edge_runtime": "Live ONNX Runtime FP32 vs KL/MAD-MSE INT8 execution, protobuf binary compression & BDD100K replay",
+    "/api/realtime_systems": "2D Quadtree vs Spatial Hash Grid, RTOS EDF/RMA Exact RTA + Load Shedding & Zero-Copy Ring Slab",
+    "/api/systems_roofline": "AoS vs SoA SIMD memory layout, Tiled GEMM roofline, OS-threaded SPSC ring & embedded hardware ledger",
     "/api/cpu_kernel_bench": "Real wall-clock CPU systems kernel benchmarks (SIMD IoU, 3D cKDTree, Hungarian, CRC-16 LUT V2X)",
     "/api/tensor_compiler": "Edge operator fusion & static liveness memory-arena packing",
     "/api/lidar_3d_detect": "3D LiDAR RANSAC ground removal + KD-Tree DBSCAN + L-Shape/PCA/AABB OBB",
     "/api/camera_lidar_fusion": "3D Camera-LiDAR 8-corner frustum fusion, range stratification & GNC-IRLS drift recovery",
+    "/api/stereo_depth": "Real-pixel 5x5 Census + 4-Dir SGM + LRC stereo disparity & quadratic 3D depth benchmark",
+    "/api/surround_bev": "4-camera 360-deg SE(3) surround-view BEV feather stitching & cross-camera track handover",
+    "/api/bev_transformer": "Differentiable Multi-View BEV Perception: Flat IPM vs Lift-Splat-Shoot vs 3D-PE BEV Cross-Attention",
+    "/api/distributed_consensus": "Distributed V2X Graph Laplacian consensus, Covariance Intersection & Byzantine spoof resilience",
     "/api/visual_cmc": "Real-pixel Shi-Tomasi + Pyramidal Lucas-Kanade + RANSAC Camera Motion Compensation benchmark",
     "/api/bev_occupancy_grid": "Bayesian Log-Odds BEV occupancy grid, Bresenham ray-casting, EDT costmap & V2I fusion",
     "/api/ctra_ekf": "5-state Nonlinear CTRA EKF & UKF multi-sensor fusion (LiDAR + Polar Doppler Radar + Camera + Chi2 gating)",
@@ -119,7 +151,9 @@ CORE_API_ROUTES: dict[str, str] = {
     "/api/lidar_cam_calib": "6-DoF LiDAR-Camera SE(3) extrinsic calibration (GNC-IRLS vs L2 GN)",
     "/api/ndt_3d": "Multi-resolution 3D NDT point-cloud registration vs 3D ICP",
     "/api/epipolar_vo": "Monocular 3D epipolar visual odometry (Hartley 8-pt + RANSAC + Cheirality)",
+    "/api/imu_vio": "Forster On-Manifold IMU Preintegration & Tightly-Coupled VIO Factor Graph (2.0s blackout bridging + online bias)",
     "/api/ekf_slam_2d": "2D landmark EKF-SLAM benchmark",
+    "/api/amcl_localization": "KLD-Adaptive Augmented AMCL particle filter localization & kidnapped-robot recovery benchmark",
     "/api/pose_graph_slam": "2D pose-graph SLAM with robust loop-closure filtering",
     "/api/lidar_icp": "2D LiDAR BEV point-to-point vs point-to-plane ICP odometry",
     "/api/self_calibration": "Online SE(2) RSU extrinsic drift self-calibration",
@@ -131,10 +165,14 @@ CORE_API_ROUTES: dict[str, str] = {
     "/api/bicycle_nmpc": "Kinematic Bicycle NMPC 2D dynamic obstacle avoidance",
     "/api/path_tracking": "Closed-loop Pure Pursuit vs Stanley vs Discrete-Time DARE LQR lateral tracking",
     "/api/grid_astar_nav": "Closed-loop Occupancy Grid -> EDT Costmap -> A* -> Cubic Spline -> DARE LQR evasion benchmark",
+    "/api/behavior_fsm_mobil": "4-stack Hierarchical AD Behavior FSM + IDM + MOBIL + Quintic + DARE LQR urban simulator",
+    "/api/mppi_planner": "Vectorized Model Predictive Path Integral (MPPI) sampling-based dynamic avoidance planner & rollout fan",
+    "/api/spline_qp": "Apollo-style Piecewise-Jerk Corridor QP (Cholesky-ADMM) & analytical Kamm friction-circle velocity profiler",
     "/api/cbf_glosa": "Safety-shielded eco-approach planning benchmark",
     "/api/signal_control": "Perception-driven adaptive signal control (Max-Pressure + VRU protection)",
     "/api/arterial": "Multi-intersection arterial green-wave coordination",
     "/api/ad_corridor_e2e": "End-to-end 5-layer AD + Cooperative Corridor episode & 3-stack ablation",
+    "/api/fault_resilience": "End-to-end 7-fault AD dependability probe, compound-fault Monte Carlo & CTMC reliability benchmark",
     "/api/compare_trackers": "Multi-tracker corridor comparison",
     "/api/tracks/analyze": "Edie traffic flow & safety analysis on any .tracks.jsonl",
     "/api/tracks/full_analytics": "Full virtual road sensor + anomaly + IMM backtest on .tracks.jsonl",
@@ -841,6 +879,83 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json(run_grid_astar_navigation_benchmark(seed=seed))
                 return
 
+            if path == "/api/behavior_fsm_mobil":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(run_behavior_idm_mobil_benchmark(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/det_postproc_losses":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(run_detection_postproc_benchmark(seed=seed))
+                return
+
+            if path == "/api/onnx_edge_runtime":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(run_onnx_edge_runtime_benchmark(seed=seed, repo_root=self.repo_root, repeats=20))
+                return
+
+            if path == "/api/realtime_systems":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(run_realtime_systems_benchmark(seed=seed))
+                return
+
+            if path == "/api/stereo_depth":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(run_stereo_depth_benchmark(seed=seed))
+                return
+
+            if path == "/api/surround_bev":
+                n_frames = max(10, min(40, int(qs.get("frames", ["25"])[0])))
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(run_surround_bev_benchmark(num_frames=n_frames, seed=seed))
+                return
+
+            if path == "/api/amcl_localization":
+                seed = int(qs.get("seed", ["7"])[0])
+                self._send_json(run_amcl_localization_benchmark(seeds=(seed, seed + 12)))
+                return
+
+            if path == "/api/mppi_planner":
+                seed = int(qs.get("seed", ["7"])[0])
+                k_samples = max(64, min(512, int(qs.get("samples", ["256"])[0])))
+                self._send_json(run_mppi_planner_benchmark(seeds=(seed, seed + 12), num_samples=k_samples))
+                return
+
+            if path == "/api/mot_metrics_verifier":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(run_mot_metrics_verifier_benchmark(seed=seed))
+                return
+
+            if path == "/api/bev_transformer":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(run_bev_transformer_lift_benchmark(num_train=24, num_test=10, seed=seed))
+                return
+
+            if path == "/api/spline_qp":
+                self._send_json(run_spline_qp_trajectory_benchmark())
+                return
+
+            if path == "/api/distributed_consensus":
+                seed = int(qs.get("seed", ["19"])[0])
+                trials = max(10, min(60, int(qs.get("trials", ["35"])[0])))
+                self._send_json(run_distributed_consensus_benchmark(num_trials=trials, seed=seed))
+                return
+
+            if path == "/api/imu_vio":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(run_imu_preintegration_vio_benchmark(seed=seed))
+                return
+
+            if path == "/api/ood_uncertainty":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(run_ood_uncertainty_benchmark(seed=seed))
+                return
+
+            if path == "/api/systems_roofline":
+                seed = int(qs.get("seed", ["19"])[0])
+                self._send_json(run_systems_memory_roofline_benchmark(seed=seed))
+                return
+
             if path == "/api/cbf_glosa":
                 seed = int(qs.get("seed", ["19"])[0])
                 self._send_json(benchmark_cbf_glosa_planning(seeds=(seed, seed + 12)))
@@ -863,6 +978,22 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                     self._send_json(benchmark_ad_corridor_integration(seeds=(seed, seed + 12, seed + 26)))
                 else:
                     self._send_json(run_ad_corridor_episode(mode=mode, cfg=CorridorIntegrationConfig(seed=seed), include_trace=True))
+                return
+
+            if path == "/api/fault_resilience":
+                seed = int(qs.get("seed", ["19"])[0])
+                trials = max(8, min(48, int(qs.get("trials", ["24"])[0])))
+                force_live = qs.get("live", ["0"])[0].lower() in ("1", "true", "yes")
+                pre = None
+                if not force_live and seed == 19:
+                    pre = _read_json_safe(self.repo_root / "docs/paper/system_benchmarks_report.json")
+                self._send_json(
+                    run_fault_injection_resilience_benchmark(
+                        seed=seed,
+                        n_trials=trials,
+                        precomputed_subsystems=pre,
+                    )
+                )
                 return
 
             if path == "/api/compare_trackers":

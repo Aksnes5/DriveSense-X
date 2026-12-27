@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Wall-clock computer architecture benchmarks (AoS vs.\ SoA SIMD, L1-tiled vs.\ BLAS GEMM roofline, CRC32-verified OS-threaded SPSC ring) and 5-layer embedded hardware budget.}
+\label{tab:systems_memory_roofline}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Architecture Subsystem & Baseline & Optimized & Speedup / Fit & Verification \\
+\midrule
+40k LiDAR Memory Layout (AoS $\to$ SoA) & 2.85\,ms & 0.0647\,ms & 44.1$\times$ & Exact count (13200) \\
+GEMM Hierarchy (Py $\to$ Tiled $\to$ BLAS) & 0.053\,GF/s & 279.3\,GF/s & 5293$\times$ & Err 1.53e-05 \\
+OS-Threaded Queue $\to$ SPSC Ring & 5.03\,ms & 5.17\,ms & 0.97$\times$ & 0 torn frames (CRC32) \\
+Full 5-Layer Stack (Orin Nano 8\,GB) & 33.3\,ms SLA & 29.7\,ms (33.7\,Hz) & 11.5\% RAM & 940\,MB total \\
+\bottomrule
+\end{tabular}
+\end{table}

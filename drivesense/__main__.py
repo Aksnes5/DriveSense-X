@@ -169,6 +169,10 @@ def parser():
     tr_abl.add_argument("--seed", type=int, default=42)
     tr_abl.add_argument("--output", type=Path, default=None)
 
+    det_loss = sub.add_parser("benchmark-det-losses", help="Run Crowded NMS/Soft-NMS/DIoU/WBF, GIoU/DIoU/CIoU & Focal/Prior-Shift benchmark")
+    det_loss.add_argument("--seed", type=int, default=19)
+    det_loss.add_argument("--output", type=Path, default=None)
+
     # --- Pillar 2: Classical 3D AD Perception, Calibration & Localization ---
     homog = sub.add_parser("calibrate-homography", help="Calibrate 3x3 image-to-ground homography via Hartley-DLT or RANSAC")
     homog.add_argument("--correspondences", required=True, type=Path, help="JSON with image_points_uv and ground_points_xy")
@@ -223,6 +227,16 @@ def parser():
     ipm.add_argument("--seed", type=int, default=42)
     ipm.add_argument("--output", type=Path, default=None)
 
+    st_d = sub.add_parser("benchmark-stereo-depth", help="Run real-pixel 5x5 Census + 4-Dir SGM + LRC stereo depth & 3D point-cloud benchmark")
+    st_d.add_argument("--seed", type=int, default=19)
+    st_d.add_argument("--output", type=Path, default=None)
+
+    sb = sub.add_parser("benchmark-surround-bev", help="Run 4-camera 360-deg SE(3) surround BEV stitching & cross-camera track handover")
+    sb.add_argument("--frames", type=int, default=35)
+    sb.add_argument("--seed", type=int, default=19)
+    sb.add_argument("--gif", type=Path, default=None, help="Optional output path for animated 360 surround GIF")
+    sb.add_argument("--output", type=Path, default=None)
+
     # --- Pillar 3: Real-Time Edge Runtime, Quantization, Compiler & Storage ---
     ap = sub.add_parser("benchmark-async", help="Benchmark OS-threaded async ring-buffer pipeline vs sync & blocking FIFO")
     ap.add_argument("--frames", type=int, default=40)
@@ -239,6 +253,15 @@ def parser():
     ckb = sub.add_parser("benchmark-cpu-kernels", help="Run live CPU wall-clock microbenchmarks (SIMD IoU, 3D cKDTree, Hungarian, CRC-16 LUT V2X)")
     ckb.add_argument("--seed", type=int, default=42)
     ckb.add_argument("--output", type=Path, default=None)
+
+    ort_b = sub.add_parser("benchmark-onnx-edge", help="Run live ONNX Runtime FP32 vs INT8 PTQ & BDD100K selective workload benchmark")
+    ort_b.add_argument("--seed", type=int, default=19)
+    ort_b.add_argument("--repo-root", type=Path, default=Path("."))
+    ort_b.add_argument("--output", type=Path, default=None)
+
+    rtos_b = sub.add_parser("benchmark-rtos-systems", help="Run Quadtree vs Spatial Hash, RTOS EDF/RMA/RTA & Zero-Copy Ring Slab benchmark")
+    rtos_b.add_argument("--seed", type=int, default=19)
+    rtos_b.add_argument("--output", type=Path, default=None)
 
     tc = sub.add_parser("compile-edge-graph", help="Run Edge Tensor Compiler Operator Fusion & Liveness Memory-Arena Packing Audit")
     tc.add_argument("--seed", type=int, default=42)
@@ -288,6 +311,53 @@ def parser():
     gan.add_argument("--seed", type=int, default=42)
     gan.add_argument("--output", type=Path, default=None)
 
+    beh = sub.add_parser("simulate-ad-behavior", help="Run 4-stack Hierarchical AD Behavior FSM + IDM + MOBIL + Quintic + DARE LQR simulator")
+    beh.add_argument("--seeds", nargs="+", type=int, default=[19, 31, 47])
+    beh.add_argument("--duration", type=float, default=28.0)
+    beh.add_argument("--output", type=Path, default=None)
+
+    mppi_p = sub.add_parser("plan-mppi", help="Run vectorized Model Predictive Path Integral (MPPI) sampling-based dynamic avoidance benchmark")
+    mppi_p.add_argument("--seeds", nargs="+", type=int, default=[7, 19, 42])
+    mppi_p.add_argument("--samples", type=int, default=256)
+    mppi_p.add_argument("--horizon", type=int, default=22)
+    mppi_p.add_argument("--output", type=Path, default=None)
+
+    amcl_p = sub.add_parser("benchmark-amcl-localization", help="Run KLD-Adaptive Augmented AMCL particle filter localization & kidnapped-robot benchmark")
+    amcl_p.add_argument("--seeds", nargs="+", type=int, default=[7, 19, 42])
+    amcl_p.add_argument("--steps", type=int, default=64)
+    amcl_p.add_argument("--output", type=Path, default=None)
+
+    mot_v = sub.add_parser("verify-mot-metrics", help="Run exact HOTA / DetA / AssA / MOTA / IDF1 verifier & failure-mode sensitivity suite")
+    mot_v.add_argument("--frames", type=int, default=40)
+    mot_v.add_argument("--seed", type=int, default=19)
+    mot_v.add_argument("--output", type=Path, default=None)
+
+    bev_tf = sub.add_parser("benchmark-bev-transformer", help="Run Flat IPM vs Lift-Splat-Shoot vs 3D-PE BEV Cross-Attention benchmark")
+    bev_tf.add_argument("--train", type=int, default=32)
+    bev_tf.add_argument("--test", type=int, default=14)
+    bev_tf.add_argument("--seed", type=int, default=19)
+    bev_tf.add_argument("--output", type=Path, default=None)
+
+    sqp = sub.add_parser("optimize-spline-qp", help="Run Apollo-style Piecewise-Jerk Corridor QP (ADMM) + Friction-Circle Velocity Profiler")
+    sqp.add_argument("--output", type=Path, default=None)
+
+    dcon = sub.add_parser("benchmark-distributed-consensus", help="Run Distributed V2X Graph Laplacian, Covariance Intersection & Byzantine Resilience benchmark")
+    dcon.add_argument("--trials", type=int, default=50)
+    dcon.add_argument("--seed", type=int, default=19)
+    dcon.add_argument("--output", type=Path, default=None)
+
+    vio_p = sub.add_parser("benchmark-imu-vio", help="Run Forster On-Manifold IMU Preintegration & Tightly-Coupled VIO Factor Graph benchmark")
+    vio_p.add_argument("--seed", type=int, default=19)
+    vio_p.add_argument("--output", type=Path, default=None)
+
+    ood_p = sub.add_parser("benchmark-ood-uncertainty", help="Run Deep Ensemble Uncertainty Decomposition, Temp Scaling, Energy OOD & Split Conformal benchmark")
+    ood_p.add_argument("--seed", type=int, default=19)
+    ood_p.add_argument("--output", type=Path, default=None)
+
+    sys_p = sub.add_parser("benchmark-systems-roofline", help="Run AoS vs SoA SIMD, Tiled GEMM Roofline, SPSC Ring & Embedded Hardware Ledger benchmark")
+    sys_p.add_argument("--seed", type=int, default=19)
+    sys_p.add_argument("--output", type=Path, default=None)
+
     stitch = sub.add_parser("stitch-tracklets", help="Globally stitch fragmented tracks across occlusions via DAG min-cost path cover")
     stitch.add_argument("--predictions", required=True, type=Path, help="Input tracks JSONL path")
     stitch.add_argument("--output", required=True, type=Path, help="Output stitched tracks JSONL path")
@@ -330,9 +400,14 @@ def parser():
     gif.add_argument("--stride", type=int, default=1)
     gif.add_argument("--fps", type=float, default=5.0)
 
-    tables = sub.add_parser("export-tables", help="Generate 21 booktabs LaTeX tables from system benchmark JSON")
+    tables = sub.add_parser("export-tables", help="Generate 37 booktabs LaTeX tables from system benchmark JSON")
     tables.add_argument("--report", required=True, type=Path)
     tables.add_argument("--output-dir", required=True, type=Path)
+
+    fres = sub.add_parser("fault-resilience", help="Run 7-fault AD dependability & compound-fault CTMC resilience stress benchmark")
+    fres.add_argument("--seed", type=int, default=19)
+    fres.add_argument("--trials", type=int, default=24)
+    fres.add_argument("--output", type=Path, default=None)
 
     aud = sub.add_parser("audit-dossier", help="Audit core artifacts (SHA-256 + Holm-Bonferroni) and export offline HTML dossier")
     aud.add_argument("--repo-root", type=Path, default=Path("."))
@@ -616,6 +691,118 @@ def run(args):
         if args.output is not None:
             write_json(args.output, res)
         return res
+    if args.command == "simulate-ad-behavior":
+        from .planning import run_behavior_idm_mobil_benchmark
+
+        res = run_behavior_idm_mobil_benchmark(seeds=tuple(int(s) for s in args.seeds), duration_s=args.duration)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "plan-mppi":
+        from .planning import run_mppi_planner_benchmark
+
+        res = run_mppi_planner_benchmark(
+            seeds=tuple(int(s) for s in args.seeds),
+            num_samples=args.samples,
+            horizon=args.horizon,
+        )
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-amcl-localization":
+        from .cooperation import run_amcl_localization_benchmark
+
+        res = run_amcl_localization_benchmark(seeds=tuple(int(s) for s in args.seeds), num_steps=args.steps)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "verify-mot-metrics":
+        from .analytics import run_mot_metrics_verifier_benchmark
+
+        res = run_mot_metrics_verifier_benchmark(num_frames=args.frames, seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-bev-transformer":
+        from .learning import run_bev_transformer_lift_benchmark
+
+        res = run_bev_transformer_lift_benchmark(num_train=args.train, num_test=args.test, seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "optimize-spline-qp":
+        from .planning import run_spline_qp_trajectory_benchmark
+
+        res = run_spline_qp_trajectory_benchmark()
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-distributed-consensus":
+        from .cooperation import run_distributed_consensus_benchmark
+
+        res = run_distributed_consensus_benchmark(num_trials=args.trials, seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-imu-vio":
+        from .cooperation import run_imu_preintegration_vio_benchmark
+
+        res = run_imu_preintegration_vio_benchmark(seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-ood-uncertainty":
+        from .learning import run_ood_uncertainty_benchmark
+
+        res = run_ood_uncertainty_benchmark(seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-systems-roofline":
+        from .analytics import run_systems_memory_roofline_benchmark
+
+        res = run_systems_memory_roofline_benchmark(seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-det-losses":
+        from .learning import run_detection_postproc_benchmark
+
+        res = run_detection_postproc_benchmark(seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-stereo-depth":
+        from .cooperation import run_stereo_depth_benchmark
+
+        res = run_stereo_depth_benchmark(seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-surround-bev":
+        from .cooperation import render_surround_bev_gif, run_surround_bev_benchmark
+
+        if args.gif is not None:
+            res = render_surround_bev_gif(args.gif, num_frames=args.frames, seed=args.seed)
+        else:
+            res = run_surround_bev_benchmark(num_frames=args.frames, seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-onnx-edge":
+        from .analytics import run_onnx_edge_runtime_benchmark
+
+        res = run_onnx_edge_runtime_benchmark(seed=args.seed, repo_root=args.repo_root)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-rtos-systems":
+        from .analytics import run_realtime_systems_benchmark
+
+        res = run_realtime_systems_benchmark(seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
     if args.command == "run-ad-corridor":
         from .simulation import benchmark_ad_corridor_integration
 
@@ -767,6 +954,13 @@ def run(args):
             imp = _import_to_dsx(args.src_fmt, args.input, pivot)
             exp = _export_from_dsx(args.dst_fmt, pivot, args.output)
             return {"imported": imp, "exported": exp, "src_fmt": args.src_fmt, "dst_fmt": args.dst_fmt}
+    if args.command == "fault-resilience":
+        from .simulation import run_fault_injection_resilience_benchmark
+
+        res = run_fault_injection_resilience_benchmark(seed=args.seed, n_trials=args.trials)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
     if args.command == "dashboard":
         from .dashboard.server import serve_dashboard
 

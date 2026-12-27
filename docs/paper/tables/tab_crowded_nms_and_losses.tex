@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\caption{Crowded crosswalk pedestrian occlusion post-processing across 40 dense frames (paired with exact-gradient CIoU non-overlap recovery $0.00 \to 0.969$ and $-84.5\%$ prior-shift ECE reduction).}
+\label{tab:crowded_nms_losses}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Post-Processing Method & AP50 $\uparrow$ & AP75 $\uparrow$ & Crowded Recall $\uparrow$ & FP/Frame & CPU Time \\
+\midrule
+Greedy NMS (IoU $= 0.45$) & 88.9\% & 72.2\% & 84.7\% & 2.90 & 238\,$\mu$s \\
+DIoU-NMS (DIoU $= 0.45$) & 91.7\% & 76.4\% & 89.4\% & 2.95 & 257\,$\mu$s \\
+Linear Soft-NMS & 96.3\% & 78.5\% & 98.1\% & 10.32 & 506\,$\mu$s \\
+Gaussian Soft-NMS ($\sigma = 0.42$) & 94.8\% & 81.8\% & 97.8\% & 9.10 & 507\,$\mu$s \\
+\textbf{Weighted Boxes Fusion (WBF)} & 95.0\% & 87.2\% & 99.4\% & 5.20 & 1272\,$\mu$s \\
+\bottomrule
+\end{tabular}
+\end{table}

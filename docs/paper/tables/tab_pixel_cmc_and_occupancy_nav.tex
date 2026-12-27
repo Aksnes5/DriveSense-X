@@ -8,16 +8,16 @@
 Subsystem \& Method & Primary Metric & Secondary Metric & Safety / Precision & Runtime / IoU \\
 \midrule
 Pixel CMC: Zero CMC (Uncompensated) & Shift RMSE 10.337\,px & Max 15.88\,px & IDSW 8 & 0.0\,ms \\
-Pixel CMC: Naive Mean Optical Flow & Shift RMSE 1.490\,px & Max 2.14\,px & IDSW 0 & 26.2\,ms \\
-\textbf{Pixel CMC: Pyr.~LK + RANSAC (Ours)} & Shift RMSE 0.017\,px & Max 0.03\,px & IDSW 0 & 26.2\,ms \\
+Pixel CMC: Naive Mean Optical Flow & Shift RMSE 1.490\,px & Max 2.14\,px & IDSW 0 & 30.7\,ms \\
+\textbf{Pixel CMC: Pyr.~LK + RANSAC (Ours)} & Shift RMSE 0.017\,px & Max 0.03\,px & IDSW 0 & 30.7\,ms \\
 \midrule
 BEV Grid: Static Accumulation (No Ray-Carving) & VRU Rec.~4.2\% & Ghost 62.9 & -- & -- \\
 BEV Grid: Ego Bresenham Log-Odds & VRU Rec.~4.2\% & Ghost 1.4 & Shadow 24.5\% & IoU 0.032 \\
 \textbf{BEV Grid: Coop $L_{\text{ego}}+L_{\text{rsu}}$ + EDT (Ours)} & VRU Rec.~95.8\% & Ghost 9.5 & Shadow 12.3\% & IoU 0.146 \\
 \midrule
-Nav: Ego-Only Occupancy + EDT A* + LQR & VRU Clr.~-0.90\,m & COLLISION & CTE 17.04\,cm & 3.10\,ms \\
-Nav: Coop Binary A* (No EDT) + LQR & VRU Clr.~-0.50\,m & COLLISION & CTE 1.69\,cm & 1.78\,ms \\
-\textbf{Nav: Coop EDT A* + Spline + DARE LQR (Ours)} & VRU Clr.~+1.73\,m & 0 Coll. & CTE 2.70\,cm & 3.52\,ms \\
+Nav: Ego-Only Occupancy + EDT A* + LQR & VRU Clr.~-0.90\,m & COLLISION & CTE 17.04\,cm & 3.48\,ms \\
+Nav: Coop Binary A* (No EDT) + LQR & VRU Clr.~-0.50\,m & COLLISION & CTE 1.69\,cm & 1.75\,ms \\
+\textbf{Nav: Coop EDT A* + Spline + DARE LQR (Ours)} & VRU Clr.~+1.73\,m & 0 Coll. & CTE 2.70\,cm & 3.46\,ms \\
 \bottomrule
 \end{tabular}
 \end{table}

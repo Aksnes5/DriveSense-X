@@ -1,0 +1,14 @@
+\begin{table}[t]
+\centering
+\caption{4-camera 360$^\circ$ SE(3) surround-view BEV stitching (98.3\% coverage, $-76.1\%$ feather seam gradient, 11\,ms/frame) and cross-camera multi-object handover across 35 frames.}
+\label{tab:surround_bev_handover}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Tracking Architecture & IDSW $\downarrow$ & Overlap Dupes $\downarrow$ & IDs/Agent $\downarrow$ & Consistency $\uparrow$ & Seam Handover \\
+\midrule
+Independent Per-Camera 2D Trackers & 20 & 28 & 4.50 & 24.3\% & -- \\
+\textbf{Global 360$^\circ$ BEV Projection + ReID Fusion (Ours)} & 0 & 0 & 1.00 & 100.0\% & 100\% \\
+\bottomrule
+\end{tabular}
+\end{table}

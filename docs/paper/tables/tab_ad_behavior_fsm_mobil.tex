@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{3-seed coupled Perception--Behavior--Control ablation on a 3-lane urban arterial with slow bus overtaking and an occluded crosswalk pedestrian.}
+\label{tab:ad_behavior_fsm_mobil}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Perception--Behavior--Control Stack & Speed (m/s) $\uparrow$ & RMS Jerk $\downarrow$ & Peak Decel $\downarrow$ & LQR CTE $\downarrow$ & AEB / Coll. \\
+\midrule
+Raw Noisy Perception + Lane-Keep IDM & 7.14 & 16.50 & 6.85 & 0.00\,cm & 0 / 0 \\
+Kalman Tracker + Lane-Keep IDM & 7.18 & 2.86 & 1.32 & 0.00\,cm & 0 / 0 \\
+Kalman + FSM + MOBIL + Quintic + DARE LQR & 8.90 & 7.88 & 5.53 & 1.23\,cm & 20 / 0 \\
+\textbf{Coop V2I + FSM + MOBIL + Quintic + LQR (Ours)} & 9.01 & 5.36 & 4.30 & 1.24\,cm & 0 / 0 \\
+\bottomrule
+\end{tabular}
+\end{table}

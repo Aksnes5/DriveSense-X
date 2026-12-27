@@ -1,0 +1,18 @@
+\begin{table}[t]
+\centering
+\caption{Live ONNX Runtime CPU execution (pure-Python Protobuf ir=8/opset=13 serializer, 3.96$\times$ binary compression, FP32 max error $<3\times 10^{-6}$, KL/MAD-MSE INT8 $+10.4$\,dB SQNR vs.\ MinMax).}
+\label{tab:onnx_edge_runtime}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Micro-Batch & ORT FP32 p50 (ms) $\downarrow$ & ORT INT8 p50 (ms) $\downarrow$ & INT8 Speedup $\uparrow$ & INT8 Throughput (crops/s) $\uparrow$ \\
+\midrule
+$B = 1$ & 0.0252 & \textbf{0.0159} & \textbf{1.58$\times$} & 62,688 \\
+$B = 2$ & 0.0264 & \textbf{0.0290} & \textbf{0.91$\times$} & 60,801 \\
+$B = 4$ & 0.0532 & \textbf{0.0336} & \textbf{1.58$\times$} & 117,110 \\
+$B = 8$ & 0.0999 & \textbf{0.0315} & \textbf{3.17$\times$} & 176,608 \\
+$B = 16$ & 0.1002 & \textbf{0.0776} & \textbf{1.29$\times$} & 201,954 \\
+$B = 32$ & 0.3544 & \textbf{0.1314} & \textbf{2.70$\times$} & 223,196 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{5-class autonomous perception calibration, epistemic OOD detection (unseen road hazards), and Split Conformal finite-sample coverage ($\ge 90\%$ target; analytical MLP grad err $4.35 \times 10^{-10}$).}
+\label{tab:ood_uncertainty_conformal}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Uncertainty Method & ID Acc. $\uparrow$ & ID ECE $\downarrow$ & Fog ECE $\downarrow$ & OOD AUROC $\uparrow$ & Conf. Cov. (Size) \\
+\midrule
+Single Raw Softmax & 72.4\% & 0.1957 & 0.4064 & 0.3192 (MSP) & -- \\
+Single + Temp Scaling (Guo 2017) & 72.4\% & 0.0384 & 0.1957 & 0.5143 (Energy) & -- \\
+\textbf{5-Member Ensemble + Conformal} & \textbf{78.4\%} & \textbf{0.0437} & \textbf{0.1378} & \textbf{0.9985 (MI)} & \textbf{94.4\% (1.48)} \\
+\bottomrule
+\end{tabular}
+\end{table}

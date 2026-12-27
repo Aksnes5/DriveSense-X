@@ -1,7 +1,7 @@
 # DriveSense-X Core Verified Benchmark Tables Summary
 
 - Source report: `system_benchmarks_report.json`
-- Auto-generated `booktabs` LaTeX tables: `21`
+- Auto-generated `booktabs` LaTeX tables: `37`
 
 | # | Table File |
 |---:|---|
@@ -26,3 +26,19 @@
 | 19 | `tab_cpu_systems_kernels.tex` |
 | 20 | `tab_ctra_ekf_sensor_fusion.tex` |
 | 21 | `tab_ipm_lane_perception.tex` |
+| 22 | `tab_onnx_edge_runtime.tex` |
+| 23 | `tab_stereo_depth_sgm.tex` |
+| 24 | `tab_surround_bev_handover.tex` |
+| 25 | `tab_ad_behavior_fsm_mobil.tex` |
+| 26 | `tab_rtos_and_spatial_systems.tex` |
+| 27 | `tab_crowded_nms_and_losses.tex` |
+| 28 | `tab_amcl_localization.tex` |
+| 29 | `tab_mppi_planner.tex` |
+| 30 | `tab_mot_metrics_sensitivity.tex` |
+| 31 | `tab_bev_transformer_lift.tex` |
+| 32 | `tab_spline_qp_trajectory.tex` |
+| 33 | `tab_distributed_consensus_ci.tex` |
+| 34 | `tab_imu_preintegration_vio.tex` |
+| 35 | `tab_ood_uncertainty_conformal.tex` |
+| 36 | `tab_systems_memory_roofline.tex` |
+| 37 | `tab_fault_injection_resilience.tex` |

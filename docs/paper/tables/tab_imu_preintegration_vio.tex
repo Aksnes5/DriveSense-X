@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Tightly-coupled SE(2) Forster IMU Preintegration VIO across a 12\,s curved urban trajectory with a 2.0\,s tunnel blackout (analytical bias Jacobians verified to $< 6 \times 10^{-11}$, $O(1)$ bias update $\sim 120\times$ faster).}
+\label{tab:imu_preintegration_vio}
+\small
+\begin{tabular}{lcccc}
+\toprule
+VIO Estimation Method & Overall ATE $\downarrow$ & Blackout RMSE $\downarrow$ & Blackout Peak $\downarrow$ & Bias Est. Error \\
+\midrule
+200\,Hz IMU Dead-Reckoning (Biased) & 13.851\,m & 6.756\,m & 9.101\,m & -- \\
+10\,Hz Vision-Only VO (2.0\,s Blackout) & 2.790\,m & 6.684\,m & 11.080\,m & -- \\
+Preintegrated VIO (No Online Bias Est.) & 1.378\,m & 1.643\,m & 1.691\,m & -- \\
+\textbf{Forster Preintegrated VIO + Bias Est.} & 0.044\,m & 0.030\,m & 0.039\,m & $b_a$ 0.0047 / $b_g$ 0.00015 \\
+\bottomrule
+\end{tabular}
+\end{table}

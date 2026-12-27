@@ -1,5 +1,10 @@
 """3D perception, sensor calibration, point-cloud registration, SLAM, and V2I cooperative fusion."""
 
+from .amcl_particle_localization import (
+    UrbanOccupancyMap,
+    kld_sample_bound,
+    run_amcl_localization_benchmark,
+)
 from .bev_occupancy_grid import (
     BayesianOccupancyGrid2D,
     OccupancyGridConfig,
@@ -24,6 +29,12 @@ from .camera_lidar_fusion import (
     monocular_footpoint_to_lidar_xy,
     project_box3d_to_image,
     run_camera_lidar_fusion_benchmark,
+)
+from .distributed_consensus_slam import (
+    build_v2x_topologies,
+    covariance_intersection_fuse,
+    graph_laplacian_fiedler,
+    run_distributed_consensus_benchmark,
 )
 from .ekf_slam_2d_landmarks import (
     EKFSLAMConfig,
@@ -56,6 +67,12 @@ from .fusion_tracker import (
     evaluate_multi_rsu_corridor_handoff,
     evaluate_zero_oracle_v2i,
     run_zero_oracle_bandwidth_benchmark,
+)
+from .imu_preintegration_vio import (
+    PreintegratedIMUFactor,
+    preintegrate_imu_segment,
+    run_imu_preintegration_vio_benchmark,
+    verify_preintegration_bias_jacobians,
 )
 from .ipm_lane_perception import (
     DashcamIPMConfig,
@@ -115,6 +132,25 @@ from .sensor_fusion_ekf import (
     HeterogeneousOOSMEKF,
     benchmark_heterogeneous_oosm_fusion,
     radar_measurement_model,
+)
+from .stereo_depth_perception import (
+    StereoCameraRig,
+    build_census_cost_volume,
+    build_sad_cost_volume,
+    census_transform_5x5,
+    render_stereo_urban_scene,
+    run_stereo_depth_benchmark,
+    sgm_aggregate_4dir,
+    solve_stereo_methods,
+)
+from .surround_bev_stitcher import (
+    DynamicRoadAgent,
+    SurroundCamera,
+    build_surround_agents,
+    default_surround_rig,
+    render_surround_bev_gif,
+    run_surround_bev_benchmark,
+    stitch_surround_bev,
 )
 from .tracklet_graph import (
     TrackletGraphStitcher,
@@ -182,6 +218,7 @@ __all__ = [
     "CameraDetection2D",
     "CooperativeMetrics",
     "DashcamIPMConfig",
+    "DynamicRoadAgent",
     "EKFSLAMConfig",
     "EgoOdometryTrack",
     "GilbertElliottBurstChannel",
@@ -202,6 +239,8 @@ __all__ = [
     "SPaTMessage",
     "SPaTPhaseGroup",
     "SensorTrackObservation",
+    "StereoCameraRig",
+    "SurroundCamera",
     "T_CAM_FROM_LIDAR_NOMINAL",
     "TrackletGraphStitcher",
     "TrackletStitchConfig",
@@ -275,22 +314,45 @@ __all__ = [
     "render_coop_occupancy_gif",
     "rotate_covariance_2d",
     "rotation_error_deg",
+    "UrbanOccupancyMap",
+    "kld_sample_bound",
+    "run_amcl_localization_benchmark",
     "run_bev_occupancy_grid_benchmark",
     "run_camera_lidar_fusion_benchmark",
+    "build_v2x_topologies",
+    "covariance_intersection_fuse",
+    "graph_laplacian_fiedler",
+    "run_distributed_consensus_benchmark",
+    "PreintegratedIMUFactor",
+    "preintegrate_imu_segment",
     "run_epipolar_vo_benchmark",
+    "run_imu_preintegration_vio_benchmark",
+    "verify_preintegration_bias_jacobians",
     "run_ipm_lane_perception_benchmark",
     "run_lidar_3d_detection_benchmark",
     "run_lidar_camera_extrinsic_benchmark",
     "run_ndt_3d_registration_benchmark",
+    "run_stereo_depth_benchmark",
+    "run_surround_bev_benchmark",
     "run_visual_cmc_benchmark",
     "run_zero_oracle_bandwidth_benchmark",
     "sampson_error_px",
+    "sgm_aggregate_4dir",
     "shi_tomasi_corners",
     "simulate_spinning_lidar_scene",
     "skew",
     "solve_extrinsic_se3_gnc",
+    "solve_stereo_methods",
+    "stitch_surround_bev",
     "stitch_tracks_jsonl",
     "stitch_tracks_records",
+    "build_census_cost_volume",
+    "build_sad_cost_volume",
+    "build_surround_agents",
+    "census_transform_5x5",
+    "default_surround_rig",
+    "render_stereo_urban_scene",
+    "render_surround_bev_gif",
     "transform_points_se2",
     "triangulate_linear_dlt",
     "triangulate_point_3d",

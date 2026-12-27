@@ -184,21 +184,36 @@ def test_dashboard_core_6tab_ui_openapi_and_live_apis():
             "/api/bdd_real_evidence",
             "/api/bdd_failures",
             "/api/bdd_deep_diagnostics",
+            "/api/mot_metrics_verifier?seed=19",
+            "/api/det_postproc_losses?seed=19",
+            "/api/ood_uncertainty?seed=19",
             "/api/tracker_ablation?frames=24&seed=42",
             "/api/async_pipeline?seed=19&frames=32",
             "/api/edge_optimize?hardware=jetson_agx_orin&fps=30&objects=12",
             "/api/edge_quant_roofline",
             "/api/edge_runtime_profiler",
+            "/api/onnx_edge_runtime?seed=19",
+            "/api/realtime_systems?seed=19",
+            "/api/systems_roofline?seed=19",
             "/api/cpu_kernel_bench?seed=42",
             "/api/tensor_compiler?seed=42",
             "/api/lidar_3d_detect?frames=3&seed=42",
             "/api/camera_lidar_fusion?frames=2&seed=42",
             "/api/camera_lidar_fusion?frames=2&seed=42&drift_deg=4.5&recalibrate=1",
+            "/api/stereo_depth?seed=19",
+            "/api/surround_bev?frames=15&seed=19",
+            "/api/bev_transformer?seed=19",
+            "/api/amcl_localization?seed=7",
+            "/api/imu_vio?seed=19",
+            "/api/distributed_consensus?trials=20&seed=19",
             "/api/visual_cmc?frames=12&seed=42",
             "/api/bev_occupancy_grid?steps=14&seed=42",
             "/api/ctra_ekf?steps=80&seed=42",
             "/api/ipm_lanes?frames=8&seed=42",
             "/api/grid_astar_nav?seed=42",
+            "/api/behavior_fsm_mobil?seed=19",
+            "/api/mppi_planner?seed=7&samples=128",
+            "/api/spline_qp",
             "/api/lidar_cam_calib?trials=3&seed=42",
             "/api/ndt_3d?trials=3&seed=42",
             "/api/epipolar_vo?frames=6&seed=42",
@@ -217,6 +232,7 @@ def test_dashboard_core_6tab_ui_openapi_and_live_apis():
             "/api/stitch_demo?seed=19",
             "/api/telemetry/heatmap?seed=19",
             "/api/ad_corridor_e2e?mode=drivesense_full_integrated&seed=11",
+            "/api/fault_resilience?seed=19&trials=16",
         ]
         for route in routes:
             with urlopen(f"{base}{route}", timeout=60) as resp:
@@ -225,7 +241,12 @@ def test_dashboard_core_6tab_ui_openapi_and_live_apis():
                 assert isinstance(payload, dict) and "error" not in payload, f"Error payload on {route}: {payload}"
                 if route == "/api/openapi.json":
                     assert payload["openapi"] == "3.0.3"
-                    assert len(payload["paths"]) >= 30
+                    assert len(payload["paths"]) == 65
+        # Verify static figure serving on newly generated fig29 PNG
+        with urlopen(f"{base}/figures/docs/paper/figures/fig29_fault_injection_resilience.png", timeout=15) as resp:
+            assert resp.status == 200
+            assert resp.headers.get("Content-Type", "").startswith("image/png")
+            assert len(resp.read()) > 10_000
     finally:
         server.shutdown()
         server.server_close()

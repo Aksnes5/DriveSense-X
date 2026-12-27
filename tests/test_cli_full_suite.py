@@ -122,6 +122,63 @@ def test_cli_bdd_real_evidence_and_3d_perception(tmp_path: Path):
     ga = _run_cli(["navigate-grid-astar", "--seed", "42", "--output", str(ga_out)])
     assert ga_out.exists() and ga["methods"]["coop_astar_edt_spline_lqr"]["vru_collision"] is False
 
+    # Sprint 3 pure-CS CLI checks: Detection Losses, MOT Verifier, Stereo SGM, Surround BEV, AMCL, ONNX, RTOS, Behavior FSM, MPPI
+    dl_out = tmp_path / "det_losses.json"
+    dl = _run_cli(["benchmark-det-losses", "--seed", "19", "--output", str(dl_out)])
+    assert dl_out.exists() and dl["summary"]["ciou_non_overlap_final_iou"] > 0.90
+
+    mv_out = tmp_path / "mot_ver.json"
+    mv = _run_cli(["verify-mot-metrics", "--frames", "30", "--seed", "19", "--output", str(mv_out)])
+    assert mv_out.exists() and mv["summary"]["perfect_hota"] == 1.0
+
+    st_out = tmp_path / "stereo.json"
+    st = _run_cli(["benchmark-stereo-depth", "--seed", "19", "--output", str(st_out)])
+    assert st_out.exists() and st["summary"]["mismatch_bad1_reduction_pct"] > 75.0
+
+    sr_out = tmp_path / "surround.json"
+    sr = _run_cli(["benchmark-surround-bev", "--frames", "16", "--seed", "19", "--output", str(sr_out)])
+    assert sr_out.exists() and sr["summary"]["idsw_reduction_pct"] >= 90.0
+
+    am_out = tmp_path / "amcl.json"
+    am = _run_cli(["benchmark-amcl-localization", "--seeds", "7", "--steps", "50", "--output", str(am_out)])
+    assert am_out.exists() and am["summary"]["kidnap_augmented_amcl_recovery_rate"] == 1.0
+
+    rt_out = tmp_path / "rtos.json"
+    rt = _run_cli(["benchmark-rtos-systems", "--seed", "19", "--output", str(rt_out)])
+    assert rt_out.exists() and rt["summary"]["edf_shed_critical_timely_pct"] == 100.0
+
+    bh_out = tmp_path / "behavior.json"
+    bh = _run_cli(["simulate-ad-behavior", "--seeds", "19", "--output", str(bh_out)])
+    assert bh_out.exists() and bh["summary"]["coop_emergency_brake_steps"] == 0.0
+
+    mp_out = tmp_path / "mppi.json"
+    mp = _run_cli(["plan-mppi", "--seeds", "7", "--samples", "128", "--output", str(mp_out)])
+    assert mp_out.exists() and mp["summary"]["mppi_warm_collisions"] == 0
+
+    bt_out = tmp_path / "bev_tf.json"
+    bt = _run_cli(["benchmark-bev-transformer", "--train", "16", "--test", "8", "--seed", "19", "--output", str(bt_out)])
+    assert bt_out.exists() and bt["summary"]["bevformer_nominal_iou"] > bt["summary"]["ipm_nominal_iou"]
+
+    sq_out = tmp_path / "spline_qp.json"
+    sq = _run_cli(["optimize-spline-qp", "--output", str(sq_out)])
+    assert sq_out.exists() and sq["summary"]["qp_corridor_violations"] == 0 and sq["summary"]["qp_friction_violations"] == 0
+
+    dc_out = tmp_path / "dist_cons.json"
+    dc = _run_cli(["benchmark-distributed-consensus", "--trials", "20", "--seed", "19", "--output", str(dc_out)])
+    assert dc_out.exists() and dc["summary"]["byzantine_detection_recall_pct"] >= 98.0
+
+    vio_out = tmp_path / "imu_vio.json"
+    vio = _run_cli(["benchmark-imu-vio", "--seed", "19", "--output", str(vio_out)])
+    assert vio_out.exists() and vio["summary"]["vio_full_blackout_rmse_m"] < 0.15
+
+    ood_out = tmp_path / "ood.json"
+    ood = _run_cli(["benchmark-ood-uncertainty", "--seed", "19", "--output", str(ood_out)])
+    assert ood_out.exists() and ood["summary"]["epistemic_mi_ood_auroc"] > 0.95
+
+    sys_out = tmp_path / "sys_roof.json"
+    sysr = _run_cli(["benchmark-systems-roofline", "--seed", "19", "--output", str(sys_out)])
+    assert sys_out.exists() and sysr["summary"]["soa_exact_match"] is True and sysr["summary"]["spsc_torn_frames"] == 0
+
 
 def test_cli_realtime_edge_systems_and_compiler(tmp_path: Path):
     # OS-threaded async ring buffer
@@ -171,3 +228,11 @@ def test_cli_forecasting_planning_and_5layer_corridor(tmp_path: Path):
     by_mode = {r["mode"]: r for r in e2e["summary"]}
     assert by_mode["drivesense_full_integrated"]["timely_rate_30hz_mean"] >= 0.92
     assert by_mode["drivesense_full_integrated"]["blind_spot_recovery_rate_mean"] >= 0.85
+
+    # End-to-End 7-Fault Injection & Compound-Fault CTMC Dependability
+    fres_out = tmp_path / "fault_resilience.json"
+    fres = _run_cli(["fault-resilience", "--seed", "19", "--trials", "10", "--output", str(fres_out)])
+    assert fres_out.exists()
+    assert fres["summary"]["fault_sla_passed"] == 7
+    assert fres["summary"]["drivesense_mean_survival_pct"] >= 90.0
+    assert fres["summary"]["ctmc_mttuf_gain_x"] > 50.0

@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{5-task onboard AD Real-Time OS scheduling under a +45\% overload spike (paired with exact 17.9$\times$ Spatial Hash vs.\ $O(N^2)$ and 14.6$\times$ Zero-Copy Ring Slab vs.\ JSON).}
+\label{tab:rtos_spatial_systems}
+\small
+\begin{tabular}{lcccc}
+\toprule
+RTOS Scheduling Policy & Critical Timely $\uparrow$ & Critical Misses $\downarrow$ & All-Task Timely $\uparrow$ & CPU Util. \\
+\midrule
+Non-Preemptive FIFO (Full ReID) & 74.3\% & 52 & 76.6\% & 88.8\% \\
+Preemptive Rate-Monotonic RMA (Full ReID) & 100.0\% & 0 & 96.8\% & 89.0\% \\
+Preemptive EDF (Full ReID, Overload Domino) & 97.5\% & 5 & 95.0\% & 89.9\% \\
+\textbf{EDF + Selective ReID Shedding (Ours)} & 100.0\% & 0 & 100.0\% & 77.2\% \\
+\bottomrule
+\end{tabular}
+\end{table}

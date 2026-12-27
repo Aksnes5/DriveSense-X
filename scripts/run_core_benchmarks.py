@@ -34,6 +34,10 @@ from drivesense.analytics import (
     run_bdd_real_evidence_audit,
     run_cpu_systems_kernel_benchmark,
     run_edge_runtime_profiler,
+    run_mot_metrics_verifier_benchmark,
+    run_onnx_edge_runtime_benchmark,
+    run_realtime_systems_benchmark,
+    run_systems_memory_roofline_benchmark,
     run_tensor_compiler_fusion_benchmark,
 )
 from drivesense.cooperation import (
@@ -42,27 +46,44 @@ from drivesense.cooperation import (
     benchmark_pose_graph_slam_loop_closure,
     evaluate_multi_rsu_corridor_handoff,
     render_coop_occupancy_gif,
+    render_surround_bev_gif,
+    run_amcl_localization_benchmark,
     run_bev_occupancy_grid_benchmark,
     run_camera_lidar_fusion_benchmark,
+    run_distributed_consensus_benchmark,
     run_epipolar_vo_benchmark,
+    run_imu_preintegration_vio_benchmark,
     run_ipm_lane_perception_benchmark,
     run_lidar_3d_detection_benchmark,
     run_lidar_camera_extrinsic_benchmark,
     run_ndt_3d_registration_benchmark,
+    run_stereo_depth_benchmark,
+    run_surround_bev_benchmark,
     run_visual_cmc_benchmark,
     run_zero_oracle_bandwidth_benchmark,
 )
 from drivesense.forecasting_prob import benchmark_maneuver_forecasting
+from drivesense.learning import (
+    run_bev_transformer_lift_benchmark,
+    run_detection_postproc_benchmark,
+    run_ood_uncertainty_benchmark,
+)
 from drivesense.learning.transformer_trajectory_predictor import benchmark_social_attention_transformer
 from drivesense.planning import (
     benchmark_bicycle_nmpc_2d_avoidance,
     benchmark_frenet_optimal_lattice_curved_road,
     benchmark_hybrid_astar_curbside_dropoff,
     benchmark_lateral_path_tracking,
+    run_behavior_idm_mobil_benchmark,
     run_grid_astar_navigation_benchmark,
+    run_mppi_planner_benchmark,
+    run_spline_qp_trajectory_benchmark,
 )
 from drivesense.runtime_async_pipeline import benchmark_async_realtime_pipeline
-from drivesense.simulation import benchmark_ad_corridor_integration
+from drivesense.simulation import (
+    benchmark_ad_corridor_integration,
+    run_fault_injection_resilience_benchmark,
+)
 from drivesense.smart_transport import (
     benchmark_arterial_coordination,
     benchmark_signal_control_suite,
@@ -1264,6 +1285,1115 @@ def _plot_fig19_ipm_bev_lane_fitting(report: dict[str, Any], fig_dir: Path) -> N
     _save_fig(fig, fig_dir, "fig19_ipm_bev_lane_fitting")
 
 
+def _plot_fig20_onnx_runtime_and_rtos_systems(report: dict[str, Any], fig_dir: Path) -> None:
+    """Fig 20: Live ONNX Runtime FP32 vs INT8, BDD100K Replay, Spatial Indexing & RTOS EDF/RMA + RTA."""
+    ort_r = report["onnx_edge_runtime"]
+    rt_r = report["realtime_systems"]
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.8), constrained_layout=True)
+    fig.patch.set_facecolor("white")
+
+    # (a) Real ONNX Runtime Micro-Batch Throughput (FP32 vs INT8)
+    ax = axes[0, 0]
+    _style_ax(ax)
+    bs = [r["batch_size"] for r in ort_r["batch_sweep"]]
+    th_fp32 = [r["fp32"]["throughput_crops_per_s"] / 1000.0 for r in ort_r["batch_sweep"]]
+    th_int8 = [r["int8_kl"]["throughput_crops_per_s"] / 1000.0 for r in ort_r["batch_sweep"]]
+    sp = [r["int8_speedup_x"] for r in ort_r["batch_sweep"]]
+    x = np.arange(len(bs))
+    w = 0.36
+    b1 = ax.bar(x - w / 2, th_fp32, w, label="ONNX Runtime FP32 (1.45 MB)", color="#64748B", zorder=3)
+    b2 = ax.bar(x + w / 2, th_int8, w, label="ONNX Runtime INT8 QLinear (0.37 MB, 3.96x)", color="#0D9488", zorder=3)
+    for bar, val, spd in zip(b2, th_int8, sp):
+        ax.text(bar.get_x() + bar.get_width() / 2, val + 5.0, f"{spd:.2f}x", ha="center", va="bottom",
+                fontsize=8.0, fontweight="bold", color="#0F766E")
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"B={b}" for b in bs], fontsize=8.8, fontweight="bold")
+    ax.set_ylabel("Live CPU Throughput (k crops / sec)", fontsize=9.2)
+    ax.set_ylim(0, max(th_int8) * 1.22)
+    ax.set_title(
+        f"(a) Live ONNX Runtime v{ort_r['onnxruntime_version']} FP32 vs INT8 (Err {ort_r['artifacts']['fp32_vs_numpy_max_abs_err']:.1e})",
+        fontsize=9.8, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=8.0, loc="upper left")
+
+    # (b) Real BDD100K 20,030-Frame Crop Replay + INT8 Calibration SQNR inset
+    ax = axes[0, 1]
+    _style_ax(ax)
+    wrep = ort_r["bdd100k_workload_replay"]
+    labels = [r["label"].replace(" (Ours)", "\n(Ours)").replace(" (Dominated)", "\n(Dom.)") for r in wrep]
+    t_fp = [r["ort_fp32_total_s"] for r in wrep]
+    t_q = [r["ort_int8_kl_total_s"] for r in wrep]
+    comb = [r["combined_speedup_vs_full_fp32"] for r in wrep]
+    y = np.arange(len(labels))
+    h = 0.36
+    ax.barh(y - h / 2, t_fp, h, label="ORT FP32 Projection Time (s)", color="#94A3B8", zorder=3)
+    ax.barh(y + h / 2, t_q, h, label="ORT INT8-KL Projection Time (s)", color="#1E3A8A", zorder=3)
+    for yi, vq, spx in zip(y, t_q, comb):
+        ax.text(vq + 0.015, yi + h / 2, f"{vq:.2f}s ({spx:.2f}x)", va="center", fontsize=8.0, fontweight="bold", color="#1E3A8A")
+    ax.set_yticks(y)
+    ax.set_yticklabels(labels, fontsize=8.2)
+    ax.invert_yaxis()
+    ax.set_xlabel("Total CPU Projection Time over 20,030 Real BDD100K Frames (s)", fontsize=9.0)
+    ax.set_xlim(0, max(t_fp) * 1.28)
+    fid = ort_r["reid_fidelity"]
+    ax.set_title(
+        f"(b) BDD100K Selective x INT8 Replay (KL SQNR {fid['int8_kl_ort']['sqnr_db']:.1f} vs MinMax {fid['int8_minmax_ort']['sqnr_db']:.1f} dB)",
+        fontsize=9.5, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=8.0, loc="lower right")
+
+    # (c) 2D Spatial Indexing Empirical Scaling (Log-Log)
+    ax = axes[1, 0]
+    _style_ax(ax)
+    sp_idx = rt_r["spatial_indexing"]
+    ns = [r["n_agents"] for r in sp_idx["rows"]]
+    t_bf = [r["brute_force_ms"] for r in sp_idx["rows"]]
+    t_qt = [r["quadtree_total_ms"] for r in sp_idx["rows"]]
+    t_sh = [r["spatial_hash_total_ms"] for r in sp_idx["rows"]]
+    al = sp_idx["scaling_exponents"]
+    ax.loglog(ns, t_bf, "o-", color="#DC2626", linewidth=2.2, label=f"Brute-Force O(N^2) (alpha={al['brute_force_alpha']:.2f})")
+    ax.loglog(ns, t_qt, "s-", color="#D97706", linewidth=2.2, label=f"2D Quadtree (alpha={al['quadtree_alpha']:.2f}, {sp_idx['max_n_quadtree_speedup_x']:.1f}x)")
+    ax.loglog(ns, t_sh, "^-", color="#0D9488", linewidth=2.4, label=f"Uniform Spatial Hash (alpha={al['spatial_hash_alpha']:.2f}, {sp_idx['max_n_hash_speedup_x']:.1f}x)")
+    ax.set_xlabel("Number of Road Agents N (log scale)", fontsize=9.2)
+    ax.set_ylabel("All-N Radius Query Time (ms, log scale)", fontsize=9.2)
+    ax.set_title("(c) From-Scratch 2D Spatial Indexing (100% Exact Set Equivalence)", fontsize=9.8, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=8.0, loc="upper left")
+
+    # (d) RTOS Periodic Scheduler Under +45% Thermal Spike + Zero-Copy Ring Slab
+    ax = axes[1, 1]
+    _style_ax(ax)
+    pols = rt_r["rtos_scheduling"]["policies"]
+    p_keys = ["fifo_full_reid", "edf_full_reid", "rma_full_reid", "edf_selective_shedding"]
+    p_lbls = ["FIFO\n(Full ReID)", "EDF\n(Full Overload)", "RMA\n(Full ReID)", "EDF + Sel.\nShedding (Ours)"]
+    crit_pct = [pols[k]["critical_timely_pct"] for k in p_keys]
+    tot_pct = [pols[k]["total_timely_pct"] for k in p_keys]
+    xp = np.arange(len(p_keys))
+    bp1 = ax.bar(xp - 0.19, crit_pct, 0.36, label="Hard-Critical Timely (%)", color="#1E3A8A", zorder=3)
+    bp2 = ax.bar(xp + 0.19, tot_pct, 0.36, label="All-Task Timely (%)", color="#0D9488", zorder=3)
+    for bar, v in zip(bp1, crit_pct):
+        ax.text(bar.get_x() + bar.get_width() / 2, v + 0.8, f"{v:.1f}%", ha="center", va="bottom", fontsize=7.8, fontweight="bold")
+    for bar, v in zip(bp2, tot_pct):
+        ax.text(bar.get_x() + bar.get_width() / 2, v + 0.8, f"{v:.1f}%", ha="center", va="bottom", fontsize=7.8)
+    ax.set_xticks(xp)
+    ax.set_xticklabels(p_lbls, fontsize=8.3, fontweight="bold")
+    ax.set_ylim(60, 110)
+    ax.set_ylabel("On-Time Completion Rate (%)", fontsize=9.2)
+    sl = rt_r["zero_copy_slab"]
+    ax.set_title(
+        f"(d) RTOS 5-Task Overload (+45%) & Zero-Copy Slab ({sl['speedup_vs_json_x']:.1f}x / {sl['wire_compression_vs_json_x']:.1f}x vs JSON)",
+        fontsize=9.3, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=8.0, loc="lower right")
+
+    fig.suptitle(
+        "DriveSense-X Pure-CS Edge Systems: Real ONNX Runtime INT8, Spatial Indexing & RTOS EDF/RMA Scheduling",
+        fontsize=12.0, fontweight="bold",
+    )
+    _save_fig(fig, fig_dir, "fig20_onnx_runtime_and_rtos_systems")
+
+
+def _plot_fig21_stereo_sgm_and_surround_bev(report: dict[str, Any], fig_dir: Path) -> None:
+    """Fig 21: Real-Pixel Stereo Census+SGM+LRC Depth & 4-Camera 360 Surround BEV Handover."""
+    st_live = run_stereo_depth_benchmark(seed=19, include_maps=True)
+    sr_live = run_surround_bev_benchmark(num_frames=20, seed=19, include_frames=True)
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.8), constrained_layout=True)
+    fig.patch.set_facecolor("white")
+
+    # (a) Real-Pixel Stereo Visual Comparison: Left RGB + SAD Collapse vs Census+SGM+LRC
+    ax = axes[0, 0]
+    maps = st_live["maps"]
+    left_rgb = maps["left_rgb"]
+    sad_d = np.clip(maps["sad_disparity_px"] / 24.0, 0.0, 1.0)
+    sgm_d = np.clip(maps["sgm_disparity_px"] / 24.0, 0.0, 1.0)
+    cmap = plt.get_cmap("turbo")
+    sad_rgb = (cmap(sad_d)[:, :, :3] * 255).astype(np.uint8)
+    sgm_rgb = (cmap(sgm_d)[:, :, :3] * 255).astype(np.uint8)
+    # Stack 3 horizontal strips: Left Camera, SAD Collapse (Exposure Mismatch), Census+4-Dir SGM+LRC
+    sep = np.full((3, left_rgb.shape[1], 3), 255, dtype=np.uint8)
+    composite = np.vstack((left_rgb, sep, sad_rgb, sep, sgm_rgb))
+    ax.imshow(composite, aspect="auto")
+    h0 = left_rgb.shape[0]
+    ax.text(6, 14, "1. Left Stereo Camera (Urban 9.5–27 m)", color="white", fontsize=8.0, fontweight="bold",
+            bbox=dict(boxstyle="round,pad=0.2", fc="#0F172A", alpha=0.80))
+    ax.text(6, h0 + 18, f"2. SAD 5x5 under Exposure Mismatch (Bad-1px: {st_live['summary']['mismatch_sad_bad1_pct']:.1f}%)",
+            color="#FCA5A5", fontsize=8.0, fontweight="bold", bbox=dict(boxstyle="round,pad=0.2", fc="#0F172A", alpha=0.80))
+    ax.text(6, 2 * h0 + 22, f"3. 5x5 Census + 4-Dir SGM + LRC (Bad-1px: {st_live['summary']['mismatch_sgm_bad1_pct']:.1f}%, {st_live['summary']['sgm_runtime_ms']:.0f} ms)",
+            color="#6EE7B7", fontsize=8.0, fontweight="bold", bbox=dict(boxstyle="round,pad=0.2", fc="#0F172A", alpha=0.80))
+    ax.axis("off")
+    ax.set_title("(a) Real-Pixel Stereo Disparity Under Left-Right Auto-Exposure Mismatch", fontsize=9.8, fontweight="bold", pad=8)
+
+    # (b) Stereo Bad-1px Comparison + Near/Mid/Far Quadratic Depth Scaling
+    ax = axes[0, 1]
+    _style_ax(ax)
+    st_m = report["stereo_depth_perception"]["regimes"]
+    m_keys = ["sad_5x5", "census_box_5x5", "census_sgm_lrc"]
+    m_lbls = ["SAD 5x5", "Census+Box 5x5", "Census+4-Dir\nSGM+LRC (Ours)"]
+    cl_bad = [st_m["clean_calibrated"]["methods"][k]["bad_1px_pct"] for k in m_keys]
+    ms_bad = [st_m["exposure_mismatch"]["methods"][k]["bad_1px_pct"] for k in m_keys]
+    x = np.arange(len(m_keys))
+    w = 0.35
+    ax.bar(x - w / 2, cl_bad, w, label="Clean Calibrated Stereo", color="#64748B", zorder=3)
+    b2 = ax.bar(x + w / 2, ms_bad, w, label="Exposure Mismatch (+24% Gain)", color="#0D9488", zorder=3)
+    for bar, v in zip(b2, ms_bad):
+        ax.text(bar.get_x() + bar.get_width() / 2, v + 1.5, f"{v:.1f}%", ha="center", va="bottom", fontsize=8.3, fontweight="bold")
+    ax.set_xticks(x)
+    ax.set_xticklabels(m_lbls, fontsize=8.8, fontweight="bold")
+    ax.set_ylim(0, 102)
+    ax.set_ylabel("Bad-1.0px Disparity Error (%)", fontsize=9.2)
+    strata = st_m["exposure_mismatch"]["methods"]["census_sgm_lrc"]["depth_strata"]
+    ax.text(
+        0.97, 0.72,
+        f"SGM 3D Depth RMSE (sigma_Z ~ Z^2):\n"
+        f"  Near (<14m): {strata['near_lt14m']['depth_rmse_m']:.2f} m\n"
+        f"  Mid (14-24m): {strata['mid_14_24m']['depth_rmse_m']:.2f} m\n"
+        f"  Far (>24m): {strata['far_gt24m']['depth_rmse_m']:.2f} m",
+        transform=ax.transAxes, ha="right", va="top", fontsize=8.0,
+        bbox=dict(boxstyle="round,pad=0.35", fc="#F8FAFC", ec="#CBD5E1"),
+    )
+    ax.set_title(
+        f"(b) Illumination Invariance (-{report['stereo_depth_perception']['summary']['mismatch_bad1_reduction_pct']:.1f}% Bad-1px vs SAD)",
+        fontsize=9.6, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=8.0, loc="upper right")
+
+    # (c) Real-Pixel 4-Camera 360 Feather-Blended BEV + Global Tracks
+    ax = axes[1, 0]
+    mid_idx = len(sr_live["frames"]) // 2
+    bev_img = sr_live["frames"][mid_idx]["feather_bev"]
+    ax.imshow(bev_img, extent=[15.0, -15.0, -15.0, 15.0])
+    # FOV sector diagonal lines
+    ax.plot([-15, 15], [-15, 15], "--", color="#94A3B8", linewidth=1.0, alpha=0.7)
+    ax.plot([-15, 15], [15, -15], "--", color="#94A3B8", linewidth=1.0, alpha=0.7)
+    ax.add_patch(Rectangle((-0.95, -2.05), 1.9, 4.1, fc="#2563EB", ec="white", lw=1.6, zorder=4))
+    for tr in sr_live["global_tracks"][mid_idx]:
+        xm, ym = tr["xy"]
+        ax.scatter([ym], [xm], s=75, c="#10B981", edgecolors="white", linewidths=1.3, zorder=5)
+        ax.text(ym - 0.8, xm + 0.9, f"G#{tr['tid']}", color="white", fontsize=8.0, fontweight="bold",
+                bbox=dict(boxstyle="round,pad=0.15", fc="#0F172A", alpha=0.75))
+    ax.set_xlim(15.0, -15.0)
+    ax.set_ylim(-15.0, 15.0)
+    ax.set_xlabel("Ego Lateral Y (m, Left Positive)", fontsize=9.0)
+    ax.set_ylabel("Ego Longitudinal X (m, Forward Up)", fontsize=9.0)
+    sr_s = report["surround_bev_multicam"]["summary"]
+    ax.set_title(
+        f"(c) 4-Cam 360 Feather BEV ({sr_s['coverage_360_pct']:.1f}% Cov, -{sr_s['seam_gradient_reduction_pct']:.0f}% Seam Grad)",
+        fontsize=9.6, fontweight="bold", pad=8,
+    )
+
+    # (d) Cross-Camera Handover Tracking Metrics
+    ax = axes[1, 1]
+    _style_ax(ax)
+    tr_b = report["surround_bev_multicam"]["tracking"]
+    pc = tr_b["per_camera_independent"]
+    gl = tr_b["global_360_bev_fusion"]
+    cats = ["Cross-Camera\nID Switches", "Overlap Zone\nDuplicate Tracks", "Unique IDs\nper Agent (x10)", "Global ID\nInconsistency (%)"]
+    v_pc = [pc["id_switches"], pc["overlap_duplicate_tracks"], pc["mean_unique_ids_per_agent"] * 10.0, (1.0 - pc["global_id_consistency"]) * 100.0]
+    v_gl = [gl["id_switches"], gl["overlap_duplicate_tracks"], gl["mean_unique_ids_per_agent"] * 10.0, (1.0 - gl["global_id_consistency"]) * 100.0]
+    xg = np.arange(len(cats))
+    ax.bar(xg - 0.19, v_pc, 0.36, label="Per-Camera 2D Trackers (Baseline)", color="#DC2626", alpha=0.84, zorder=3)
+    ax.bar(xg + 0.19, v_gl, 0.36, label="Global 360 BEV + ReID Fusion (Ours)", color="#0D9488", zorder=3)
+    for i, (vp, vg) in enumerate(zip(v_pc, v_gl)):
+        ax.text(i - 0.19, vp + 1.5, f"{vp:.0f}", ha="center", va="bottom", fontsize=8.2, color="#991B1B")
+        ax.text(i + 0.19, vg + 1.5, f"{vg:.0f}", ha="center", va="bottom", fontsize=8.2, fontweight="bold", color="#0F766E")
+    ax.set_xticks(xg)
+    ax.set_xticklabels(cats, fontsize=8.3, fontweight="bold")
+    ax.set_ylim(0, max(v_pc) * 1.24)
+    ax.set_ylabel("Error / Fragmentation Magnitude (Lower is Better)", fontsize=9.0)
+    ax.set_title(
+        f"(d) Cross-Camera Track Handover (IDSW {pc['id_switches']}->0, Handover {gl['seam_handover_success_rate']*100:.0f}%)",
+        fontsize=9.6, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=8.0, loc="upper left")
+
+    fig.suptitle(
+        "DriveSense-X Multi-View 3D Vision: Real-Pixel Stereo SGM+LRC Depth & 4-Camera 360 Surround BEV Handover",
+        fontsize=12.0, fontweight="bold",
+    )
+    _save_fig(fig, fig_dir, "fig21_stereo_sgm_and_surround_bev")
+
+
+def _plot_fig22_ad_behavior_fsm_mobil_lqr(report: dict[str, Any], fig_dir: Path) -> None:
+    """Fig 22: Hierarchical AD Behavior FSM + IDM + MOBIL + Quintic + DARE LQR Multi-Lane Ablation."""
+    bh = report["ad_behavior_fsm_mobil"]
+    stacks = bh["stacks"]
+    traces = bh["representative_traces"]
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.6), constrained_layout=True)
+    fig.patch.set_facecolor("white")
+
+    # (a) 3-Lane Spatial Trajectories (Quintic MOBIL Overtake + Crosswalk Stop)
+    ax = axes[0, 0]
+    _style_ax(ax)
+    for ly in (-1.75, 1.75):
+        ax.axhline(ly, color="#94A3B8", linestyle="--", linewidth=1.0)
+    for ly in (-5.25, 5.25):
+        ax.axhline(ly, color="#334155", linewidth=1.5)
+    ax.axvspan(225.5, 230.5, color="#FCA5A5", alpha=0.45, label="Occluded Crosswalk (x=228 m)")
+    styles = [
+        ("kf_lane_keep_idm", "Kalman + Lane-Keep IDM (Stuck behind Bus)", "#64748B", "--", 1.8),
+        ("kf_fsm_mobil_lqr", "Kalman + FSM + MOBIL + LQR (Onboard VRU)", "#D97706", "-", 2.1),
+        ("coop_v2i_fsm_mobil_lqr", "Coop V2I + FSM + MOBIL + LQR (Ours)", "#0D9488", "-", 2.6),
+    ]
+    for k, lbl, col, ls, lw in styles:
+        tr = traces[k]
+        ax.plot([p["x"] for p in tr], [p["y"] for p in tr], color=col, linestyle=ls, linewidth=lw, label=lbl, zorder=4)
+    ax.set_xlim(0, 265)
+    ax.set_ylim(-5.6, 5.6)
+    ax.set_xlabel("Longitudinal Position X (m)", fontsize=9.2)
+    ax.set_ylabel("Lateral Position Y (m, 3 Lanes)", fontsize=9.2)
+    ax.set_title("(a) 3-Lane Urban Trajectories (Quintic MOBIL Overtake + Crosswalk)", fontsize=9.8, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=7.8, loc="upper left")
+
+    # (b) Speed & Braking Dynamics over Time
+    ax = axes[0, 1]
+    _style_ax(ax)
+    for k, lbl, col, ls, lw in [
+        ("raw_noisy_reactive", "Raw Noisy + Reactive", "#DC2626", ":", 1.7),
+        ("kf_lane_keep_idm", "KF Lane-Keep IDM", "#64748B", "--", 1.8),
+        ("kf_fsm_mobil_lqr", "KF + FSM + MOBIL", "#D97706", "-", 2.0),
+        ("coop_v2i_fsm_mobil_lqr", "Coop V2I + FSM + MOBIL", "#0D9488", "-", 2.5),
+    ]:
+        tr = traces[k]
+        ax.plot([p["t"] for p in tr], [p["v"] for p in tr], color=col, linestyle=ls, linewidth=lw, label=lbl)
+    ax.set_xlabel("Simulation Time (s)", fontsize=9.2)
+    ax.set_ylabel("Ego Longitudinal Speed (m/s)", fontsize=9.2)
+    ax.set_ylim(-0.5, 16.5)
+    ax.set_title("(b) Closed-Loop Speed Profile (Overtake Gain + Smooth V2I Yield)", fontsize=9.8, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=7.8, loc="upper right")
+
+    # (c) 4-Stack Comfort, Safety & Efficiency Comparison
+    ax = axes[1, 0]
+    _style_ax(ax)
+    s_keys = ["raw_noisy_reactive", "kf_lane_keep_idm", "kf_fsm_mobil_lqr", "coop_v2i_fsm_mobil_lqr"]
+    s_lbls = ["Raw Noisy\nReactive", "KF Lane-Keep\nIDM", "KF + FSM\nMOBIL + LQR", "Coop V2I +\nFSM + MOBIL"]
+    x = np.arange(len(s_keys))
+    spd_v = [stacks[k]["mean_speed_mps"] for k in s_keys]
+    jrk_v = [stacks[k]["rms_jerk_mps3"] for k in s_keys]
+    dec_v = [stacks[k]["peak_decel_mps2"] for k in s_keys]
+    w = 0.26
+    ax.bar(x - w, spd_v, w, label="Mean Speed (m/s, Higher Better)", color="#1E3A8A", zorder=3)
+    ax.bar(x, jrk_v, w, label="RMS Jerk (m/s^3, Lower Better)", color="#DC2626", alpha=0.84, zorder=3)
+    ax.bar(x + w, dec_v, w, label="Peak Decel (m/s^2, Lower Better)", color="#D97706", zorder=3)
+    for i, (vs, vj, vd) in enumerate(zip(spd_v, jrk_v, dec_v)):
+        ax.text(i - w, vs + 0.3, f"{vs:.1f}", ha="center", va="bottom", fontsize=7.5, fontweight="bold", color="#1E3A8A")
+        ax.text(i, vj + 0.3, f"{vj:.1f}", ha="center", va="bottom", fontsize=7.5, color="#991B1B")
+        ax.text(i + w, vd + 0.3, f"{vd:.1f}", ha="center", va="bottom", fontsize=7.5, color="#B45309")
+    ax.set_xticks(x)
+    ax.set_xticklabels(s_lbls, fontsize=8.4, fontweight="bold")
+    ax.set_ylim(0, max(jrk_v) * 1.24)
+    ax.set_ylabel("Metric Value", fontsize=9.2)
+    ax.set_title("(c) 3-Seed Coupled Perception-Behavior-Control Ablation (0 Collisions)", fontsize=9.6, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=7.8, loc="upper right")
+
+    # (d) Behavior FSM State Occupancy Breakdown
+    ax = axes[1, 1]
+    _style_ax(ax)
+    fsm_states = ["LANE_KEEP", "LANE_CHANGE", "YIELD_VRU", "EMERGENCY_BRAKE"]
+    fsm_cols = {"LANE_KEEP": "#64748B", "LANE_CHANGE": "#0D9488", "YIELD_VRU": "#2563EB", "EMERGENCY_BRAKE": "#DC2626"}
+    bottom = np.zeros(len(s_keys))
+    for st_name in fsm_states:
+        vals = np.array([stacks[k]["fsm_state_counts_seed0"].get(st_name, 0) * 0.1 for k in s_keys])
+        ax.bar(x, vals, 0.52, bottom=bottom, label=st_name, color=fsm_cols[st_name], zorder=3)
+        bottom += vals
+    ax.set_xticks(x)
+    ax.set_xticklabels(s_lbls, fontsize=8.4, fontweight="bold")
+    ax.set_ylabel("Time Spent in Behavior State (s)", fontsize=9.2)
+    ax.set_ylim(0, 34)
+    b_sum = bh["summary"]
+    ax.set_title(
+        f"(d) FSM Occupancy (MOBIL +{b_sum['speed_gain_mobil_vs_lanekeep_pct']:.0f}% Speed, V2I 0 Emergency Braking)",
+        fontsize=9.5, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=8.0, loc="upper right", ncol=2)
+
+    fig.suptitle(
+        "DriveSense-X Hierarchical Autonomous Driving: Behavior FSM + IDM + MOBIL + Quintic Spline + DARE LQR",
+        fontsize=12.0, fontweight="bold",
+    )
+    _save_fig(fig, fig_dir, "fig22_ad_behavior_fsm_mobil_lqr")
+
+
+def _plot_fig23_crowded_nms_ciou_focal(report: dict[str, Any], fig_dir: Path) -> None:
+    """Fig 23: Crowded-Occlusion NMS/WBF, Differentiable GIoU/DIoU/CIoU & 1:39 Focal/Prior-Shift."""
+    dl = report["detection_postproc_losses"]
+    nms = dl["crowded_nms"]["methods"]
+    reg = dl["box_regression"]
+    cls = dl["imbalanced_classification"]
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.6), constrained_layout=True)
+    fig.patch.set_facecolor("white")
+
+    # (a) Crowded Pedestrian NMS / WBF Comparison
+    ax = axes[0, 0]
+    _style_ax(ax)
+    n_keys = ["greedy_nms_045", "diou_nms_045", "soft_nms_linear", "soft_nms_gaussian", "weighted_boxes_fusion"]
+    n_lbls = ["Greedy\nNMS", "DIoU\nNMS", "Linear\nSoft-NMS", "Gaussian\nSoft-NMS", "WBF\n(Fusion)"]
+    x = np.arange(len(n_keys))
+    w = 0.26
+    ap50 = [nms[k]["ap50"] * 100.0 for k in n_keys]
+    ap75 = [nms[k]["ap75"] * 100.0 for k in n_keys]
+    crec = [nms[k]["crowded_pair_recall_50"] * 100.0 for k in n_keys]
+    ax.bar(x - w, ap50, w, label="AP@0.50 (%)", color="#1E3A8A", zorder=3)
+    ax.bar(x, ap75, w, label="AP@0.75 (%)", color="#0D9488", zorder=3)
+    ax.bar(x + w, crec, w, label="Crowded-Pair Recall (%)", color="#D97706", zorder=3)
+    for i, (v75, vcr) in enumerate(zip(ap75, crec)):
+        ax.text(i, v75 + 1.0, f"{v75:.1f}", ha="center", va="bottom", fontsize=7.6, fontweight="bold", color="#0F766E")
+        ax.text(i + w, vcr + 1.0, f"{vcr:.1f}", ha="center", va="bottom", fontsize=7.6, color="#B45309")
+    ax.set_xticks(x)
+    ax.set_xticklabels(n_lbls, fontsize=8.4, fontweight="bold")
+    ax.set_ylim(55, 112)
+    ax.set_ylabel("Detection Metric (%)", fontsize=9.2)
+    ax.set_title("(a) Crowded Crosswalk Occlusion Post-Processing (40 Dense Frames)", fontsize=9.8, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=8.0, loc="upper left", ncol=2)
+
+    # (b) Exact-Gradient Box Loss Optimization Curves
+    ax = axes[0, 1]
+    _style_ax(ax)
+    curves = reg["iou_curves_stride8"]
+    steps_x = [8 * i for i in range(len(curves["ciou"]))]
+    c_styles = [
+        ("iou", "Plain IoU (Vanishes on Non-Overlap!)", "#DC2626", "--", 2.0),
+        ("giou", "GIoU Loss", "#D97706", "-.", 2.0),
+        ("diou", "DIoU Loss", "#2563EB", "-", 2.1),
+        ("ciou", "CIoU Loss (Aspect-Aware)", "#0D9488", "-", 2.6),
+        ("l1", "Normalized Smooth-L1", "#64748B", ":", 1.8),
+    ]
+    for k, lbl, col, ls, lw in c_styles:
+        ax.plot(steps_x, curves[k], color=col, linestyle=ls, linewidth=lw, label=lbl)
+    ax.set_xlabel("Adam Optimization Step", fontsize=9.2)
+    ax.set_ylabel("Mean IoU across 50 Road Anchors (35% Non-Overlap)", fontsize=9.0)
+    ax.set_ylim(0, 1.05)
+    ax.set_title("(b) Differentiable Box Regression Convergence (Grad Err < 1e-10)", fontsize=9.6, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=7.8, loc="lower right")
+
+    # (c) Non-Overlap Anchor Recovery & Convergence Speed
+    ax = axes[1, 0]
+    _style_ax(ax)
+    r_keys = ["iou", "giou", "diou", "ciou", "l1"]
+    r_lbls = ["IoU", "GIoU", "DIoU", "CIoU", "Smooth-L1"]
+    non_ov = [reg["methods"][k]["non_overlap_final_iou"] for k in r_keys]
+    st85 = [reg["methods"][k]["mean_steps_to_085"] for k in r_keys]
+    xr = np.arange(len(r_keys))
+    bars = ax.bar(xr, non_ov, 0.52, color=["#DC2626", "#D97706", "#2563EB", "#0D9488", "#64748B"], zorder=3)
+    for bar, v, stp in zip(bars, non_ov, st85):
+        ax.text(bar.get_x() + bar.get_width() / 2, v + 0.03, f"IoU={v:.3f}\n({stp:.1f} stp)",
+                ha="center", va="bottom", fontsize=8.0, fontweight="bold")
+    ax.set_xticks(xr)
+    ax.set_xticklabels(r_lbls, fontsize=8.8, fontweight="bold")
+    ax.set_ylim(0, 1.22)
+    ax.set_ylabel("Final Mean IoU on Zero-Overlap Anchors", fontsize=9.2)
+    ax.set_title("(c) Zero-Overlap Distant Anchor Recovery & Steps to IoU >= 0.85", fontsize=9.6, fontweight="bold", pad=8)
+
+    # (d) 1:39 Imbalanced Classification: ECE Calibration & F1 Rescue
+    ax = axes[1, 1]
+    _style_ax(ax)
+    c_keys = ["standard_bce", "weighted_bce_raw", "weighted_bce_prior_corrected", "focal_loss_gamma2"]
+    c_lbls = ["Standard\nBCE", "Weighted-BCE\nRaw", "Weighted-BCE\nPrior-Corr.", "Focal Loss\n(gamma=2)"]
+    f1s = [cls["methods"][k]["f1_at_05"] for k in c_keys]
+    prs = [cls["methods"][k]["pr_auc"] for k in c_keys]
+    eces = [cls["methods"][k]["ece"] * 10.0 for k in c_keys]  # scaled x10 for visual clarity
+    xc = np.arange(len(c_keys))
+    ax.bar(xc - 0.25, prs, 0.24, label="PR-AUC (Higher Better)", color="#1E3A8A", zorder=3)
+    ax.bar(xc, f1s, 0.24, label="F1@0.5 (Higher Better)", color="#0D9488", zorder=3)
+    ax.bar(xc + 0.25, eces, 0.24, label="10x ECE Calibration Error (Lower Better)", color="#DC2626", alpha=0.84, zorder=3)
+    for i, (vf, ve) in enumerate(zip(f1s, eces)):
+        ax.text(i, vf + 0.02, f"{vf:.2f}", ha="center", va="bottom", fontsize=7.6, fontweight="bold", color="#0F766E")
+        ax.text(i + 0.25, ve + 0.02, f"{ve/10:.3f}", ha="center", va="bottom", fontsize=7.5, color="#991B1B")
+    ax.set_xticks(xc)
+    ax.set_xticklabels(c_lbls, fontsize=8.4, fontweight="bold")
+    ax.set_ylim(0, 0.96)
+    ax.set_ylabel("Score / Scaled Calibration Error", fontsize=9.2)
+    ax.set_title(
+        f"(d) 1:39 Imbalance: Prior-Shift Cuts ECE -{dl['summary']['prior_shift_ece_reduction_pct']:.1f}% (Focal Grad {cls['focal_grad_check_max_err']:.1e})",
+        fontsize=9.3, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=7.8, loc="upper right")
+
+    fig.suptitle(
+        "DriveSense-X Detection Core: Crowded-Occlusion NMS/WBF, Exact-Gradient CIoU & Imbalanced Focal/Prior-Shift",
+        fontsize=12.0, fontweight="bold",
+    )
+    _save_fig(fig, fig_dir, "fig23_crowded_nms_ciou_focal")
+
+
+def _plot_fig24_amcl_localization_and_mppi_planner(report: dict[str, Any], fig_dir: Path) -> None:
+    """Fig 24: KLD-Adaptive Augmented AMCL Kidnapped Recovery & Vectorized MPPI Rollout Avoidance."""
+    amcl = report["amcl_localization"]
+    mppi = report["mppi_planner"]
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.6), constrained_layout=True)
+    fig.patch.set_facecolor("white")
+
+    # (a) AMCL Pose Error Under Kidnapped-Robot Teleport Fault (t=34)
+    ax = axes[0, 0]
+    _style_ax(ax)
+    tr_kid = amcl["representative_traces"]["kidnapped"]
+    steps = tr_kid["kld_augmented_amcl"]["steps"]
+    k_step = amcl["kidnapped_robot"]["kidnap_step"]
+    ax.plot(steps, tr_kid["systematic_sir_fixed"]["pos_err_m"], color="#DC2626", linestyle="--", linewidth=2.1,
+            label=f"Fixed Systematic SIR (N=400, Recovery {amcl['summary']['kidnap_fixed_sir_recovery_rate']*100:.0f}%)")
+    ax.plot(steps, tr_kid["kld_augmented_amcl"]["pos_err_m"], color="#0D9488", linewidth=2.5,
+            label=f"KLD-Adaptive Augmented AMCL (Recovery {amcl['summary']['kidnap_augmented_amcl_recovery_rate']*100:.0f}%)")
+    ax.axvline(k_step, color="#D97706", linestyle=":", linewidth=1.8, label=f"Kidnap Fault (+7.2m, -2.2m at t={k_step})")
+    ax.set_xlabel("Time Step (0.25 s / step)", fontsize=9.2)
+    ax.set_ylabel("Localization Position Error (m)", fontsize=9.2)
+    ax.set_ylim(-0.4, max(tr_kid["systematic_sir_fixed"]["pos_err_m"]) * 1.12)
+    ax.set_title("(a) Kidnapped-Robot Fault Recovery (Augmented-MCL vs Fixed SIR)", fontsize=9.8, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=7.9, loc="upper left")
+
+    # (b) Fox KLD-Sampling Dynamic Particle Adaptation (Standard vs Kidnapped)
+    ax = axes[0, 1]
+    _style_ax(ax)
+    tr_std = amcl["representative_traces"]["standard"]
+    ax.axhline(400, color="#64748B", linestyle="--", linewidth=1.6, label="Fixed-N SIR Budget (N = 400)")
+    ax.plot(steps, tr_std["kld_augmented_amcl"]["particle_count"], color="#1E3A8A", linewidth=2.2,
+            label=f"KLD-AMCL Standard (Mean {amcl['standard_corridor']['kld_augmented_amcl']['mean_particles']:.0f}, -{amcl['summary']['kld_particle_reduction_pct']:.1f}%)")
+    ax.plot(steps, tr_kid["kld_augmented_amcl"]["particle_count"], color="#0D9488", linewidth=2.2, alpha=0.85,
+            label="KLD-AMCL Kidnapped (Auto-Expands at t=34 -> Re-Shrinks!)")
+    ax.axvline(k_step, color="#D97706", linestyle=":", linewidth=1.6)
+    ax.set_xlabel("Time Step (0.25 s / step)", fontsize=9.2)
+    ax.set_ylabel("Active Particle Count N(t)", fontsize=9.2)
+    ax.set_ylim(0, 980)
+    ax.set_title(
+        f"(b) Fox KLD-Sampling Adaptation ({amcl['summary']['kld_cpu_speedup_x']:.2f}x Faster, {amcl['summary']['kld_mean_step_ms']:.2f} ms/step)",
+        fontsize=9.6, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=7.8, loc="upper right")
+
+    # (c) Vectorized MPPI K=256 Rollout Fan & Optimal Avoidance Trajectory
+    ax = axes[1, 0]
+    _style_ax(ax)
+    fan = mppi["rollout_fan_snapshot"]
+    tr_ws = mppi["representative_traces"]["mppi_warm_start"]
+    tr_gr = mppi["representative_traces"]["greedy_best_of_k"]
+    for ly in (-3.55, 3.55):
+        ax.axhline(ly, color="#334155", linewidth=1.5)
+    ax.axhline(0.0, color="#94A3B8", linestyle="--", linewidth=1.0)
+    if fan:
+        for sm in fan["samples"]:
+            xs_s = [p[0] for p in sm["xy"]]
+            ys_s = [p[1] for p in sm["xy"]]
+            w_s = float(sm["weight"])
+            ax.plot(xs_s, ys_s, color="#2563EB" if w_s > 0.02 else "#94A3B8",
+                    alpha=min(0.8, 0.16 + w_s * 3.0), linewidth=1.0 if w_s > 0.02 else 0.7, zorder=2)
+        for ob in fan["obstacles"]:
+            rect = Rectangle(
+                (ob["x"] - ob["hl"], ob["y"] - ob["hw"]),
+                2.0 * ob["hl"], 2.0 * ob["hw"],
+                facecolor="#F59E0B" if "cyclist" not in ob["id"] else "#DC2626",
+                edgecolor="#1E293B", alpha=0.82, zorder=4,
+            )
+            ax.add_patch(rect)
+            ax.text(ob["x"], ob["y"] + ob["hw"] + 0.28, ob["id"].replace("_", " "),
+                    ha="center", va="bottom", fontsize=7.5, fontweight="bold", color="#1E293B")
+    ax.plot([p["x"] for p in tr_gr], [p["y"] for p in tr_gr], color="#DC2626", linestyle=":", linewidth=1.7, label="Greedy Best-of-K (Chattering)")
+    ax.plot([p["x"] for p in tr_ws], [p["y"] for p in tr_ws], color="#0D9488", linewidth=2.5, label="Warm-Start MPPI (0 Collisions)", zorder=5)
+    if fan:
+        ax.plot([p[0] for p in fan["optimal_xy"]], [p[1] for p in fan["optimal_xy"]],
+                color="#1E3A8A", linewidth=2.8, label="MPPI Snapshot Horizon (t=1.6s)", zorder=6)
+    ax.set_xlim(0, 120)
+    ax.set_ylim(-4.2, 4.4)
+    ax.set_xlabel("Longitudinal Position X (m)", fontsize=9.2)
+    ax.set_ylabel("Lateral Position Y (m)", fontsize=9.2)
+    ax.set_title("(c) Vectorized MPPI K=256 Rollout Fan & 3-Hazard Slalom", fontsize=9.8, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=7.7, loc="upper left")
+
+    # (d) MPPI vs Baselines Control Smoothness & Vectorized K-Scaling Frequency
+    ax = axes[1, 1]
+    _style_ax(ax)
+    pl = mppi["planners"]
+    p_keys = ["greedy_best_of_k", "mppi_cold_start", "mppi_warm_start"]
+    p_lbls = ["Greedy Best-of-K\n(No Averaging)", "MPPI Cold-Start\n(u_nom = 0)", "MPPI Warm-Start\n(Ours, K=256)"]
+    xp = np.arange(len(p_keys))
+    sr_v = [pl[k]["steer_rate_rms_radps"] for k in p_keys]
+    jk_v = [pl[k]["long_jerk_rms_mps3"] / 10.0 for k in p_keys]  # scaled /10 to share axis cleanly
+    cl_v = [pl[k]["min_clearance_m"] for k in p_keys]
+    w = 0.25
+    ax.bar(xp - w, sr_v, w, label="Steer Rate RMS (rad/s, Lower Better)", color="#DC2626", alpha=0.86, zorder=3)
+    ax.bar(xp, jk_v, w, label="Long. Jerk RMS / 10 (m/s^3, Lower Better)", color="#D97706", zorder=3)
+    ax.bar(xp + w, cl_v, w, label="Min Obstacle Clearance (m, Higher Better)", color="#0D9488", zorder=3)
+    for i, (vs, vj, vc) in enumerate(zip(sr_v, jk_v, cl_v)):
+        ax.text(i - w, vs + 0.05, f"{vs:.2f}", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#991B1B")
+        ax.text(i, vj + 0.05, f"{vj*10:.1f}", ha="center", va="bottom", fontsize=7.8, color="#B45309")
+        ax.text(i + w, vc + 0.05, f"{vc:.2f}m", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#0F766E")
+    ax.set_xticks(xp)
+    ax.set_xticklabels(p_lbls, fontsize=8.4, fontweight="bold")
+    ax.set_ylim(0, max(sr_v) * 1.26)
+    ax.set_ylabel("Smoothness Cost / Clearance (m)", fontsize=9.2)
+    ms = mppi["summary"]
+    ax.set_title(
+        f"(d) MPPI Cuts Steer Rate -{ms['steer_rate_reduction_vs_greedy_pct']:.0f}% & Jerk -{ms['long_jerk_reduction_vs_greedy_pct']:.0f}% ({ms['mppi_warm_solve_hz']:.0f} Hz CPU)",
+        fontsize=9.4, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=7.8, loc="upper right")
+
+    fig.suptitle(
+        "DriveSense-X Probabilistic Robotics: KLD-Adaptive Augmented AMCL & Vectorized Information-Theoretic MPPI",
+        fontsize=12.0, fontweight="bold",
+    )
+    _save_fig(fig, fig_dir, "fig24_amcl_localization_and_mppi_planner")
+
+
+def _plot_fig25_mot_metrics_sensitivity_and_bdd(report: dict[str, Any], fig_dir: Path) -> None:
+    """Fig 25: Exact From-Scratch HOTA/CLEAR/IDF1 Sensitivity Proofs & Real BDD100K Triangulation."""
+    mv = report["mot_metrics_verifier"]
+    sc = mv["scenarios"]
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.6), constrained_layout=True)
+    fig.patch.set_facecolor("white")
+
+    # (a) Controlled 6-Regime Sensitivity Comparison
+    ax = axes[0, 0]
+    _style_ax(ax)
+    s_keys = [
+        "perfect_oracle", "fn_dropout_25pct", "fp_ghosts_25pct",
+        "single_mid_id_swap", "frequent_fragmentation", "box_loc_jitter",
+    ]
+    s_lbls = ["Perfect\nOracle", "25% FN\nDropout", "25% FP\nGhosts", "1x Mid\nID Swap", "Freq.\nFrag.", "Box Loc.\nJitter"]
+    x = np.arange(len(s_keys))
+    w = 0.20
+    for off, mk, col in [
+        (-1.5 * w, "HOTA", "#0D9488"),
+        (-0.5 * w, "AssA", "#2563EB"),
+        (0.5 * w, "MOTA", "#DC2626"),
+        (1.5 * w, "IDF1", "#D97706"),
+    ]:
+        vals = [sc[k][mk] for k in s_keys]
+        ax.bar(x + off, vals, w, label=mk, color=col, zorder=3)
+    ax.set_xticks(x)
+    ax.set_xticklabels(s_lbls, fontsize=8.3, fontweight="bold")
+    ax.set_ylim(0, 1.18)
+    ax.set_ylabel("Metric Score (0 to 1)", fontsize=9.2)
+    ax.set_title("(a) Failure-Mode Sensitivity: MOTA Blind to 1x Swap & Box Jitter!", fontsize=9.7, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=8.0, loc="upper right", ncol=4)
+
+    # (b) Multi-Threshold HOTA(alpha) Curves across alpha = 0.05..0.95
+    ax = axes[0, 1]
+    _style_ax(ax)
+    alphas = sc["perfect_oracle"]["alphas"]
+    styles = [
+        ("perfect_oracle", "Perfect Oracle (1.000)", "#0F172A", ":", 1.8),
+        ("single_mid_id_swap", "1x Mid ID Swap (HOTA 0.884)", "#2563EB", "-", 2.2),
+        ("fp_ghosts_25pct", "25% FP Ghosts (HOTA 0.866)", "#7C3AED", "--", 2.0),
+        ("fn_dropout_25pct", "25% FN Dropout (HOTA 0.724)", "#D97706", "-.", 2.0),
+        ("box_loc_jitter", "Box Loc. Jitter (MOTA=1.0, HOTA=0.582!)", "#DC2626", "-", 2.5),
+        ("frequent_fragmentation", "Freq. Frag. (DetA=1.0, HOTA=0.354)", "#0D9488", "-", 2.2),
+    ]
+    for k, lbl, col, ls, lw in styles:
+        ax.plot(alphas, sc[k]["hota_alpha_curve"], color=col, linestyle=ls, linewidth=lw, label=lbl)
+    ax.axvline(0.50, color="#64748B", linestyle=":", linewidth=1.2)
+    ax.set_xlabel("Localization IoU Threshold alpha (19 Official Thresholds)", fontsize=9.2)
+    ax.set_ylabel("HOTA(alpha) = sqrt(DetA(alpha) * AssA(alpha))", fontsize=9.0)
+    ax.set_ylim(-0.04, 1.08)
+    ax.set_title("(b) Multi-Threshold HOTA(alpha) Localization Profile (Why alpha=0.5 Fails)", fontsize=9.5, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=7.6, loc="lower left")
+
+    # (c) Real BDD100K Phase 0B Official TrackEval Geometric Factorization Check
+    ax = axes[1, 0]
+    _style_ax(ax)
+    bdd = mv["real_bdd100k_triangulation"]
+    groups = ["HUMAN (VRU)\nReal BDD100K Dev", "VEHICLE\nReal BDD100K Dev"]
+    g_keys = ["human_heuristic_full", "vehicle_heuristic_full"]
+    xg = np.arange(len(groups))
+    for off, mk, lbl, col in [
+        (-0.27, "DetA", "DetA (Detection)", "#DC2626"),
+        (-0.09, "AssA", "AssA (Association)", "#2563EB"),
+        (0.09, "HOTA", "Official HOTA", "#0D9488"),
+        (0.27, "sqrt_DetA_AssA", "sqrt(DetA * AssA)", "#1E3A8A"),
+    ]:
+        vals = [bdd[k][mk] for k in g_keys]
+        bars = ax.bar(xg + off, vals, 0.17, label=lbl, color=col, zorder=3)
+        for b, v in zip(bars, vals):
+            ax.text(b.get_x() + b.get_width() / 2, v + 0.008, f"{v:.3f}", ha="center", va="bottom", fontsize=7.6, fontweight="bold")
+    ax.set_xticks(xg)
+    ax.set_xticklabels(groups, fontsize=9.0, fontweight="bold")
+    ax.set_ylim(0, 0.45)
+    ax.set_ylabel("Official TrackEval Score", fontsize=9.2)
+    ax.set_title("(c) Real BDD100K Factorization: DetA < AssA Confirms Detector Ceiling", fontsize=9.6, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=7.8, loc="upper left", ncol=2)
+
+    # (d) Metric Penalty Sensitivity (Percentage-Point Drop vs Perfect Oracle)
+    ax = axes[1, 1]
+    _style_ax(ax)
+    d_keys = ["fn_dropout_25pct", "fp_ghosts_25pct", "single_mid_id_swap", "frequent_fragmentation", "box_loc_jitter"]
+    d_lbls = ["25% FN", "25% FP", "1x ID Swap", "Freq. Frag.", "Box Jitter"]
+    xd = np.arange(len(d_keys))
+    drop_mota = [(1.0 - sc[k]["MOTA"]) * 100.0 for k in d_keys]
+    drop_idf1 = [(1.0 - sc[k]["IDF1"]) * 100.0 for k in d_keys]
+    drop_hota = [(1.0 - sc[k]["HOTA"]) * 100.0 for k in d_keys]
+    wd = 0.25
+    ax.bar(xd - wd, drop_mota, wd, label="MOTA Drop (pp)", color="#DC2626", alpha=0.85, zorder=3)
+    ax.bar(xd, drop_idf1, wd, label="IDF1 Drop (pp)", color="#D97706", zorder=3)
+    ax.bar(xd + wd, drop_hota, wd, label="HOTA Drop (pp)", color="#0D9488", zorder=3)
+    for i, (vm, vi, vh) in enumerate(zip(drop_mota, drop_idf1, drop_hota)):
+        ax.text(i - wd, vm + 1.5, f"{vm:.1f}", ha="center", va="bottom", fontsize=7.4, color="#991B1B")
+        ax.text(i + wd, vh + 1.5, f"{vh:.1f}", ha="center", va="bottom", fontsize=7.4, fontweight="bold", color="#0F766E")
+    ax.set_xticks(xd)
+    ax.set_xticklabels(d_lbls, fontsize=8.6, fontweight="bold")
+    ax.set_ylim(0, 102)
+    ax.set_ylabel("Penalty Magnitude vs Oracle (pp)", fontsize=9.2)
+    ax.set_title("(d) Metric Responsiveness: HOTA Detects All 5 Orthogonal Failure Modes", fontsize=9.5, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=8.0, loc="upper left")
+
+    fig.suptitle(
+        "DriveSense-X Tracking Evaluation Science: Exact HOTA / CLEAR / IDF1 Verifier & Failure-Mode Proofs",
+        fontsize=12.0, fontweight="bold",
+    )
+    _save_fig(fig, fig_dir, "fig25_mot_metrics_sensitivity_and_bdd")
+
+
+def _plot_fig26_bev_transformer_and_spline_qp(report: dict[str, Any], fig_dir: Path) -> None:
+    """Fig 26: Multi-View BEV 3D-PE Cross-Attention vs LSS/IPM & Piecewise-Jerk Corridor QP + Kamm Velocity."""
+    bt = report["bev_transformer_lift"]
+    sq = report["spline_qp_trajectory"]
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.6), constrained_layout=True)
+    fig.patch.set_facecolor("white")
+
+    # (a) Multi-View BEV Perception: Nominal vs +/-2.5 deg Pitch Bump Robustness
+    ax = axes[0, 0]
+    _style_ax(ax)
+    m_keys = ["flat_ipm_z0", "lss_frustum_splat", "bevformer_3d_cross_attn"]
+    m_lbls = ["Flat IPM\n(Z = 0 Ground)", "Lift-Splat-Shoot\n(Depth Frustum)", "BEVFormer 3D-PE\nCross-Attn (Ours)"]
+    x = np.arange(len(m_keys))
+    w = 0.25
+    nom_iou = [bt["methods"][k]["nominal"]["bev_iou"] * 100.0 for k in m_keys]
+    pit_iou = [bt["methods"][k]["pitch_bump_2p5deg"]["bev_iou"] * 100.0 for k in m_keys]
+    nom_f1 = [bt["methods"][k]["nominal"]["bev_f1"] * 100.0 for k in m_keys]
+    ax.bar(x - w, nom_iou, w, label="Nominal BEV IoU (%)", color="#1E3A8A", zorder=3)
+    ax.bar(x, pit_iou, w, label="+-2.5 deg Pitch Bump IoU (%)", color="#0D9488", zorder=3)
+    ax.bar(x + w, nom_f1, w, label="Nominal BEV F1 (%)", color="#D97706", zorder=3)
+    for i, (vn, vp, vf) in enumerate(zip(nom_iou, pit_iou, nom_f1)):
+        ax.text(i - w, vn + 1.2, f"{vn:.1f}", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#1E3A8A")
+        ax.text(i, vp + 1.2, f"{vp:.1f}", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#0F766E")
+        ax.text(i + w, vf + 1.2, f"{vf:.1f}", ha="center", va="bottom", fontsize=7.8, color="#B45309")
+    ax.set_xticks(x)
+    ax.set_xticklabels(m_lbls, fontsize=8.5, fontweight="bold")
+    ax.set_ylim(0, max(nom_f1) * 1.28)
+    ax.set_ylabel("BEV Occupancy Metric (%)", fontsize=9.2)
+    ax.set_title(
+        f"(a) Multi-View BEV Lifting (Grad Err {bt['analytical_grad_check_max_err']:.1e}, {bt['summary']['bevformer_infer_ms']:.2f} ms/f)",
+        fontsize=9.5, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=7.8, loc="upper left")
+
+    # (b) BEVFormer Training Convergence & Inference Latency Comparison
+    ax = axes[0, 1]
+    _style_ax(ax)
+    lc = bt["training_loss_curve"]
+    ep = np.arange(1, len(lc) + 1)
+    ax.plot(ep, lc, color="#0D9488", linewidth=2.4, label="3D-PE BEV Cross-Attention Adam Loss")
+    ax.fill_between(ep, lc, min(lc) * 0.92, color="#0D9488", alpha=0.12)
+    ax.set_xlabel("Training Epoch (32 Multi-Camera 3D Urban Scenes)", fontsize=9.2)
+    ax.set_ylabel("Weighted BCE Occupancy Loss", fontsize=9.2)
+    ax.set_title(
+        f"(b) End-to-End Differentiable Training (IoU +{bt['summary']['bevformer_vs_ipm_nominal_iou_gain_pp']:.1f} pp vs IPM)",
+        fontsize=9.5, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=8.0, loc="upper right")
+
+    # (c) Apollo Piecewise-Jerk Corridor QP (Cholesky-ADMM) Lateral Path vs Obstacle Bounds
+    ax = axes[1, 0]
+    _style_ax(ax)
+    pr = sq["profiles"]
+    ss = pr["s"]
+    ax.fill_between(ss, pr["l_min"], pr["l_max"], color="#DBEAFE", alpha=0.65, label="Feasible Obstacle Corridor [l_min, l_max]")
+    ax.plot(ss, pr["l_min"], color="#475569", linewidth=1.1)
+    ax.plot(ss, pr["l_max"], color="#475569", linewidth=1.1)
+    ax.plot(ss, pr["l_poly"], color="#D97706", linestyle="--", linewidth=1.6, label="Corridor Midpoint Polyline (Sharp Kinks)")
+    ax.plot(ss, pr["l_unc"], color="#DC2626", linestyle=":", linewidth=2.0,
+            label=f"Unconstrained Smooth QP ({sq['summary']['unconstrained_corridor_violations']} Bound Violations!)")
+    ax.plot(ss, pr["l_qp"], color="#0D9488", linewidth=2.6,
+            label=f"Piecewise-Jerk QP ADMM (0 Violations, KKT {sq['summary']['qp_kkt_stationarity_err']:.1e})")
+    ax.set_xlabel("Longitudinal Arc-Length s (m)", fontsize=9.2)
+    ax.set_ylabel("Lateral Offset l (m)", fontsize=9.2)
+    ax.set_ylim(-3.7, 3.8)
+    ax.set_title(
+        f"(c) Banded Cholesky-ADMM Corridor QP (Curvature -{sq['summary']['peak_curvature_reduction_vs_poly_pct']:.0f}%, Jerk -{sq['summary']['rms_jerk_reduction_vs_poly_pct']:.0f}%)",
+        fontsize=9.4, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=7.5, loc="lower left")
+
+    # (d) Exact Two-Pass Analytical Kamm Friction-Circle Velocity Profile
+    ax = axes[1, 1]
+    _style_ax(ax)
+    ax.plot(ss, pr["v_poly"], color="#D97706", linestyle="--", linewidth=2.0,
+            label=f"Polyline + Kamm DP (Mean {sq['summary']['poly_dp_mean_speed_mps']:.2f} m/s)")
+    ax.plot(ss, pr["v_qp"], color="#0D9488", linewidth=2.5,
+            label=f"Piecewise-Jerk QP + Kamm DP (Mean {sq['summary']['qp_mean_speed_mps']:.2f} m/s, +{sq['summary']['speed_gain_vs_poly_dp_pct']:.0f}%)")
+    ax2 = ax.twinx()
+    ax2.plot(ss, pr["a_lat_qp"], color="#2563EB", linestyle="-.", linewidth=1.6, label="QP Lateral Accel |a_lat| (<= 2.6 m/s^2)")
+    ax2.axhline(2.6, color="#DC2626", linestyle=":", linewidth=1.2, label="Friction Limit a_lat_max = 2.6 m/s^2")
+    ax2.set_ylabel("Lateral Acceleration (m/s^2)", fontsize=9.0, color="#1E3A8A")
+    ax2.set_ylim(0, 4.2)
+    ax2.spines["top"].set_visible(False)
+    ax.set_xlabel("Longitudinal Arc-Length s (m)", fontsize=9.2)
+    ax.set_ylabel("Optimal Speed Profile v(s) (m/s)", fontsize=9.2)
+    ax.set_ylim(0, 19.2)
+    ax.set_title(
+        f"(d) Analytical Kamm Friction-Circle DP (0 Violations vs {sq['summary']['const_v_lat_violations']} Const-V, {sq['summary']['total_solve_ms']:.1f} ms)",
+        fontsize=9.3, fontweight="bold", pad=8,
+    )
+    h1, l1 = ax.get_legend_handles_labels()
+    h2, l2 = ax2.get_legend_handles_labels()
+    ax.legend(h1 + h2, l1 + l2, frameon=True, fontsize=7.4, loc="upper right", ncol=2)
+
+    fig.suptitle(
+        "DriveSense-X Deep 3D Vision & Production Trajectory Optimization: BEV Cross-Attention & Piecewise-Jerk QP",
+        fontsize=12.0, fontweight="bold",
+    )
+    _save_fig(fig, fig_dir, "fig26_bev_transformer_and_spline_qp")
+
+
+def _plot_fig27_distributed_consensus_and_byzantine(report: dict[str, Any], fig_dir: Path) -> None:
+    """Fig 27: Distributed V2X Spectral Consensus, Cyclic Covariance Intersection & Byzantine Spoof Defense."""
+    dc = report["distributed_consensus"]
+    sp = dc["spectral_convergence"]
+    cl = dc["clean_cyclic_network"]
+    at = dc["byzantine_attack_network"]
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.6), constrained_layout=True)
+    fig.patch.set_facecolor("white")
+
+    # (a) Spectral Graph Convergence vs Fiedler Eigenvalue lambda_2(L)
+    ax = axes[0, 0]
+    _style_ax(ax)
+    rds = np.arange(len(sp["chain_path"]["disagreement_curve"]))
+    for k, lbl, col, ls in [
+        ("chain_path", f"Chain Path (Fiedler lambda2 = {sp['chain_path']['fiedler_lambda2']:.2f}, 16 rds)", "#DC2626", "--"),
+        ("cyclic_urban_mesh", f"Cyclic Urban V2X Mesh (lambda2 = {sp['cyclic_urban_mesh']['fiedler_lambda2']:.2f}, 4 rds)", "#2563EB", "-"),
+        ("dense_cluster", f"Dense Intersection Cluster (lambda2 = {sp['dense_cluster']['fiedler_lambda2']:.2f}, 3 rds)", "#0D9488", "-."),
+    ]:
+        ax.semilogy(rds, np.maximum(1e-5, sp[k]["disagreement_curve"]), color=col, linestyle=ls, linewidth=2.3, label=lbl)
+    ax.axhline(0.10, color="#D97706", linestyle=":", linewidth=1.4, label="10 cm Consensus Threshold")
+    ax.set_xlabel("Synchronous V2X Gossip Round", fontsize=9.2)
+    ax.set_ylabel("Network Disagreement RMSE (m, Log Scale)", fontsize=9.2)
+    ax.set_title("(a) Graph Laplacian Spectral Convergence vs Fiedler Connectivity", fontsize=9.6, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=7.8, loc="upper right")
+
+    # (b) Clean Cyclic V2X Network: Naive Double-Counting Overconfidence vs CI Consistency
+    ax = axes[0, 1]
+    _style_ax(ax)
+    m_keys = ["naive_kalman_cyclic", "standard_ci", "byzantine_resilient_ci"]
+    m_lbls = ["Naive Kalman\n(Cyclic Double-Count)", "Standard CI\n(Julier-Uhlmann)", "Byzantine-Resilient\nCI (Ours)"]
+    x = np.arange(len(m_keys))
+    cov_cl = [cl[k]["cov_95_consistency_pct"] for k in m_keys]
+    cov_at = [at[k]["cov_95_consistency_pct"] for k in m_keys]
+    ax.bar(x - 0.19, cov_cl, 0.36, label="Clean Cyclic Network (95% Consistency %)", color="#1E3A8A", zorder=3)
+    ax.bar(x + 0.19, cov_at, 0.36, label="Under Byzantine Hub Attack (95% Consistency %)", color="#0D9488", zorder=3)
+    ax.axhline(95.0, color="#D97706", linestyle="--", linewidth=1.4, label="Nominal 95% Chi2 Consistency Target")
+    for i, (vc, va) in enumerate(zip(cov_cl, cov_at)):
+        ax.text(i - 0.19, vc + 2.0, f"{vc:.0f}%", ha="center", va="bottom", fontsize=8.2, fontweight="bold", color="#1E3A8A")
+        ax.text(i + 0.19, va + 2.0, f"{va:.0f}%", ha="center", va="bottom", fontsize=8.2, fontweight="bold", color="#0F766E")
+    ax.set_xticks(x)
+    ax.set_xticklabels(m_lbls, fontsize=8.5, fontweight="bold")
+    ax.set_ylim(0, 142)
+    ax.set_ylabel("Empirical 95% Chi2 NEES Consistency (%)", fontsize=9.2)
+    ax.set_title("(b) Cyclic Covariance Consistency: Naive Overconfidence (0%) vs CI (98-100%)", fontsize=9.4, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=7.6, loc="upper left")
+
+    # (c) Position RMSE Under 1 Spoofed Byzantine Hub (+9.5m, -5.2m, False Tiny Cov)
+    ax = axes[1, 0]
+    _style_ax(ax)
+    rm_cl = [cl[k]["mean_rmse_m"] for k in m_keys]
+    rm_at = [at[k]["mean_rmse_m"] for k in m_keys]
+    ax.bar(x - 0.19, rm_cl, 0.36, label="Clean Network RMSE (m)", color="#64748B", zorder=3)
+    ax.bar(x + 0.19, rm_at, 0.36, label="Byzantine Hub Attack RMSE (m)", color="#DC2626", alpha=0.86, zorder=3)
+    for i, (vc, va) in enumerate(zip(rm_cl, rm_at)):
+        ax.text(i - 0.19, vc + 0.2, f"{vc:.2f}m", ha="center", va="bottom", fontsize=8.0, color="#334155")
+        ax.text(i + 0.19, va + 0.2, f"{va:.2f}m", ha="center", va="bottom", fontsize=8.2, fontweight="bold",
+                color="#0F766E" if i == 2 else "#991B1B")
+    ax.set_xticks(x)
+    ax.set_xticklabels(m_lbls, fontsize=8.5, fontweight="bold")
+    ax.set_ylim(0, max(rm_at) * 1.24)
+    ax.set_ylabel("Honest-Agent Consensus Position RMSE (m)", fontsize=9.2)
+    ax.set_title(
+        f"(c) Byzantine Spoof Defense: RMSE -{dc['summary']['attack_rmse_reduction_vs_std_ci_pct']:.1f}% ({dc['summary']['byzantine_detection_recall_pct']:.0f}% Detection)",
+        fontsize=9.5, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=8.0, loc="upper right")
+
+    # (d) Log-Scale Mean NEES Explosion Comparison (Ideal <= 2.0, Chi2 95% = 5.99)
+    ax = axes[1, 1]
+    _style_ax(ax)
+    nees_cl = [max(0.1, cl[k]["mean_nees"]) for k in m_keys]
+    nees_at = [max(0.1, at[k]["mean_nees"]) for k in m_keys]
+    ax.bar(x - 0.19, nees_cl, 0.36, label="Clean Network NEES (Log)", color="#1E3A8A", zorder=3)
+    ax.bar(x + 0.19, nees_at, 0.36, label="Byzantine Attack NEES (Log)", color="#D97706", zorder=3)
+    ax.set_yscale("log")
+    ax.axhline(5.9915, color="#0D9488", linestyle="--", linewidth=1.6, label="95% Chi2_2 Bound (5.99, Conservative <= 2.0)")
+    for i, (vc, va) in enumerate(zip(nees_cl, nees_at)):
+        ax.text(i - 0.19, vc * 1.35, f"{vc:.1f}" if vc < 100 else f"{vc:.0e}", ha="center", va="bottom", fontsize=7.6)
+        ax.text(i + 0.19, va * 1.35, f"{va:.2f}" if va < 100 else f"{va:.0e}", ha="center", va="bottom", fontsize=7.6, fontweight="bold")
+    ax.set_xticks(x)
+    ax.set_xticklabels(m_lbls, fontsize=8.5, fontweight="bold")
+    ax.set_ylim(0.1, max(nees_at) * 20.0)
+    ax.set_ylabel("Mean NEES (Log Scale, Lower <= 2 Conservative)", fontsize=9.0)
+    ax.set_title("(d) Covariance Overconfidence Proof (10^5-10^7x NEES Explosion Eliminated)", fontsize=9.4, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=7.6, loc="upper right")
+
+    fig.suptitle(
+        "DriveSense-X Distributed Systems & V2X Security: Graph Laplacian, Covariance Intersection & Byzantine Defense",
+        fontsize=12.0, fontweight="bold",
+    )
+    _save_fig(fig, fig_dir, "fig27_distributed_consensus_and_byzantine")
+
+
+def _plot_fig28_vio_ood_and_arch_roofline(report: dict[str, Any], fig_dir: Path) -> None:
+    """Fig 28: Forster IMU Preintegration VIO, Deep Ensemble OOD/Conformal & Systems Architecture Roofline."""
+    vio = report["imu_preintegration_vio"]
+    ood = report["ood_uncertainty_calibration"]
+    sysr = report["systems_memory_roofline"]
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.6), constrained_layout=True)
+    fig.patch.set_facecolor("white")
+
+    # (a) Forster IMU Preintegration VIO Bridging a 2.0 s Tunnel Camera Blackout
+    ax = axes[0, 0]
+    _style_ax(ax)
+    tr = vio["traces"]
+    ts = tr["t_s"]
+    blk = vio["dataset_spec"]["camera_blackout_s"]
+    ax.axvspan(blk[0], blk[1], color="#FCA5A5", alpha=0.40, label=f"2.0 s Tunnel Camera Blackout ({blk[0]}..{blk[1]} s)")
+    ax.plot(ts, tr["err_vo_m"], color="#DC2626", linestyle="--", linewidth=2.0,
+            label=f"Vision-Only VO (Blackout RMSE {vio['summary']['vo_blackout_rmse_m']:.2f} m)")
+    ax.plot(ts, tr["err_vio_nobias_m"], color="#D97706", linestyle="-.", linewidth=2.0,
+            label=f"Preintegrated VIO No-Bias ({vio['summary']['vio_nobias_blackout_rmse_m']:.2f} m)")
+    ax.plot(ts, tr["err_vio_full_m"], color="#0D9488", linewidth=2.6,
+            label=f"Forster Preintegrated VIO + Bias Est. ({vio['summary']['vio_full_blackout_rmse_m']:.3f} m)")
+    ax.set_xlabel("Time (s)", fontsize=9.2)
+    ax.set_ylabel("Localization Position Error (m)", fontsize=9.2)
+    ax.set_ylim(-0.3, max(tr["err_vo_m"]) * 1.18)
+    ax.set_title(
+        f"(a) Forster IMU Preintegration VIO (Jac Err {vio['summary']['max_bias_jacobian_err']:.1e}, O(1) {vio['summary']['o1_bias_update_speedup_x']:.0f}x)",
+        fontsize=9.3, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=7.6, loc="upper left")
+
+    # (b) Deep Ensemble Aleatoric vs Epistemic Uncertainty Decomposition Across Shifts
+    ax = axes[0, 1]
+    _style_ax(ax)
+    dec = ood["uncertainty_decomposition"]
+    d_keys = ["clean_id", "fog_shift", "unseen_ood_hazard"]
+    d_lbls = ["Clean ID\nRoad Objects", "Adverse Weather\n(Fog / Blur Shift)", "Unseen OOD\nRoad Hazards"]
+    xd = np.arange(len(d_keys))
+    alea = np.array([dec[k]["aleatoric"] for k in d_keys])
+    epis = np.array([dec[k]["epistemic_mi"] for k in d_keys])
+    ax.bar(xd, alea, 0.48, label="Aleatoric Uncertainty E[H(p_m)] (Data Noise)", color="#2563EB", zorder=3)
+    ax.bar(xd, epis, 0.48, bottom=alea, label="Epistemic Mutual Information (Model Disagreement)", color="#DC2626", alpha=0.88, zorder=3)
+    for i, (va, ve) in enumerate(zip(alea, epis)):
+        ax.text(i, va + ve + 0.03, f"MI={ve:.3f}\nTot={va+ve:.2f}", ha="center", va="bottom", fontsize=8.0, fontweight="bold")
+    ax.set_xticks(xd)
+    ax.set_xticklabels(d_lbls, fontsize=8.5, fontweight="bold")
+    ax.set_ylim(0, float(np.max(alea + epis)) * 1.32)
+    ax.set_ylabel("Predictive Entropy (nats)", fontsize=9.2)
+    ax.set_title(
+        f"(b) Deep Ensemble Decomposition (MI OOD AUROC {ood['summary']['epistemic_mi_ood_auroc']:.4f}, FPR@95 {ood['summary']['best_ood_fpr95']*100:.0f}%)",
+        fontsize=9.3, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=7.7, loc="upper left")
+
+    # (c) Calibration & OOD AUROC Comparison (Single Raw vs Temp-Scaled vs Deep Ensemble)
+    ax = axes[1, 0]
+    _style_ax(ax)
+    cal = ood["calibration"]
+    od = ood["ood_detection"]
+    c_lbls = ["Single Raw\nSoftmax", "Single +\nTemp Scale", "5-Member\nEnsemble (Ours)"]
+    xc = np.arange(3)
+    id_ece = [cal["single_raw_softmax"]["clean_id"]["ece"] * 100.0,
+              cal["single_temp_scaled"]["clean_id"]["ece"] * 100.0,
+              cal["deep_ensemble_temp_scaled"]["clean_id"]["ece"] * 100.0]
+    fog_ece = [cal["single_raw_softmax"]["fog_shift"]["ece"] * 100.0,
+               cal["single_temp_scaled"]["fog_shift"]["ece"] * 100.0,
+               cal["deep_ensemble_temp_scaled"]["fog_shift"]["ece"] * 100.0]
+    ood_auc = [od["single_msp"]["auroc"] * 100.0,
+               od["single_energy"]["auroc"] * 100.0,
+               od["ensemble_epistemic_mi"]["auroc"] * 100.0]
+    w = 0.25
+    ax.bar(xc - w, id_ece, w, label="Clean ID ECE (%, Lower Better)", color="#1E3A8A", zorder=3)
+    ax.bar(xc, fog_ece, w, label="Fog Shift ECE (%, Lower Better)", color="#D97706", zorder=3)
+    ax.bar(xc + w, ood_auc, w, label="OOD AUROC (%, Higher Better)", color="#0D9488", zorder=3)
+    for i, (ve, vf, va) in enumerate(zip(id_ece, fog_ece, ood_auc)):
+        ax.text(i - w, ve + 1.5, f"{ve:.1f}", ha="center", va="bottom", fontsize=7.6, color="#1E3A8A")
+        ax.text(i, vf + 1.5, f"{vf:.1f}", ha="center", va="bottom", fontsize=7.6, color="#B45309")
+        ax.text(i + w, va + 1.5, f"{va:.1f}%", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#0F766E")
+    ax.set_xticks(xc)
+    ax.set_xticklabels(c_lbls, fontsize=8.5, fontweight="bold")
+    ax.set_ylim(0, 122)
+    ax.set_ylabel("Calibration Error / OOD AUROC (%)", fontsize=9.2)
+    ax.set_title(
+        f"(c) Trustworthy Perception: ECE -{ood['summary']['id_ece_reduction_pct']:.0f}%, Conformal Cov {ood['summary']['conformal_id_coverage']*100:.1f}%",
+        fontsize=9.4, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=7.6, loc="upper left")
+
+    # (d) Computer Architecture Roofline: GEMM Hierarchy + AoS->SoA SIMD & Embedded Ledger
+    ax = axes[1, 1]
+    _style_ax(ax)
+    sw = sysr["gemm_hierarchy"]["sweep"]
+    ais = [r["arithmetic_intensity_flop_per_byte"] for r in sw]
+    tiled_g = [r["tiled_gflops"] for r in sw]
+    blas_g = [r["blas_gflops"] for r in sw]
+    ax.plot(ais, tiled_g, "o--", color="#D97706", linewidth=2.0, markersize=6, label="Explicit L1-Tiled NumPy GEMM")
+    ax.plot(ais, blas_g, "s-", color="#0D9488", linewidth=2.5, markersize=7, label="Native BLAS / AVX2 SIMD GEMM")
+    for ai, bg in zip(ais, blas_g):
+        ax.annotate(f"{bg:.0f} GF/s", (ai, bg), textcoords="offset points", xytext=(0, 8),
+                    ha="center", fontsize=8.0, fontweight="bold", color="#0F766E")
+    ax.set_xlabel("Arithmetic Intensity (FLOP / Byte, Matrix N = 64..512)", fontsize=9.2)
+    ax.set_ylabel("Measured CPU Throughput (GFLOP/s)", fontsize=9.2)
+    ax.set_ylim(0, max(blas_g) * 1.28)
+    s_sum = sysr["summary"]
+    ax.set_title(
+        f"(d) Arch Roofline: SoA {s_sum['soa_speedup_vs_python_aos_x']:.0f}x vs AoS, SPSC 0-Tear, Orin Nano {s_sum['orin_nano_e2e_ms']:.1f}ms",
+        fontsize=9.2, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=7.8, loc="upper left")
+
+    fig.suptitle(
+        "DriveSense-X Capstone CS Pillars: Forster IMU-VIO, Deep Ensemble OOD/Conformal & Computer Architecture Roofline",
+        fontsize=11.8, fontweight="bold",
+    )
+    _save_fig(fig, fig_dir, "fig28_vio_ood_and_arch_roofline")
+
+
+def _plot_fig29_fault_injection_resilience(report: dict[str, Any], fig_dir: Path) -> None:
+    """Fig 29: 7-Fault AD Dependability Probes, Compound-Fault Mission Resilience & CTMC MTTUF."""
+    fr = report["fault_injection_resilience"]
+    fmat = fr["fault_matrix"]
+    regs = fr["regimes"]
+    ctmc = fr["ctmc_models"]
+    tb = fr["sample_triple_fault_trace"]
+    s = fr["summary"]
+
+    fig, axes = plt.subplots(2, 2, figsize=(13.4, 8.8), constrained_layout=True)
+    fig.patch.set_facecolor("white")
+
+    # (a) 7-Fault Subsystem Normalized Resilience Score (Baseline vs DriveSense-X)
+    ax = axes[0, 0]
+    _style_ax(ax)
+    short_names = [
+        "Pitch Bump\n(BEVFormer)",
+        "Stereo Shift\n(Census-SGM)",
+        "Tunnel 2.0s\n(Forster VIO)",
+        "Kidnap +7.2m\n(KLD-AMCL)",
+        "Byzantine V2X\n(GeoMed+CI)",
+        "Unknown OOD\n(Ensemble MI)",
+        "RTOS +45%\n(EDF Shed)",
+    ]
+    # Compute normalized baseline score on [0, 1] scale matching each domain's resilience_score
+    base_norm = [
+        min(1.0, max(0.0, fmat[0]["baseline_value"] / max(fmat[0]["resilient_value"] / max(fmat[0]["resilience_score"], 1e-6), 1e-6))),
+        max(0.0, 1.0 - fmat[1]["baseline_value"] / 100.0),
+        max(0.0, 1.0 - min(1.0, fmat[2]["baseline_value"] / 7.0)),
+        fmat[3]["baseline_value"] / 100.0,
+        max(0.0, 1.0 - min(1.0, fmat[4]["baseline_value"] / 11.0)),
+        fmat[5]["baseline_value"],
+        max(0.0, 1.0 - min(1.0, fmat[6]["baseline_value"] / 60.0)),
+    ]
+    ds_norm = [row["resilience_score"] for row in fmat]
+    y_pos = np.arange(len(short_names))
+    ax.barh(y_pos + 0.19, [v * 100.0 for v in base_norm], 0.35, color="#DC2626", alpha=0.82, label="Unprotected Baseline", zorder=3)
+    ax.barh(y_pos - 0.19, [v * 100.0 for v in ds_norm], 0.35, color="#0D9488", label="DriveSense-X Self-Healing", zorder=3)
+    for yi, (vb, vd) in enumerate(zip(base_norm, ds_norm)):
+        ax.text(vd * 100.0 + 1.5, yi - 0.19, f"{vd * 100.0:.1f}%", va="center", ha="left", fontsize=7.8, fontweight="bold", color="#0F766E")
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels(short_names, fontsize=8.0, fontweight="bold")
+    ax.set_ylim(7.55, -0.55)
+    ax.set_xlim(0, 118)
+    ax.set_xlabel("Normalized Subsystem Resilience Score (%)", fontsize=9.0)
+    ax.set_title(f"(a) 7-Domain Real Fault-Injection Probes ({s['fault_sla_passed']}/{s['fault_domains_tested']} SLA PASS)", fontsize=9.6, fontweight="bold", pad=8)
+    ax.legend(frameon=True, fontsize=7.9, loc="lower right", ncol=2)
+
+    # (b) Escalating Compound-Fault Safe Survival vs Mission Completion Across 4 Regimes
+    ax = axes[0, 1]
+    _style_ax(ax)
+    r_keys = ["single_fault", "dual_simultaneous", "triple_compound", "adversarial_storm"]
+    r_lbls = ["Single\nFault", "Dual\nSimult.", "Triple\nCompound", "Adversarial\nStorm (4x)"]
+    x = np.arange(len(r_keys))
+    base_comp = [regs[k]["stacks"]["unprotected_baseline"]["mission_completion_rate_pct"] for k in r_keys]
+    stat_surv = [regs[k]["stacks"]["static_rule_fallback"]["safe_survival_rate_pct"] for k in r_keys]
+    stat_comp = [regs[k]["stacks"]["static_rule_fallback"]["mission_completion_rate_pct"] for k in r_keys]
+    ds_comp = [regs[k]["stacks"]["drivesense_resilient_stack"]["mission_completion_rate_pct"] for k in r_keys]
+
+    w = 0.20
+    ax.bar(x - 1.5 * w, base_comp, w, color="#DC2626", label="Unprotected Baseline (Complete)", zorder=3)
+    ax.bar(x - 0.5 * w, stat_surv, w, color="#F59E0B", alpha=0.55, hatch="//", edgecolor="#B45309", label="Static MRM Rule (Safe Survival)", zorder=3)
+    ax.bar(x + 0.5 * w, stat_comp, w, color="#D97706", label="Static MRM Rule (Mission Complete)", zorder=3)
+    ax.bar(x + 1.5 * w, ds_comp, w, color="#0D9488", label="DriveSense-X Resilient (Surv. & Comp.)", zorder=3)
+    for xi, (vb, vds) in enumerate(zip(base_comp, ds_comp)):
+        ax.text(xi + 1.5 * w, vds + 2.2, f"{vds:.0f}%", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#0F766E")
+        ax.text(xi - 1.5 * w, vb + 2.2, f"{vb:.0f}%", ha="center", va="bottom", fontsize=7.4, color="#991B1B")
+    ax.set_xticks(x)
+    ax.set_xticklabels(r_lbls, fontsize=8.4, fontweight="bold")
+    ax.set_ylim(0, 126)
+    ax.set_ylabel("Mission Rate across 24 Trials/Regime (%)", fontsize=9.0)
+    ax.set_title(
+        f"(b) Compound-Fault Stress (DriveSense-X +{s['survival_gain_vs_baseline_pp']:.1f} pp vs Base, +{s['completion_gain_vs_static_pp']:.1f} pp vs Static)",
+        fontsize=9.1, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=7.4, loc="upper right", ncol=2)
+
+    # (c) Live Triple-Compound Mission Lateral Excursion |ey(t)| Trace (20.0 s)
+    ax = axes[1, 0]
+    _style_ax(ax)
+    ts = [p["t_s"] for p in tb["drivesense_resilient_stack"]]
+    ey_base = [p["abs_ey_m"] for p in tb["unprotected_baseline"]]
+    ey_stat = [p["abs_ey_m"] for p in tb["static_rule_fallback"]]
+    ey_ds = [p["abs_ey_m"] for p in tb["drivesense_resilient_stack"]]
+    win_meta = [
+        ("#EF4444", "Tunnel\nBlackout", 4.35, 4.24),
+        ("#D97706", "Byzantine\nV2X", 7.65, 4.24),
+        ("#7C3AED", "Unknown\nOOD Hazard", 11.8, 3.05),
+    ]
+    for idx, win in enumerate(tb.get("windows", [])):
+        col, lbl, lx, ly = win_meta[idx % len(win_meta)]
+        ax.axvspan(win["start"] * 0.1, win["end"] * 0.1, color=col, alpha=0.11, zorder=1)
+        ax.text(
+            lx,
+            ly,
+            lbl,
+            ha="center", va="top", fontsize=7.4, fontweight="bold", color=col,
+        )
+    ax.axhline(1.25, color="#BE123C", linestyle="--", linewidth=1.4, label="Lane Departure Limit (1.25 m)", zorder=2)
+    ax.plot(ts, ey_base, color="#DC2626", linewidth=2.0, label="Unprotected Baseline (UNSAFE_FAILURE)", zorder=3)
+    ax.plot(ts, ey_stat, color="#D97706", linestyle="-.", linewidth=1.9, label="Static Watchdog (Delayed MRM Failure)", zorder=3)
+    ax.plot(ts, ey_ds, color="#0D9488", linewidth=2.6, label="DriveSense-X Self-Healing (Max 0.10 m)", zorder=4)
+    ax.set_xlabel("Mission Time t (s)", fontsize=9.2)
+    ax.set_ylabel("Physical Lateral Lane Excursion |ey(t)| (m)", fontsize=9.0)
+    ax.set_xlim(0, 20.0)
+    ax.set_ylim(-0.08, 4.40)
+    ax.set_title(
+        f"(c) Live Triple-Compound Fault Episode (Peak |ey| Cut -{s['peak_lateral_err_reduction_pct']:.1f}%)",
+        fontsize=9.4, fontweight="bold", pad=8,
+    )
+    ax.legend(frameon=True, fontsize=7.5, loc="upper right")
+
+    # (d) Analytical Continuous-Time Markov Chain (CTMC) MTTUF (log scale) & Operational Availability
+    ax = axes[1, 1]
+    _style_ax(ax)
+    c_keys = ["unprotected_baseline", "static_rule_fallback", "drivesense_resilient_stack"]
+    c_lbls = ["Unprotected\nBaseline", "Static MRM\nWatchdog", "DriveSense-X\nSelf-Healing"]
+    mttufs = [ctmc[k]["mttuf_hours"] for k in c_keys]
+    avails = [ctmc[k]["operational_availability_pct"] for k in c_keys]
+    xc = np.arange(len(c_keys))
+    bars = ax.bar(xc, mttufs, 0.48, color=["#DC2626", "#D97706", "#0D9488"], zorder=3)
+    ax.set_yscale("log")
+    ax.set_ylim(0.4, max(mttufs) * 3.8)
+    for bar, mh, av in zip(bars, mttufs, avails):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            mh * 1.28,
+            f"MTTUF = {mh:.1f} hr\nAvail = {av:.2f}%",
+            ha="center", va="bottom", fontsize=8.1, fontweight="bold", color="#0F172A",
+        )
+    ax.set_xticks(xc)
+    ax.set_xticklabels(c_lbls, fontsize=8.8, fontweight="bold")
+    ax.set_ylabel("Mean Time To Unsafe Failure — MTTUF (hours, log)", fontsize=8.8)
+    ax.set_title(
+        f"(d) Exact CTMC Dependability ({s['ctmc_mttuf_gain_x']:.1f}x MTTUF, ||pi Q|| = {s['ctmc_max_kolmogorov_err']:.1e})",
+        fontsize=9.3, fontweight="bold", pad=8,
+    )
+
+    fig.suptitle(
+        "DriveSense-X End-to-End Dependability: 7-Fault Injection Probes, Compound-Fault Stress & Exact CTMC Reliability",
+        fontsize=11.8, fontweight="bold",
+    )
+    _save_fig(fig, fig_dir, "fig29_fault_injection_resilience")
+
+
 def main() -> None:
     t0 = time.perf_counter()
     fig_dir = REPO_ROOT / "docs/paper/figures"
@@ -1276,33 +2406,67 @@ def main() -> None:
         print(f"[1-5/7] Loading existing verified report -> {report_path}")
         report = json.loads(report_path.read_text(encoding="utf-8"))
         # Always ensure latest vertical-depth sections are present
-        if "--refresh-vertical" in sys.argv or "ipm_lane_perception" not in report:
-            print("[1b/7] Computing vertical-depth CS engines (BDD100K deep/failure, 4-regime MOT, Pixel CMC, IPM Lanes, BEV Grid, CTRA EKF/UKF, A*+LQR, CPU Kernels)...")
+        if "--refresh-vertical" in sys.argv or "systems_memory_roofline" not in report:
+            print("[1b/7] Computing vertical-depth & Sprint-3 CS engines (15 modules: ONNX Runtime, Stereo SGM, Surround 360 BEV, AMCL, MPPI, MOT Verifier, BEV Transformer, Spline QP, Distributed Byzantine CI, Forster IMU-VIO, Deep Ensemble OOD/Conformal, Architecture Roofline, Behavior FSM/MOBIL, RTOS/SpatialHash, Crowded NMS/CIoU/Focal)...")
             report["bdd100k_failure_diagnostics"] = run_bdd_failure_diagnostics(REPO_ROOT)
             report["bdd100k_deep_diagnostics"] = run_bdd_deep_diagnostics(REPO_ROOT)
+            report["detection_postproc_losses"] = run_detection_postproc_benchmark(seed=19)
+            report["mot_metrics_verifier"] = run_mot_metrics_verifier_benchmark(seed=19)
+            report["bev_transformer_lift"] = run_bev_transformer_lift_benchmark(seed=19)
+            report["ood_uncertainty_calibration"] = run_ood_uncertainty_benchmark(seed=19)
             report["tracker_stress_ablation"] = run_tracker_stress_ablation(n_frames=45, seed=42)
             report["ctra_ekf_sensor_fusion"] = run_ctra_ekf_sensor_fusion_benchmark(n_steps=120, seed=42)
             report["camera_lidar_fusion"] = run_camera_lidar_fusion_benchmark(n_frames=5, seed=42)
+            report["stereo_depth_perception"] = run_stereo_depth_benchmark(seed=19)
+            report["surround_bev_multicam"] = run_surround_bev_benchmark(num_frames=35, seed=19)
+            report["amcl_localization"] = run_amcl_localization_benchmark(seeds=(7, 19, 42))
+            report["distributed_consensus"] = run_distributed_consensus_benchmark(num_trials=50, seed=19)
+            report["imu_preintegration_vio"] = run_imu_preintegration_vio_benchmark(seed=19)
             report["visual_pixel_cmc"] = run_visual_cmc_benchmark(n_frames=16, seed=42)
             report["ipm_lane_perception"] = run_ipm_lane_perception_benchmark(n_frames=12, seed=42)
             report["bev_occupancy_grid"] = run_bev_occupancy_grid_benchmark(n_steps=20, seed=42, include_snapshots=False)
             report["edge_runtime_profiler"] = run_edge_runtime_profiler(REPO_ROOT)
+            report["onnx_edge_runtime"] = run_onnx_edge_runtime_benchmark(seed=19, repo_root=REPO_ROOT)
+            report["realtime_systems"] = run_realtime_systems_benchmark(seed=19)
+            report["systems_memory_roofline"] = run_systems_memory_roofline_benchmark(seed=19)
             report["cpu_systems_kernels"] = run_cpu_systems_kernel_benchmark(seed=42)
             report["lateral_path_tracking"] = benchmark_lateral_path_tracking(cruise_speed_mps=13.0, seed=42)
             report["grid_astar_navigation"] = run_grid_astar_navigation_benchmark(seed=42)
+            report["ad_behavior_fsm_mobil"] = run_behavior_idm_mobil_benchmark(seeds=(19, 31, 47))
+            report["mppi_planner"] = run_mppi_planner_benchmark(seeds=(7, 19, 42))
+            report["spline_qp_trajectory"] = run_spline_qp_trajectory_benchmark()
+            report["fault_injection_resilience"] = run_fault_injection_resilience_benchmark(
+                seed=19, n_trials=24, precomputed_subsystems=report
+            )
             report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
             print(f"Updated canonical core report -> {report_path} ({report_path.stat().st_size // 1024} KB)")
+        elif "fault_injection_resilience" not in report:
+            print("[1c/7] Computing end-to-end 7-fault dependability & compound-fault CTMC stress benchmark...")
+            report["fault_injection_resilience"] = run_fault_injection_resilience_benchmark(
+                seed=19, n_trials=24, precomputed_subsystems=report
+            )
+            report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+            print(f"Appended fault_injection_resilience -> {report_path} ({report_path.stat().st_size // 1024} KB)")
     else:
-        print("[1/7] Auditing real RTX A6000 BDD100K Phase 0B evidence, deep diagnostics & tracker stress...")
+        print("[1/7] Auditing real RTX A6000 BDD100K Phase 0B evidence, deep diagnostics, detection losses & tracker stress...")
         bdd_ev = run_bdd_real_evidence_audit(REPO_ROOT)
         bdd_fail = run_bdd_failure_diagnostics(REPO_ROOT)
         bdd_deep = run_bdd_deep_diagnostics(REPO_ROOT)
+        det_losses = run_detection_postproc_benchmark(seed=19)
+        mot_ver = run_mot_metrics_verifier_benchmark(seed=19)
+        bev_tf = run_bev_transformer_lift_benchmark(seed=19)
+        ood_unc = run_ood_uncertainty_benchmark(seed=19)
         tracker_abl = run_tracker_stress_ablation(n_frames=45, seed=42)
         ctra_ekf = run_ctra_ekf_sensor_fusion_benchmark(n_steps=120, seed=42)
 
-        print("[2/7] Running classical 3D perception, Camera-LiDAR fusion, Pixel CMC, IPM Lanes, BEV Grid & SLAM...")
+        print("[2/7] Running classical 3D perception, Stereo SGM, 360 Surround BEV, Camera-LiDAR fusion, Pixel CMC, IPM Lanes, BEV Grid & SLAM...")
         lidar3d = run_lidar_3d_detection_benchmark(n_frames=6, seed=42)
         cam_lidar = run_camera_lidar_fusion_benchmark(n_frames=5, seed=42)
+        stereo_depth = run_stereo_depth_benchmark(seed=19)
+        surround_bev = run_surround_bev_benchmark(num_frames=35, seed=19)
+        amcl_loc = run_amcl_localization_benchmark(seeds=(7, 19, 42))
+        dist_cons = run_distributed_consensus_benchmark(num_trials=50, seed=19)
+        imu_vio = run_imu_preintegration_vio_benchmark(seed=19)
         vis_cmc = run_visual_cmc_benchmark(n_frames=16, seed=42)
         ipm_lanes = run_ipm_lane_perception_benchmark(n_frames=12, seed=42)
         bev_occ = run_bev_occupancy_grid_benchmark(n_steps=20, seed=42, include_snapshots=False)
@@ -1313,15 +2477,18 @@ def main() -> None:
         pose_slam = benchmark_pose_graph_slam_loop_closure(seeds=(19, 31, 47))
         icp2d = benchmark_lidar_bev_icp_odometry(seeds=(19, 31, 47))
 
-        print("[3/7] Running real-time edge systems (VFF-RLS+PI, Async Ring, KL INT8, Roofline, Compiler, CPU Kernels)...")
+        print("[3/7] Running real-time edge systems (ONNX Runtime, RTOS/SpatialHash, VFF-RLS+PI, Async Ring, KL INT8, Roofline, Compiler, CPU Kernels)...")
         dl_ctrl = benchmark_deadline_controllers_multiseed(seeds=(19, 31, 47, 61, 73), deadline_ms=33.3, thermal_shift_ms=10.5)
         async_pipe = benchmark_async_realtime_pipeline(n_frames=50, seed=42)
         quant_rf = benchmark_edge_quantization_and_roofline()
         edge_prof = run_edge_runtime_profiler(REPO_ROOT)
+        onnx_rt = run_onnx_edge_runtime_benchmark(seed=19, repo_root=REPO_ROOT)
+        rtos_sys = run_realtime_systems_benchmark(seed=19)
+        sys_roof = run_systems_memory_roofline_benchmark(seed=19)
         cpu_kern = run_cpu_systems_kernel_benchmark(seed=42)
         compiler = run_tensor_compiler_fusion_benchmark()
 
-        print("[4/7] Running motion forecasting, classical planning & control (IMM, Social Attn, Hybrid A*, Frenet, NMPC, LQR, Grid A*+LQR)...")
+        print("[4/7] Running motion forecasting, behavior FSM/MOBIL, classical planning & control...")
         imm_fc = benchmark_maneuver_forecasting(seed=42)
         social_fc = benchmark_social_attention_transformer(seed=19)
         hybrid_astar = benchmark_hybrid_astar_curbside_dropoff()
@@ -1329,6 +2496,9 @@ def main() -> None:
         nmpc = benchmark_bicycle_nmpc_2d_avoidance()
         path_track = benchmark_lateral_path_tracking(cruise_speed_mps=13.0, seed=42)
         grid_nav = run_grid_astar_navigation_benchmark(seed=42)
+        ad_behavior = run_behavior_idm_mobil_benchmark(seeds=(19, 31, 47))
+        mppi_plan = run_mppi_planner_benchmark(seeds=(7, 19, 42))
+        spline_qp = run_spline_qp_trajectory_benchmark()
 
         print("[5/7] Running intuitive smart-transport bridge (V2I Fusion, Signal Control, Arterial, 5-Layer E2E)...")
         v2i_bw = run_zero_oracle_bandwidth_benchmark(seeds=(19, 31, 47))
@@ -1343,10 +2513,19 @@ def main() -> None:
             "bdd100k_real_evidence": bdd_ev,
             "bdd100k_failure_diagnostics": bdd_fail,
             "bdd100k_deep_diagnostics": bdd_deep,
+            "detection_postproc_losses": det_losses,
+            "mot_metrics_verifier": mot_ver,
+            "bev_transformer_lift": bev_tf,
+            "ood_uncertainty_calibration": ood_unc,
             "tracker_stress_ablation": tracker_abl,
             "ctra_ekf_sensor_fusion": ctra_ekf,
             "lidar_3d_detection": lidar3d,
             "camera_lidar_fusion": cam_lidar,
+            "stereo_depth_perception": stereo_depth,
+            "surround_bev_multicam": surround_bev,
+            "amcl_localization": amcl_loc,
+            "distributed_consensus": dist_cons,
+            "imu_preintegration_vio": imu_vio,
             "visual_pixel_cmc": vis_cmc,
             "ipm_lane_perception": ipm_lanes,
             "bev_occupancy_grid": bev_occ,
@@ -1360,6 +2539,9 @@ def main() -> None:
             "async_realtime_pipeline": async_pipe,
             "edge_quantization_roofline": quant_rf,
             "edge_runtime_profiler": edge_prof,
+            "onnx_edge_runtime": onnx_rt,
+            "realtime_systems": rtos_sys,
+            "systems_memory_roofline": sys_roof,
             "cpu_systems_kernels": cpu_kern,
             "tensor_compiler_fusion": compiler,
             "imm_probabilistic_forecasting": imm_fc,
@@ -1369,6 +2551,9 @@ def main() -> None:
             "bicycle_nmpc_avoidance": nmpc,
             "lateral_path_tracking": path_track,
             "grid_astar_navigation": grid_nav,
+            "ad_behavior_fsm_mobil": ad_behavior,
+            "mppi_planner": mppi_plan,
+            "spline_qp_trajectory": spline_qp,
             "zero_oracle_cooperative_mot": v2i_bw["summary"] if isinstance(v2i_bw, dict) else v2i_bw,
             "multi_rsu_handoff": multi_rsu,
             "adaptive_signal_control": sig_ctrl["summary"],
@@ -1379,11 +2564,14 @@ def main() -> None:
                 "summary": e2e["summary"],
             },
         }
+        report["fault_injection_resilience"] = run_fault_injection_resilience_benchmark(
+            seed=19, n_trials=24, precomputed_subsystems=report
+        )
 
         report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(f"Wrote canonical core benchmark report -> {report_path} ({report_path.stat().st_size // 1024} KB)")
 
-    print("[6/7] Generating publication figures fig10-fig19 (PNG + PDF), cooperative occupancy GIF & 21 booktabs LaTeX tables...")
+    print("[6/7] Generating publication figures fig10-fig29 (PNG + PDF), animated GIFs & 37 booktabs LaTeX tables...")
     _plot_fig10_3d_perception(report, fig_dir)
     _plot_fig11_realtime_edge_compiler(report, fig_dir)
     _plot_fig12_bridge_and_e2e(report, fig_dir)
@@ -1394,8 +2582,20 @@ def main() -> None:
     _plot_fig17_pixel_cmc_occupancy_and_astar_lqr(report, fig_dir)
     _plot_fig18_ctra_ekf_sensor_fusion(report, fig_dir)
     _plot_fig19_ipm_bev_lane_fitting(report, fig_dir)
+    _plot_fig20_onnx_runtime_and_rtos_systems(report, fig_dir)
+    _plot_fig21_stereo_sgm_and_surround_bev(report, fig_dir)
+    _plot_fig22_ad_behavior_fsm_mobil_lqr(report, fig_dir)
+    _plot_fig23_crowded_nms_ciou_focal(report, fig_dir)
+    _plot_fig24_amcl_localization_and_mppi_planner(report, fig_dir)
+    _plot_fig25_mot_metrics_sensitivity_and_bdd(report, fig_dir)
+    _plot_fig26_bev_transformer_and_spline_qp(report, fig_dir)
+    _plot_fig27_distributed_consensus_and_byzantine(report, fig_dir)
+    _plot_fig28_vio_ood_and_arch_roofline(report, fig_dir)
+    _plot_fig29_fault_injection_resilience(report, fig_dir)
     gif_res = render_coop_occupancy_gif(fig_dir / "demo_bev_occupancy_v2i_coop.gif", n_steps=20, seed=42, fps=5.0)
     print(f"Rendered cooperative BEV occupancy GIF -> {gif_res['output_gif']} ({gif_res['bytes_written'] // 1024} KB)")
+    surr_gif = render_surround_bev_gif(fig_dir / "demo_surround_bev_multicam.gif", num_frames=24, seed=19, fps=5.0)
+    print(f"Rendered 360 surround BEV GIF -> {surr_gif['path']} ({surr_gif['bytes'] // 1024} KB)")
     tab_res = export_system_benchmark_tables(report_path, tab_dir)
     print(f"Exported {tab_res['tables_count']} booktabs LaTeX tables -> {tab_dir}")
 

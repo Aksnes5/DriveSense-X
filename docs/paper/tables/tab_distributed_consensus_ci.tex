@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{50-trial 7-node cyclic V2X consensus study proving cyclic Kalman overconfidence ($0\%$ consistency), conservative Julier-Uhlmann CI ($100\%$), and Byzantine spoof defense ($-95.2\%$ error).}
+\label{tab:distributed_consensus_ci}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Distributed V2X Protocol & Clean RMSE / 95\% Cons. & Attack RMSE $\downarrow$ & Attack 95\% Cons. $\uparrow$ & Spoof Rec. $\uparrow$ \\
+\midrule
+Naive Kalman Fusion (Cyclic Double-Count) & 0.438\,m / 0\% & 7.186\,m & 0\% & -- \\
+Standard Covariance Intersection (CI) & 0.438\,m / 100\% & 10.798\,m & 0\% & -- \\
+\textbf{Geometric-Median + $\chi^2$ Byzantine CI (Ours)} & 0.438\,m / 100\% & 0.520\,m & 98\% & 100\% \\
+\bottomrule
+\end{tabular}
+\end{table}

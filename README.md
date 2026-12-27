@@ -32,11 +32,11 @@ All 28 real tracking arms, official TrackEval summaries, standard BDD DET AP eva
 
 | Pillar | Core Modules | Key Verified Metrics |
 |---|---|---|
-| **1. 2D Road Perception, Tracking & Prior-Shift Calibration** | `drivesense/runtime.py`, `drivesense/evaluation.py`, `drivesense/learning/calibration.py`, `drivesense/analytics/{bdd_real_evidence_pipeline,bdd_failure_diagnostics,bdd_deep_diagnostics}.py`, `drivesense/tracking/tracker_ablation_bench.py` | 28 real A6000 BDD100K arms, 6/6 G2 prior-shift rescue (`38W/42T/0L`, `39.5%→87.7%` accept rate), Oracle decomposition (`91.7%/93.7%` det. error), 100-seq quartiles & Recall–HOTA `r = 0.714`, 4-regime MOT ablation (`0.988` IDF1, `-77.9%` crops vs BoT-SORT) |
-| **2. Classical 3D Perception, Nonlinear Fusion, Optical-Flow CMC, IPM Lanes & Mapping** | `cooperation/{lidar_3d_detection,camera_lidar_fusion,visual_cmc_optical_flow,ipm_lane_perception,bev_occupancy_grid,lidar_camera_extrinsic_calib,point_cloud_ndt_registration,visual_odometry_epipolar,ekf_slam_2d_landmarks,factor_graph_pose_slam}.py`, `tracking/ctra_ekf_tracker.py` | L-Shape OBB `0.62` 3D IoU; Camera–LiDAR Fusion `94.3%` rec / `0.66 m` err + `100%` GNC-IRLS drift recovery; Real-Pixel Pyr. LK RANSAC CMC `0.017 px` RMSE (`0 IDSW`); Monocular IPM + 3-Pt RANSAC Lanes `1.56 cm` lat RMSE (`-75.0%` vs OLS, `13.5 ms/f`); 5-state CTRA EKF/UKF `0.177 / 0.178 m` RMSE (`-76.3%`, `100%` outlier rej., `95.4%` NIS, EKF `6×` faster); Bayesian BEV Occupancy Grid (`-97.7%` ghost, `95.8%` VRU recall); 3D NDT `4.3 cm`; Monocular VO `0.28° / 0.21 m` ATE |
-| **3. Real-Time Edge Runtime, Quantization, Compiler & CPU Kernels** | `tracking/deadline_controller.py`, `runtime_async_pipeline.py`, `analytics/{edge_quantization_roofline,edge_runtime_profiler,tensor_compiler_operator_fusion,cpu_simd_latency_bench}.py`, `storage/telemetry_store.py` | `VFF-RLS+PI` `99.1%` 30 Hz timely rate; TensorRT KL-Divergence INT8 `+18.1 dB` SQNR (`-85.4%` MAE); Orin Nano INT8 `5.3×` & `B=8` micro-batch `2.93×` (`5.05×` AGX Orin); A6000 Amdahl `87.9%` GPU share; Operator Fusion + Liveness Arena `-81.5%` SRAM (`0` aliasing); Live CPU `cKDTree` `26–40×`, SIMD IoU `7–8×`, CRC-16 LUT CPM `>10,000 msg/s` |
-| **4. Classical Motion Forecasting, Planning, Control & V2I Fusion** | `forecasting_prob.py`, `learning/transformer_trajectory_predictor.py`, `planning/{hybrid_astar_parking,frenet_lattice,bicycle_nmpc,path_tracking_control,grid_astar_navigator,risk_field}.py`, `cooperation/{fusion_tracker,v2x_codec,v2x_channel,calibration_online}.py` | Social Attention `-79.9%` ADE vs MLP; Hybrid A\* `0` OBB collisions; Frenet curved overtake `100%`; Actuator-Aware DARE LQR `1.75 cm` CTE (`-89.8%` vs Pure Pursuit, `rho = 0.916 < 1`, `22 µs`); Coop EDT A\* + Spline + DARE LQR `0` collisions (`+1.73 m` VRU clearance, `2.70 cm` CTE, `3.5 ms`); Zero-Oracle V2I `95%+` VRU recovery at `< 6 kbps` |
-| **5. Intuitive Smart-Transport Bridge & 5-Layer Integration** | `smart_transport/{traffic_flow,safety_surrogates,signal_control,v2i_coop,arterial_network}.py`, `simulation/ad_corridor_integration.py`, `analytics/road_intelligence.py` | 5-layer coupled crosswalk loop: `0` collisions, `+2.2 s` VRU lead time, `-47%` peak braking, `98.5%` 30 Hz SLA, `-29.3%` intersection queue delay, exact Edie `|q - k·v_s| = 0` |
+| **1. 2D Road Perception, Tracking, Uncertainty/OOD & Exact Evaluation** | `drivesense/runtime.py`, `drivesense/evaluation.py`, `drivesense/learning/{calibration,detection_postproc_bench,ood_uncertainty_calibration}.py`, `drivesense/analytics/{bdd_real_evidence_pipeline,bdd_failure_diagnostics,bdd_deep_diagnostics,mot_metrics_verifier}.py`, `drivesense/tracking/tracker_ablation_bench.py` | 28 real A6000 BDD100K arms, 6/6 G2 prior-shift rescue (`38W/42T/0L`), Oracle decomposition (`91.7%/93.7%` det. error); Crowded WBF (`87.2%` AP75 `+15.0 pp`), exact-grad CIoU (`0.00→0.969`), Focal (`5.5e-12`) & Prior-Shift ECE (`-84.5%`); **5-Member Deep Ensemble + Temp Scaling + Split Conformal** (`-77.7%` ID ECE, Epistemic MI OOD AUROC **`0.9985` / `0.0%` FPR@95**, Conformal `94.4% >= 90%`); From-scratch 19-α HOTA/CLEAR/IDF1 verifier (`0.0` geom err) |
+| **2. Classical & Deep 3D Vision, Surround BEV, VIO/AMCL & Distributed Fusion** | `cooperation/{lidar_3d_detection,camera_lidar_fusion,stereo_depth_perception,surround_bev_stitcher,amcl_particle_localization,imu_preintegration_vio,distributed_consensus_slam,visual_cmc_optical_flow,ipm_lane_perception,bev_occupancy_grid,lidar_camera_extrinsic_calib,point_cloud_ndt_registration,visual_odometry_epipolar,ekf_slam_2d_landmarks,factor_graph_pose_slam}.py`, `learning/bev_transformer_lift.py`, `tracking/ctra_ekf_tracker.py` | **Forster On-Manifold IMU Preintegration VIO** (`<6e-11` bias Jac err, `122×` O(1) update, bridges `2.0 s` tunnel blackout at **`3.0 cm` RMSE `-99.5%`** vs VO); Stereo 5×5 Census+SGM+LRC (`-92.4%` Bad-1px); 4-Cam 360° SE(3) Surround BEV (`-76.1%` seam, IDSW `20→0`); Multi-View BEVFormer 3D-PE Cross-Attention (`+35.3 pp` nom / `+31.1 pp` ±2.5° pitch IoU vs IPM); KLD-Adaptive Augmented AMCL (`0.103 m`, `-71%` particles, `100%` kidnap recovery); Distributed V2X Byzantine-Resilient CI (`100%` spoof det, `-95.2%` attack RMSE, `98–100%` consistency); L-Shape OBB, Camera–LiDAR Fusion, Pyr-LK CMC, IPM Lanes, CTRA EKF/UKF |
+| **3. Real-Time Edge ML Runtime, ONNX, RTOS, Computer Architecture & Compiler** | `analytics/{onnx_edge_runtime,realtime_systems_bench,systems_memory_roofline,edge_quantization_roofline,edge_runtime_profiler,tensor_compiler_operator_fusion,cpu_simd_latency_bench}.py`, `tracking/deadline_controller.py`, `runtime_async_pipeline.py`, `storage/telemetry_store.py` | Live **ONNX Runtime** (Protobuf `ir=8/opset=13`: `3.96×` INT8 compression, `+10.4 dB` SQNR, Selective×INT8 `4.10×`); **AoS→SoA SIMD `88.9×`** (`1,348 M pts/s`), **GEMM Roofline `317 GFLOP/s`**, **OS-Threaded SPSC Ring (`0` torn CRC32 frames, `276k f/s`)** & **5-Layer Orin Nano Budget (`940 MB`, `29.7 ms` 30 Hz OK)**; **2D Spatial Hash `17.9×`**, **RTOS EDF+Selective Shedding (`100%` critical timely, exact RTA)**, **Zero-Copy Ring Slab `14.6×`**; `VFF-RLS+PI` `99.1%`, Operator Fusion Arena `-81.5%` SRAM |
+| **4. Motion Forecasting, Behavior Decision, Optimization & Control** | `forecasting_prob.py`, `learning/transformer_trajectory_predictor.py`, `planning/{behavior_idm_mobil,mppi_trajectory_planner,spline_qp_trajectory_opt,hybrid_astar_parking,frenet_lattice,bicycle_nmpc,path_tracking_control,grid_astar_navigator,risk_field}.py`, `cooperation/{fusion_tracker,v2x_codec,v2x_channel,calibration_online}.py` | 6-State Behavior FSM + IDM + MOBIL + Quintic + DARE LQR (`+24.0%` overtake speed, `0` collisions, `0` V2I emergency braking, `1.24 cm` CTE); Vectorized **MPPI** (`K=256, H=22`: `0` collisions, `-90%` steer rate & `-90%` jerk vs Greedy, `~1.5 ms` / `560–670 Hz` CPU); **Apollo Piecewise-Jerk Corridor QP (Cholesky-ADMM)** + **Exact Analytical Kamm Friction-Circle DP** (`0` bound/slip violations, `-89.5%` curvature, `-97.0%` jerk, `+138.8%` speed vs polyline DP in `3.4 ms`); Social Attention `-79.9%` ADE; Hybrid A\*, Frenet, NMPC, Coop EDT A\*+LQR (`+1.73 m` VRU clearance) |
+| **5. Intuitive Smart-Transport Bridge, 5-Layer Integration & Fault Dependability** | `smart_transport/{traffic_flow,safety_surrogates,signal_control,v2i_coop,arterial_network}.py`, `simulation/{ad_corridor_integration,fault_injection_stress_bench}.py`, `analytics/road_intelligence.py` | 5-layer coupled crosswalk loop: `0` collisions, `+2.2 s` VRU lead time, `-47%` peak braking, `98.5%` 30 Hz SLA, `-29.3%` intersection queue delay, exact Edie `|q - k·v_s| = 0`; **7-Fault Injection & Compound-Fault CTMC Dependability Harness**: `7/7` subsystem SLAs PASS, compound safe survival `24.0%→99.0%` (`+75.0 pp` vs Baseline) & mission completion `+79.2 pp` vs Static MRM Watchdog, peak lateral `|e_y|` cut `-96.3%`, exact CTMC (`||πQ|| = 5.4e-17`) **`151.6×` MTTUF** at `99.69%` availability |
 
 ---
 
@@ -73,12 +73,42 @@ All 28 real tracking arms, official TrackEval summaries, standard BDD DET AP eva
   <img src="docs/paper/figures/fig19_ipm_bev_lane_fitting.png" width="94%" alt="Monocular Pinhole IPM Homography & RANSAC Quadratic Lane Perception (Zero OpenCV)" />
 </p>
 <p align="center">
-  <img src="docs/paper/figures/demo_5layer_ad_corridor_ablation.gif" width="48%" alt="5-Layer Coupled Autonomous Driving & Cooperative V2I Corridor Ablation" />
-  <img src="docs/paper/figures/demo_bev_occupancy_v2i_coop.gif" width="48%" alt="Bayesian Log-Odds BEV Occupancy Grid & Cooperative V2I Fusion Animation" />
+  <img src="docs/paper/figures/fig20_onnx_runtime_and_rtos_systems.png" width="94%" alt="Live ONNX Runtime FP32 vs INT8, 2D Spatial Hash/Quadtree, RTOS EDF+Shedding & Zero-Copy Ring Slab" />
 </p>
 <p align="center">
+  <img src="docs/paper/figures/fig21_stereo_sgm_and_surround_bev.png" width="94%" alt="Real-Pixel 5x5 Census + 4-Dir SGM + LRC Stereo Depth & 4-Camera 360 Surround BEV Handover" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig22_ad_behavior_fsm_mobil_lqr.png" width="94%" alt="Hierarchical AD Behavior FSM + IDM + MOBIL + Quintic Spline + DARE LQR Urban Ablation" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig23_crowded_nms_ciou_focal.png" width="94%" alt="Crowded-Occlusion NMS/WBF, Exact-Gradient CIoU & 1:39 Imbalanced Focal/Prior-Shift" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig24_amcl_localization_and_mppi_planner.png" width="94%" alt="KLD-Adaptive Augmented AMCL Kidnapped Recovery & Vectorized Information-Theoretic MPPI Planner" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig25_mot_metrics_sensitivity_and_bdd.png" width="94%" alt="Exact From-Scratch HOTA / CLEAR MOTA / IDF1 Sensitivity Proofs & BDD100K Triangulation" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig26_bev_transformer_and_spline_qp.png" width="94%" alt="Multi-View BEV 3D-PE Cross-Attention vs LSS/IPM & Piecewise-Jerk Corridor QP + Kamm Velocity" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig27_distributed_consensus_and_byzantine.png" width="94%" alt="Distributed V2X Graph Laplacian Spectral Consensus, Covariance Intersection & Byzantine Spoof Defense" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig28_vio_ood_and_arch_roofline.png" width="94%" alt="Forster IMU Preintegration VIO, Deep Ensemble OOD/Conformal & Computer Architecture Roofline" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig29_fault_injection_resilience.png" width="94%" alt="7-Fault Injection Probes, Compound-Fault Mission Stress & Exact CTMC Dependability" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/demo_surround_bev_multicam.gif" width="48%" alt="4-Camera 360 Surround BEV Feather Stitching & Cross-Camera Handover Animation" />
+  <img src="docs/paper/figures/demo_5layer_ad_corridor_ablation.gif" width="48%" alt="5-Layer Coupled Autonomous Driving & Cooperative V2I Corridor Ablation" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/demo_bev_occupancy_v2i_coop.gif" width="48%" alt="Bayesian Log-Odds BEV Occupancy Grid & Cooperative V2I Fusion Animation" />
   <img src="docs/paper/figures/demo_zero_oracle_v2i_fusion.gif" width="48%" alt="Zero-Oracle V2I Blind-Spot Recovery Animation" />
-  <img src="docs/paper/figures/demo_corridor_bev_diagnostics.gif" width="48%" alt="Camera to Metric BEV IMM Diagnostic Stream" />
 </p>
 
 ---
@@ -89,29 +119,45 @@ All 28 real tracking arms, official TrackEval summaries, standard BDD DET AP eva
 # 0. Run the 5-pillar CPU quickstart summary (zero GPU / datasets required)
 python examples/quickstart_ad_pipeline.py
 
-# 1. Launch the 6-Tab Interactive CS Autonomous Driving & Cooperative Traffic Workbench (49 OpenAPI routes)
+# 1. Launch the 6-Tab Interactive CS Autonomous Driving & Cooperative Traffic Workbench (65 OpenAPI routes)
 python -m drivesense dashboard --port 8765 --open
 
-# 2. Reproduce all core benchmarks, summary figures (fig10-fig19), 21 LaTeX tables, 4 GIFs & HTML dossier
+# 2. Reproduce all core benchmarks, summary figures (fig10-fig29), 37 LaTeX tables, 5 GIFs & HTML dossier
 python scripts/run_core_benchmarks.py
 
 # 3. Inspect individual CLI tools
 python -m drivesense audit-bdd-evidence
 python -m drivesense audit-bdd-failures
 python -m drivesense audit-bdd-deep
+python -m drivesense benchmark-det-losses
+python -m drivesense benchmark-ood-uncertainty
+python -m drivesense verify-mot-metrics
 python -m drivesense ablate-trackers --frames 45
 python -m drivesense fuse-camera-lidar --frames 5
+python -m drivesense benchmark-stereo-depth
+python -m drivesense benchmark-surround-bev --frames 24
+python -m drivesense benchmark-bev-transformer
+python -m drivesense benchmark-amcl-localization
+python -m drivesense benchmark-imu-vio
+python -m drivesense benchmark-distributed-consensus
 python -m drivesense benchmark-visual-cmc --frames 18
 python -m drivesense benchmark-ipm-lanes --frames 12
 python -m drivesense benchmark-bev-occupancy --steps 20
 python -m drivesense benchmark-ctra-ekf --steps 120
+python -m drivesense benchmark-onnx-edge
+python -m drivesense benchmark-rtos-systems
+python -m drivesense benchmark-systems-roofline
 python -m drivesense profile-edge-runtime
 python -m drivesense benchmark-cpu-kernels
+python -m drivesense simulate-ad-behavior
+python -m drivesense plan-mppi --samples 256
+python -m drivesense optimize-spline-qp
 python -m drivesense track-path-control --speed 13.0
 python -m drivesense navigate-grid-astar
 python -m drivesense detect-lidar-3d --frames 4
 python -m drivesense compile-edge-graph
 python -m drivesense run-ad-corridor --seeds 11 23 37 53
+python -m drivesense fault-resilience --seed 19 --trials 24
 python -m drivesense audit-dossier
 
 # 4. Run the 8-gate release verifier and full automated test suite
@@ -123,6 +169,6 @@ python -m pytest -q
 - **System Architecture**: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - **CS Thesis Outline & Artifact Mapping**: [`docs/THESIS_OUTLINE_AND_MAPPING.md`](docs/THESIS_OUTLINE_AND_MAPPING.md)
 - **Verified Offline HTML Dossier**: [`docs/paper/drivesense_x_core_dossier.html`](docs/paper/drivesense_x_core_dossier.html)
-- **21 Auto-Generated `booktabs` LaTeX Tables**: [`docs/paper/tables/`](docs/paper/tables/)
-- **19 Publication Figures + 4 Animated GIFs**: [`docs/paper/figures/`](docs/paper/figures/)
+- **37 Auto-Generated `booktabs` LaTeX Tables**: [`docs/paper/tables/`](docs/paper/tables/)
+- **29 Publication Figures + 5 Animated GIFs**: [`docs/paper/figures/`](docs/paper/figures/)
 - **Sealed RTX A6000 BDD100K Evidence**: [`research_handoff/v2_1_phase0b_20261204/`](research_handoff/v2_1_phase0b_20261204/)
