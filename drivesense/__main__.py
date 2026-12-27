@@ -160,6 +160,10 @@ def parser():
     bdd_fail.add_argument("--repo-root", type=Path, default=Path("."))
     bdd_fail.add_argument("--output", type=Path, default=None)
 
+    bdd_deep = sub.add_parser("audit-bdd-deep", help="Run real BDD100K Oracle decomposition, scale AP, mechanistic rescue & density quartiles")
+    bdd_deep.add_argument("--repo-root", type=Path, default=Path("."))
+    bdd_deep.add_argument("--output", type=Path, default=None)
+
     tr_abl = sub.add_parser("ablate-trackers", help="Run 4-regime classical MOT tracker stress ablation (SORT/ByteTrack/OC-SORT/BoT-SORT/DriveSense)")
     tr_abl.add_argument("--frames", type=int, default=45)
     tr_abl.add_argument("--seed", type=int, default=42)
@@ -199,6 +203,26 @@ def parser():
     vo.add_argument("--seed", type=int, default=42)
     vo.add_argument("--output", type=Path, default=None)
 
+    vcmc = sub.add_parser("benchmark-visual-cmc", help="Run real-pixel Shi-Tomasi + Pyramidal Lucas-Kanade + RANSAC Camera Motion Compensation benchmark")
+    vcmc.add_argument("--frames", type=int, default=18)
+    vcmc.add_argument("--seed", type=int, default=42)
+    vcmc.add_argument("--output", type=Path, default=None)
+
+    bev_occ = sub.add_parser("benchmark-bev-occupancy", help="Run Bayesian Log-Odds BEV Occupancy Grid, Bresenham Ray-Casting, EDT Costmap & V2I Fusion")
+    bev_occ.add_argument("--steps", type=int, default=20)
+    bev_occ.add_argument("--seed", type=int, default=42)
+    bev_occ.add_argument("--output", type=Path, default=None)
+
+    ctra = sub.add_parser("benchmark-ctra-ekf", help="Run 5-state Nonlinear CTRA EKF/UKF multi-sensor fusion (LiDAR + Polar Doppler Radar + Chi2 gating)")
+    ctra.add_argument("--steps", type=int, default=120)
+    ctra.add_argument("--seed", type=int, default=42)
+    ctra.add_argument("--output", type=Path, default=None)
+
+    ipm = sub.add_parser("benchmark-ipm-lanes", help="Run Monocular Pinhole IPM Homography + RANSAC quadratic lane perception benchmark")
+    ipm.add_argument("--frames", type=int, default=12)
+    ipm.add_argument("--seed", type=int, default=42)
+    ipm.add_argument("--output", type=Path, default=None)
+
     # --- Pillar 3: Real-Time Edge Runtime, Quantization, Compiler & Storage ---
     ap = sub.add_parser("benchmark-async", help="Benchmark OS-threaded async ring-buffer pipeline vs sync & blocking FIFO")
     ap.add_argument("--frames", type=int, default=40)
@@ -211,6 +235,10 @@ def parser():
     ep = sub.add_parser("profile-edge-runtime", help="Run TensorRT-style KL-divergence INT8 calibration & crop micro-batching profiler")
     ep.add_argument("--repo-root", type=Path, default=Path("."))
     ep.add_argument("--output", type=Path, default=None)
+
+    ckb = sub.add_parser("benchmark-cpu-kernels", help="Run live CPU wall-clock microbenchmarks (SIMD IoU, 3D cKDTree, Hungarian, CRC-16 LUT V2X)")
+    ckb.add_argument("--seed", type=int, default=42)
+    ckb.add_argument("--output", type=Path, default=None)
 
     tc = sub.add_parser("compile-edge-graph", help="Run Edge Tensor Compiler Operator Fusion & Liveness Memory-Arena Packing Audit")
     tc.add_argument("--seed", type=int, default=42)
@@ -256,6 +284,10 @@ def parser():
     ptc.add_argument("--seed", type=int, default=42)
     ptc.add_argument("--output", type=Path, default=None)
 
+    gan = sub.add_parser("navigate-grid-astar", help="Run Occupancy Grid -> EDT Costmap -> A* -> Cubic Spline -> DARE LQR navigation benchmark")
+    gan.add_argument("--seed", type=int, default=42)
+    gan.add_argument("--output", type=Path, default=None)
+
     stitch = sub.add_parser("stitch-tracklets", help="Globally stitch fragmented tracks across occlusions via DAG min-cost path cover")
     stitch.add_argument("--predictions", required=True, type=Path, help="Input tracks JSONL path")
     stitch.add_argument("--output", required=True, type=Path, help="Output stitched tracks JSONL path")
@@ -298,7 +330,7 @@ def parser():
     gif.add_argument("--stride", type=int, default=1)
     gif.add_argument("--fps", type=float, default=5.0)
 
-    tables = sub.add_parser("export-tables", help="Generate 16 booktabs LaTeX tables from system benchmark JSON")
+    tables = sub.add_parser("export-tables", help="Generate 21 booktabs LaTeX tables from system benchmark JSON")
     tables.add_argument("--report", required=True, type=Path)
     tables.add_argument("--output-dir", required=True, type=Path)
 
@@ -362,6 +394,34 @@ def run(args):
         from .analytics import run_bdd_failure_diagnostics
 
         res = run_bdd_failure_diagnostics(args.repo_root)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "audit-bdd-deep":
+        from .analytics import run_bdd_deep_diagnostics
+
+        res = run_bdd_deep_diagnostics(args.repo_root)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-cpu-kernels":
+        from .analytics import run_cpu_systems_kernel_benchmark
+
+        res = run_cpu_systems_kernel_benchmark(seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-visual-cmc":
+        from .cooperation import run_visual_cmc_benchmark
+
+        res = run_visual_cmc_benchmark(n_frames=args.frames, seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-bev-occupancy":
+        from .cooperation import run_bev_occupancy_grid_benchmark
+
+        res = run_bev_occupancy_grid_benchmark(n_steps=args.steps, seed=args.seed, include_snapshots=False)
         if args.output is not None:
             write_json(args.output, res)
         return res
@@ -479,6 +539,20 @@ def run(args):
         if args.output is not None:
             write_json(args.output, res)
         return res
+    if args.command == "benchmark-ctra-ekf":
+        from .tracking import run_ctra_ekf_sensor_fusion_benchmark
+
+        res = run_ctra_ekf_sensor_fusion_benchmark(n_steps=args.steps, seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-ipm-lanes":
+        from .cooperation import run_ipm_lane_perception_benchmark
+
+        res = run_ipm_lane_perception_benchmark(n_frames=args.frames, seed=args.seed)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
     if args.command == "benchmark-async":
         from .runtime_async_pipeline import benchmark_async_realtime_pipeline
 
@@ -532,6 +606,13 @@ def run(args):
         from .planning import benchmark_bicycle_nmpc_2d_avoidance
 
         res = benchmark_bicycle_nmpc_2d_avoidance()
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "navigate-grid-astar":
+        from .planning import run_grid_astar_navigation_benchmark
+
+        res = run_grid_astar_navigation_benchmark(seed=args.seed)
         if args.output is not None:
             write_json(args.output, res)
         return res

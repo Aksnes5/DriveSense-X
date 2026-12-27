@@ -21,8 +21,10 @@ from ..analytics import (
     benchmark_edge_quantization_and_roofline,
     format_sse_event,
     process_tracks_jsonl_full_analytics,
+    run_bdd_deep_diagnostics,
     run_bdd_failure_diagnostics,
     run_bdd_real_evidence_audit,
+    run_cpu_systems_kernel_benchmark,
     run_edge_runtime_profiler,
     run_multi_tracker_corridor_comparison,
     run_tensor_compiler_fusion_benchmark,
@@ -35,11 +37,14 @@ from ..cooperation import (
     benchmark_tracklet_stitching,
     benchmark_v2x_congestion_and_aoi,
     evaluate_zero_oracle_v2i,
+    run_bev_occupancy_grid_benchmark,
     run_camera_lidar_fusion_benchmark,
     run_epipolar_vo_benchmark,
+    run_ipm_lane_perception_benchmark,
     run_lidar_3d_detection_benchmark,
     run_lidar_camera_extrinsic_benchmark,
     run_ndt_3d_registration_benchmark,
+    run_visual_cmc_benchmark,
 )
 from ..deployment_profiler import (
     HARDWARE_PROFILES,
@@ -61,6 +66,7 @@ from ..planning import (
     benchmark_hybrid_astar_curbside_dropoff,
     benchmark_lateral_path_tracking,
     compute_probabilistic_risk_field,
+    run_grid_astar_navigation_benchmark,
 )
 from ..runtime_async_pipeline import benchmark_async_realtime_pipeline
 from ..simulation import CorridorIntegrationConfig, benchmark_ad_corridor_integration, run_ad_corridor_episode
@@ -74,7 +80,7 @@ from ..smart_transport import (
     simulate_signalized_corridor,
 )
 from ..storage import TelemetryStore
-from ..tracking import run_tracker_stress_ablation
+from ..tracking import run_ctra_ekf_sensor_fusion_benchmark, run_tracker_stress_ablation
 from ..tracking.deadline_controller import benchmark_deadline_controllers
 
 CALIBRATION_PAIRS = (
@@ -92,6 +98,7 @@ CORE_API_ROUTES: dict[str, str] = {
     "/api/overview": "Real RTX A6000 BDD100K 28 arms, G2 calibration pairs, figures & core benchmark summary",
     "/api/bdd_real_evidence": "Full real RTX A6000 BDD100K evidence audit + Pareto frontier + corridor flow propagation",
     "/api/bdd_failures": "Real 100-sequence BDD100K occlusion tax, recall-HOTA correlation & paired Win/Tie/Loss audit",
+    "/api/bdd_deep_diagnostics": "Real BDD100K Oracle decomposition, scale AP50, 6-pair mechanistic rescue & density quartiles",
     "/api/tracker_ablation": "Controlled 4-regime classical MOT ablation (SORT, ByteTrack, OC-SORT, BoT-SORT, DriveSense-X)",
     "/api/calibration": "Interactive analytical weighted-BCE prior-shift curve",
     "/api/corridor": "Live V2I bus-occlusion corridor simulation",
@@ -101,9 +108,14 @@ CORE_API_ROUTES: dict[str, str] = {
     "/api/edge_optimize": "Edge hardware roofline optimizer",
     "/api/edge_quant_roofline": "FP32/FP16/INT8 PTQ fidelity & Jetson Orin roofline analysis",
     "/api/edge_runtime_profiler": "TensorRT KL-Divergence INT8 calibration, crop micro-batching, Amdahl breakdown & Graph IR proof",
+    "/api/cpu_kernel_bench": "Real wall-clock CPU systems kernel benchmarks (SIMD IoU, 3D cKDTree, Hungarian, CRC-16 LUT V2X)",
     "/api/tensor_compiler": "Edge operator fusion & static liveness memory-arena packing",
     "/api/lidar_3d_detect": "3D LiDAR RANSAC ground removal + KD-Tree DBSCAN + L-Shape/PCA/AABB OBB",
     "/api/camera_lidar_fusion": "3D Camera-LiDAR 8-corner frustum fusion, range stratification & GNC-IRLS drift recovery",
+    "/api/visual_cmc": "Real-pixel Shi-Tomasi + Pyramidal Lucas-Kanade + RANSAC Camera Motion Compensation benchmark",
+    "/api/bev_occupancy_grid": "Bayesian Log-Odds BEV occupancy grid, Bresenham ray-casting, EDT costmap & V2I fusion",
+    "/api/ctra_ekf": "5-state Nonlinear CTRA EKF & UKF multi-sensor fusion (LiDAR + Polar Doppler Radar + Camera + Chi2 gating)",
+    "/api/ipm_lanes": "Monocular Pinhole IPM Homography + RANSAC quadratic lane-curve & lateral offset perception",
     "/api/lidar_cam_calib": "6-DoF LiDAR-Camera SE(3) extrinsic calibration (GNC-IRLS vs L2 GN)",
     "/api/ndt_3d": "Multi-resolution 3D NDT point-cloud registration vs 3D ICP",
     "/api/epipolar_vo": "Monocular 3D epipolar visual odometry (Hartley 8-pt + RANSAC + Cheirality)",
@@ -118,6 +130,7 @@ CORE_API_ROUTES: dict[str, str] = {
     "/api/frenet_lattice": "Werling Frenet optimal lattice curved-road overtake planner",
     "/api/bicycle_nmpc": "Kinematic Bicycle NMPC 2D dynamic obstacle avoidance",
     "/api/path_tracking": "Closed-loop Pure Pursuit vs Stanley vs Discrete-Time DARE LQR lateral tracking",
+    "/api/grid_astar_nav": "Closed-loop Occupancy Grid -> EDT Costmap -> A* -> Cubic Spline -> DARE LQR evasion benchmark",
     "/api/cbf_glosa": "Safety-shielded eco-approach planning benchmark",
     "/api/signal_control": "Perception-driven adaptive signal control (Max-Pressure + VRU protection)",
     "/api/arterial": "Multi-intersection arterial green-wave coordination",
@@ -607,6 +620,10 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json(run_bdd_failure_diagnostics(self.repo_root))
                 return
 
+            if path == "/api/bdd_deep_diagnostics":
+                self._send_json(run_bdd_deep_diagnostics(self.repo_root))
+                return
+
             if path == "/api/tracker_ablation":
                 n_frames = max(20, min(60, int(qs.get("frames", ["40"])[0])))
                 seed = int(qs.get("seed", ["42"])[0])
@@ -680,6 +697,11 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json(run_edge_runtime_profiler(self.repo_root))
                 return
 
+            if path == "/api/cpu_kernel_bench":
+                seed = int(qs.get("seed", ["42"])[0])
+                self._send_json(run_cpu_systems_kernel_benchmark(seed=seed))
+                return
+
             if path == "/api/tensor_compiler":
                 seed = int(qs.get("seed", ["42"])[0])
                 self._send_json(run_tensor_compiler_fusion_benchmark(seed=seed))
@@ -722,6 +744,30 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 n_frames = max(4, min(16, int(qs.get("frames", ["8"])[0])))
                 seed = int(qs.get("seed", ["42"])[0])
                 self._send_json(run_epipolar_vo_benchmark(n_frames=n_frames, seed=seed))
+                return
+
+            if path == "/api/visual_cmc":
+                n_frames = max(8, min(28, int(qs.get("frames", ["16"])[0])))
+                seed = int(qs.get("seed", ["42"])[0])
+                self._send_json(run_visual_cmc_benchmark(n_frames=n_frames, seed=seed))
+                return
+
+            if path == "/api/bev_occupancy_grid":
+                n_steps = max(10, min(28, int(qs.get("steps", ["20"])[0])))
+                seed = int(qs.get("seed", ["42"])[0])
+                self._send_json(run_bev_occupancy_grid_benchmark(n_steps=n_steps, seed=seed, include_snapshots=False))
+                return
+
+            if path == "/api/ctra_ekf":
+                n_steps = max(40, min(200, int(qs.get("steps", ["120"])[0])))
+                seed = int(qs.get("seed", ["42"])[0])
+                self._send_json(run_ctra_ekf_sensor_fusion_benchmark(n_steps=n_steps, seed=seed))
+                return
+
+            if path == "/api/ipm_lanes":
+                n_frames = max(4, min(20, int(qs.get("frames", ["12"])[0])))
+                seed = int(qs.get("seed", ["42"])[0])
+                self._send_json(run_ipm_lane_perception_benchmark(n_frames=n_frames, seed=seed))
                 return
 
             if path == "/api/ekf_slam_2d":
@@ -788,6 +834,11 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 spd = max(6.0, min(22.0, float(qs.get("speed", ["13.0"])[0])))
                 seed = int(qs.get("seed", ["42"])[0])
                 self._send_json(benchmark_lateral_path_tracking(cruise_speed_mps=spd, seed=seed))
+                return
+
+            if path == "/api/grid_astar_nav":
+                seed = int(qs.get("seed", ["42"])[0])
+                self._send_json(run_grid_astar_navigation_benchmark(seed=seed))
                 return
 
             if path == "/api/cbf_glosa":

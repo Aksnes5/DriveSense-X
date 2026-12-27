@@ -23,6 +23,12 @@ from .frenet_lattice import (
     QuinticPolynomial,
     benchmark_frenet_optimal_lattice_curved_road,
 )
+from .grid_astar_navigator import (
+    AStarPlanResult,
+    plan_cost_aware_astar,
+    run_grid_astar_navigation_benchmark,
+    smooth_astar_path_cubic_spline,
+)
 from .hybrid_astar_parking import (
     HybridAStarPlanner,
     OBB2D,
@@ -54,6 +60,7 @@ from .trajectory_mpc import (
 )
 
 __all__ = [
+    "AStarPlanResult",
     "BicycleNMPCConfig",
     "CBFConfig",
     "CLASS_SEVERITY_WEIGHT",
@@ -90,6 +97,9 @@ __all__ = [
     "build_curved_overtake_reference",
     "compute_probabilistic_risk_field",
     "obb_intersects_obb",
+    "plan_cost_aware_astar",
     "rss_safe_lateral_distance",
     "rss_safe_longitudinal_distance",
+    "run_grid_astar_navigation_benchmark",
+    "smooth_astar_path_cubic_spline",
 ]

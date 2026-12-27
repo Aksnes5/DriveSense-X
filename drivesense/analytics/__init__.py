@@ -1,5 +1,6 @@
 """Core analytics, edge roofline/compiler optimization, road intelligence, streaming, and reporting."""
 
+from .bdd_deep_diagnostics import run_bdd_deep_diagnostics
 from .bdd_failure_diagnostics import run_bdd_failure_diagnostics
 from .bdd_real_evidence_pipeline import (
     compute_pareto_frontier,
@@ -15,6 +16,7 @@ from .comparison import (
     generate_corridor_camera_benchmark,
     run_multi_tracker_corridor_comparison,
 )
+from .cpu_simd_latency_bench import run_cpu_systems_kernel_benchmark
 from .edge_quantization_roofline import (
     HARDWARE_PROFILES,
     HardwareProfile,
@@ -102,6 +104,8 @@ __all__ = [
     "paired_significance_test",
     "process_tracks_jsonl_full_analytics",
     "propagate_bdd_perception_to_corridor_flow",
+    "run_bdd_deep_diagnostics",
+    "run_cpu_systems_kernel_benchmark",
     "quantize_dequantize_fp16",
     "quantize_dequantize_int8_per_channel_sym",
     "quantize_dequantize_int8_per_tensor_asym",

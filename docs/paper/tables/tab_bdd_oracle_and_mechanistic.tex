@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\caption{Real RTX A6000 BDD100K (100 dev sequences, 20,030 frames) mechanistic prior-shift association rescue and official Keep-FP/Drop-FP Oracle error decomposition.}
+\label{tab:bdd_oracle_mechanistic}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Model / Diagnostic & Online Accept Rate & False Rej. $\downarrow$ & New-Track $\downarrow$ & $\Delta\mathrm{HOTA}_H$ & $\Delta\mathrm{HOTA}_V$ \\
+\midrule
+D1 BCE Full & 77.3\% $\rightarrow$ 85.2\% & 38.5\% & 12.0\% & +0.0143 & +0.0069 \\
+\textbf{D1 BCE Selective} & 39.5\% $\rightarrow$ 87.7\% & 87.3\% & 51.6\% & +0.0545 & +0.0753 \\
+D1 Rank Full & 74.6\% $\rightarrow$ 83.1\% & 37.6\% & 12.2\% & +0.0170 & +0.0058 \\
+D1 Rank Selective & 35.5\% $\rightarrow$ 61.1\% & 56.3\% & 30.8\% & +0.0344 & +0.0564 \\
+V2 Win Full & 60.7\% $\rightarrow$ 87.6\% & 75.2\% & 32.6\% & +0.0175 & +0.0151 \\
+\textbf{V2 Win Selective} & 66.8\% $\rightarrow$ 90.2\% & 75.5\% & 29.7\% & +0.0170 & +0.0152 \\
+\midrule
+\textit{Oracle Ceiling (HUMAN / VEH)} & Det.~Err: 91.7\% / 93.7\% & Assoc.: +0.0666 & FP Pen.: 0.0015 & 0.1843 & 0.2510 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,7 +1,7 @@
 # DriveSense-X Core Verified Benchmark Tables Summary
 
 - Source report: `system_benchmarks_report.json`
-- Auto-generated `booktabs` LaTeX tables: `16`
+- Auto-generated `booktabs` LaTeX tables: `21`
 
 | # | Table File |
 |---:|---|
@@ -21,3 +21,8 @@
 | 14 | `tab_tracker_stress_ablation.tex` |
 | 15 | `tab_camera_lidar_fusion.tex` |
 | 16 | `tab_ptq_kl_calibration.tex` |
+| 17 | `tab_bdd_oracle_and_mechanistic.tex` |
+| 18 | `tab_pixel_cmc_and_occupancy_nav.tex` |
+| 19 | `tab_cpu_systems_kernels.tex` |
+| 20 | `tab_ctra_ekf_sensor_fusion.tex` |
+| 21 | `tab_ipm_lane_perception.tex` |

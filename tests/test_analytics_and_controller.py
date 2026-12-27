@@ -281,7 +281,7 @@ def test_latex_table_exporter_cli_from_verified_report(tmp_path: Path):
     out_dir = tmp_path / "tables"
     args = cli_parser().parse_args(["export-tables", "--report", str(report_path), "--output-dir", str(out_dir)])
     res = cli_run(args)
-    assert len(res["tables_written"]) == 16
+    assert len(res["tables_written"]) == 21
     for p_str in res["tables_written"]:
         txt = Path(p_str).read_text(encoding="utf-8")
         assert "\\begin{table}" in txt and "\\toprule" in txt and "\\bottomrule" in txt and "\\end{table}" in txt

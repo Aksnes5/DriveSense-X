@@ -234,6 +234,33 @@
       </div>
     </div>
 
+    <div class="grid-2">
+      <div class="card">
+        <h2>真实 BDD100K 官方 Oracle 误差拆解（检测上限 vs 关联空间）</h2>
+        <p class="sub">基于不可变 A6000 <code>e06_oracle</code>：在 HUMAN/VEHICLE 上，91.7%&ndash;93.7% 的总 HOTA 误差来自检测上限，而非匹配算法；同时展示 100 序列按交通拥堵密度四分位（Q1&rarr;Q4）的表现。</p>
+        <table>
+          <thead><tr><th>目标超类</th><th>实测 HOTA</th><th>C1 Keep-FP</th><th>C2 Drop-FP</th><th>检测误差占比</th><th>关联提升空间</th></tr></thead>
+          <tbody id="tbody-oracle-decomp"></tbody>
+        </table>
+        <h3>100 序列按交通密度四分位分层（稀疏 Q1 &rarr; 极拥堵 Q4）</h3>
+        <table>
+          <thead><tr><th>拥堵分位 (25 视频/组)</th><th>均 GT 框</th><th>检测召回</th><th>VEH HOTA</th><th>先验校正 VEH</th><th>先验校正 HUM</th></tr></thead>
+          <tbody id="tbody-density-q"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>先验校正机理验证（为什么零重训即可拯救 6/6 模型）</h2>
+        <p class="sub">直接解析 A6000 运行日志 <code>temporal_diagnostics</code>：加权 BCE 造成 <code>D1 BCE Selective</code> 在线接收率崩塌至 39.5%，减去 <code>log(pos_weight)</code> 后接收率跃升至 87.7%，误拒对减少 87.3%，碎片新轨迹减少 51.6%。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>成对模型</th><th>Raw 接收率</th><th>Calib 接收率</th><th>误拒降幅</th><th>碎片新轨降幅</th><th>&Delta;HUMAN</th></tr></thead>
+            <tbody id="tbody-mech-pairs"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <div class="card">
       <h2>BDD100K 全部 28 组真实 RTX A6000 实验明细（点击表头排序）</h2>
       <div class="table-wrap">
@@ -289,6 +316,22 @@
         <canvas id="canvas-v2i" width="1200" height="320"></canvas>
       </div>
       <div class="status-line" id="v2i-status">就绪：点击"重新仿真"查看公交车遮挡锥、RSU 探测射线与 90% 融合协方差椭圆。</div>
+    </div>
+
+    <div class="card">
+      <h2>贝叶斯对数几率 BEV 占用栅格 + Bresenham 射线雕刻 + EDT 膨胀代价图（L<sub>fused</sub> = L<sub>ego</sub> + L<sub>rsu</sub>）</h2>
+      <p class="sub">纯 CS 机器人学建图与车路协同融合：自由空间射线雕刻清除 -97.8% 动态鬼影尾迹；对数几率空间中多机融合等价于逐格相加，一键切换即可看到公交盲区（灰色未知区）内的两位过街行人瞬间被 RSU 点亮并生成安全膨胀区。</p>
+      <div class="controls">
+        <label>栅格视图模式:
+          <select id="bev-occ-mode">
+            <option value="coop_edt" selected>车路协同对数几率融合 L_ego + L_rsu + EDT 膨胀代价图 (Ours)</option>
+            <option value="ego_only">纯单车激光雷达射线雕刻栅格 (公交后盲区呈灰色未知)</option>
+          </select>
+        </label>
+        <button class="btn" id="btn-bev-occ-run">刷新 BEV 占用栅格</button>
+      </div>
+      <canvas id="canvas-bev-occ" width="1200" height="250"></canvas>
+      <div class="status-line" id="bev-occ-status">就绪：切换上方模式对比纯单车盲区阴影 vs 对数几率协同融合点亮盲区行人。</div>
     </div>
   </section>
 
@@ -382,6 +425,21 @@
         <canvas id="canvas-microbatch" width="600" height="250"></canvas>
       </div>
     </div>
+
+    <div class="card">
+      <h2>纯 CS 实时核函数本机 CPU 实测（SIMD 向量化 / 3D cKDTree / Hungarian / CRC-16 LUT 通信编解码）</h2>
+      <p class="sub">在本机 CPU 上直接计时实测核心数据结构与算法优化：O(N&sup2;) 暴力距离矩阵 vs O(N log N) cKDTree 空间索引加速 ~40&times;，256 项查找表 CRC-16 将 ETSI CPM 编解码吞吐提升至 ~13,000 msg/s。</p>
+      <div class="controls">
+        <button class="btn" id="btn-cpu-bench">重新实测 CPU 核函数耗时</button>
+        <span class="status-line" id="cpu-bench-status" style="margin:0">加载本机 CPU 核函数实测结果...</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>核函数与算法对比</th><th>输入规模</th><th>朴素基线耗时</th><th>优化实现耗时</th><th>实测加速比 / 关键指标</th></tr></thead>
+          <tbody id="tbody-cpu-kernels"></tbody>
+        </table>
+      </div>
+    </div>
   </section>
 
   <!-- ==================== TAB 4: 3D PERCEPTION, CALIBRATION & LOCALIZATION ==================== -->
@@ -463,6 +521,33 @@
         </table>
       </div>
     </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>真实像素级相机运动补偿（Shi-Tomasi + 金字塔 LK 光流 + RANSAC）</h2>
+        <p class="sub">零 OpenCV 纯 NumPy/SciPy 像素级实现：在包含 30% 同向行驶前景车辆干扰与 &plusmn;14 px 颠簸抖动的纹理街景上，RANSAC 拒绝前景外点实现 0.02 px 亚像素估计，将 IDSW 降至 0。</p>
+        <table>
+          <thead><tr><th>像素级 CMC 方案</th><th>位移 RMSE</th><th>最大误差</th><th>IDSW</th><th>内点 / 耗时</th></tr></thead>
+          <tbody id="tbody-visual-cmc"></tbody>
+        </table>
+        <div class="status-line" id="visual-cmc-status">加载真实像素级光流 RANSAC CMC 基准...</div>
+        <h3>单目针孔 IPM 逆透视鸟瞰图 + RANSAC 二次车道线拟合（零 OpenCV）</h3>
+        <table>
+          <thead><tr><th>IPM 车道线拟合</th><th>横向偏移 RMSE</th><th>全走廊中心线 RMSE</th><th>曲率 MAE</th><th>单帧耗时</th></tr></thead>
+          <tbody id="tbody-ipm-lanes"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>5 状态非线性 CTRA EKF / UKF 多传感器融合（LiDAR + 多普勒雷达 + &chi;&sup2; 门控）</h2>
+        <p class="sub">精确解析雅可比 EKF（与数值差分误差 &lt;2e-9，Joseph 协方差）对比 11-Sigma 点无迹卡尔曼 UKF，在路口大曲率转弯与 8% 雷达多径跳变下保持 95% 理论 NIS 一致性。</p>
+        <table>
+          <thead><tr><th>状态估计器 (含 8% 野值)</th><th>位置 RMSE</th><th>速度 RMSE</th><th>航向 RMSE</th><th>95% NIS / 单步</th></tr></thead>
+          <tbody id="tbody-ctra-ekf"></tbody>
+        </table>
+        <div class="status-line" id="ctra-ekf-status">加载非线性 CTRA EKF / UKF 多传感器融合基准...</div>
+      </div>
+    </div>
   </section>
 
   <!-- ==================== TAB 5: FORECASTING & CLASSICAL PLANNING ==================== -->
@@ -494,6 +579,7 @@
           <button class="btn" id="btn-plan-frenet">加载 Frenet 弯道超车</button>
           <button class="btn secondary" id="btn-plan-astar">加载 Hybrid A* 泊车</button>
           <button class="btn secondary" id="btn-plan-lqr">加载 Pure Pursuit / Stanley / LQR 跟踪</button>
+          <button class="btn secondary" id="btn-plan-grid-astar">加载协同栅格 EDT A* + LQR 避障</button>
           <label>巡航速度: <input id="lqr-speed" type="range" min="6" max="18" step="1" value="13" style="width:90px" /><strong id="lqr-speed-val">13 m/s</strong></label>
         </div>
         <canvas id="canvas-planner" width="600" height="290"></canvas>
@@ -599,6 +685,7 @@ let state = {
   v2iTimer: null,
   lidarData: null,
   camLidarData: null,
+  bevOccData: null,
   edgeProfiler: null,
   e2eData: null,
   e2eIdx: 0,
@@ -684,9 +771,47 @@ async function initBDDTab() {
   updateCalibrationCanvas();
   renderGallery(ov.figures || []);
 
-  // Load real 100-sequence BDD100K failure audit & 4-regime classical MOT ablation
+  // Load real 100-sequence BDD100K failure audit, deep Oracle/mechanistic diagnostics & 4-regime MOT ablation
   apiGet("/api/bdd_failures").then(renderBddFailureScatter).catch(() => {});
+  apiGet("/api/bdd_deep_diagnostics").then(renderBddDeepDiagnostics).catch(() => {});
   runTrackerAblation();
+}
+
+function renderBddDeepDiagnostics(dd) {
+  const od = dd.oracle_error_decomposition || {};
+  $("tbody-oracle-decomp").innerHTML = ["HUMAN", "VEHICLE", "DET_WEIGHTED"].map((g) => {
+    const r = od[g] || {};
+    return `<tr>
+      <td><strong>${g}</strong></td>
+      <td>${fmt(r.real_full_heuristic_hota, 4)}</td>
+      <td>${fmt(r.oracle_c1_keep_fp_hota, 4)}</td>
+      <td>${fmt(r.oracle_c2_drop_fp_hota, 4)}</td>
+      <td class="danger"><strong>${fmt(r.detector_share_of_total_error_pct, 1)}%</strong></td>
+      <td class="ok">+${fmt(r.association_headroom_c1_minus_full, 4)}</td>
+    </tr>`;
+  }).join("");
+
+  $("tbody-density-q").innerHTML = (dd.traffic_density_quartiles || []).map((q) => `
+    <tr>
+      <td><strong>${q.label}</strong></td>
+      <td>${fmt(q.mean_gt_boxes_per_seq, 0)}</td>
+      <td>${fmt(q.mean_det_recall_all * 100, 1)}%</td>
+      <td>${fmt(q.vehicle_hota_full, 4)}</td>
+      <td class="ok">+${fmt(q.prior_calib_vehicle_gain, 4)}</td>
+      <td class="ok">+${fmt(q.prior_calib_human_gain, 4)}</td>
+    </tr>
+  `).join("");
+
+  $("tbody-mech-pairs").innerHTML = (dd.prior_shift_mechanistic_pairs || []).map((p) => `
+    <tr>
+      <td><strong>${p.label}</strong></td>
+      <td class="${p.raw_accept_rate < 0.5 ? 'danger' : ''}">${fmt(p.raw_accept_rate * 100, 1)}%</td>
+      <td class="ok"><strong>${fmt(p.corrected_accept_rate * 100, 1)}%</strong></td>
+      <td class="ok">-${fmt(p.rejected_pairs_reduction_pct, 1)}%</td>
+      <td class="ok">-${fmt(p.new_tracks_reduction_pct, 1)}%</td>
+      <td class="ok">+${fmt(p.delta_human_hota, 4)}</td>
+    </tr>
+  `).join("");
 }
 
 function renderBddFailureScatter(bfd) {
@@ -905,6 +1030,7 @@ async function runV2I() {
   $("v2i-status").textContent = `仿真完成 (${d.frames.length} 帧)：青框=自车，橙框=遮挡公交，绿色发光=被 RSU 融合恢复的行人与 90% 协方差椭圆。`;
 
   drawV2IFrame(0);
+  if (!state.bevOccData) loadBevOccupancyGrid();
   if (state.v2iTimer) clearInterval(state.v2iTimer);
   state.v2iTimer = setInterval(() => {
     if (!state.v2iData) return;
@@ -1008,6 +1134,85 @@ $("v2i-scrubber").addEventListener("input", (e) => {
   drawV2IFrame(state.v2iIdx);
 });
 
+async function loadBevOccupancyGrid() {
+  $("bev-occ-status").textContent = "正在计算 Bresenham 射线雕刻贝叶斯 BEV 占用栅格与 EDT 膨胀代价图...";
+  const d = await apiGet("/api/bev_occupancy_grid?steps=20&seed=42");
+  state.bevOccData = d;
+  drawBevOccupancyCanvas();
+}
+
+function drawBevOccupancyCanvas() {
+  const d = state.bevOccData;
+  if (!d || !d.peak_occlusion_snapshot) return;
+  const snap = d.peak_occlusion_snapshot;
+  const mode = $("bev-occ-mode").value;
+  const grid = mode === "ego_only" ? snap.ego_prob_ds2 : snap.coop_prob_ds2;
+  const cost = snap.coop_costmap_ds2 || [];
+  const canvas = $("canvas-bev-occ");
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const ny = grid.length, nx = ny ? grid[0].length : 0;
+  const [xMin, xMax, yMin, yMax] = snap.bounds || [0, 72, -10, 12];
+  const cw = W / Math.max(1, nx), ch = H / Math.max(1, ny);
+  const sx = (x) => ((x - xMin) / (xMax - xMin)) * W;
+  const sy = (y) => H - ((y - yMin) / (yMax - yMin)) * H;
+
+  for (let r = 0; r < ny; r++) {
+    for (let c = 0; c < nx; c++) {
+      const p = Number(grid[r][c]);
+      let col;
+      if (p >= 0.65) {
+        col = "#ef4444"; // occupied obstacle
+      } else if (p <= 0.35) {
+        col = "#16263d"; // ray-carved free space
+      } else {
+        col = "#475569"; // unknown occlusion shadow (p ~ 0.5)
+      }
+      ctx.fillStyle = col;
+      ctx.fillRect(c * cw, H - (r + 1) * ch, cw + 0.6, ch + 0.6);
+
+      if (mode === "coop_edt" && cost[r] && cost[r][c] > 0.25 && p < 0.65) {
+        ctx.fillStyle = `rgba(245, 158, 11, ${Math.min(0.55, Number(cost[r][c]) * 0.55)})`;
+        ctx.fillRect(c * cw, H - (r + 1) * ch, cw + 0.6, ch + 0.6);
+      }
+    }
+  }
+
+  // Draw Ego, RSU, Bus outline, and highlight occluded VRUs
+  const [ex, ey] = snap.ego_xy;
+  const [rx, ry] = snap.rsu_xy;
+  ctx.fillStyle = "#38bdf8"; ctx.beginPath(); ctx.arc(sx(ex), sy(ey), 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "bold 11px sans-serif"; ctx.fillText("EGO LiDAR", sx(ex) - 24, sy(ey) + 18);
+  ctx.fillStyle = "#a78bfa"; ctx.beginPath(); ctx.arc(sx(rx), sy(ry), 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillText("RSU LiDAR", sx(rx) - 28, sy(ry) - 10);
+
+  (snap.boxes || []).forEach((b) => {
+    if (b.kind === "bus") {
+      ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2;
+      ctx.strokeRect(sx(b.cx - b.hl), sy(b.cy + b.hw), sx(b.cx + b.hl) - sx(b.cx - b.hl), sy(b.cy - b.hw) - sy(b.cy + b.hw));
+      ctx.fillStyle = "#fef3c7"; ctx.font = "bold 10px sans-serif"; ctx.fillText("BUS (遮挡源)", sx(b.cx - b.hl), sy(b.cy + b.hw) - 4);
+    } else if (b.kind === "vru") {
+      ctx.strokeStyle = mode === "coop_edt" ? "#10b981" : "#f43f5e";
+      ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.arc(sx(b.cx), sy(b.cy), 12, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 10px sans-serif";
+      ctx.fillText(mode === "coop_edt" ? "VRU (L_ego+L_rsu点亮!)" : "VRU (灰色盲区!)", sx(b.cx) + 14, sy(b.cy) + 3);
+    }
+  });
+
+  const me = d.methods.ego_bayesian_raycast, mc = d.methods.cooperative_v2i_log_odds_ours;
+  $("bev-occ-status").innerHTML = `
+    射线雕刻清除动态鬼影 <strong class="ok">-${fmt(d.raycast_ghost_reduction_pct, 1)}%</strong> ·
+    盲区阴影面积缩减 <strong class="ok">-${fmt(d.unknown_shadow_reduction_pct, 1)}%</strong> (${me.mean_unknown_shadow_pct}% &rarr; ${mc.mean_unknown_shadow_pct}%) ·
+    公交遮挡行人占用召回: Ego-Only <strong>${fmt(me.occluded_vru_recall * 100, 1)}%</strong> &rarr; 协同融合 <strong class="ok">${fmt(mc.occluded_vru_recall * 100, 1)}%</strong>
+  `;
+}
+$("bev-occ-mode").addEventListener("change", drawBevOccupancyCanvas);
+$("btn-bev-occ-run").addEventListener("click", loadBevOccupancyGrid);
+
 // ==================== TAB 3: REAL-TIME EDGE & COMPILER ====================
 let edgeLoaded = false;
 async function loadEdgeTab() {
@@ -1083,7 +1288,26 @@ async function loadEdgeTab() {
   `).join("");
 
   drawMicrobatchCanvas();
+  runCpuKernelBench();
 }
+
+async function runCpuKernelBench() {
+  $("cpu-bench-status").textContent = "正在本机 CPU 上实时计时测试 4 项核心数据结构与算法...";
+  const d = await apiGet("/api/cpu_kernel_bench?seed=42");
+  const iou150 = d.pairwise_iou_vectorization[d.pairwise_iou_vectorization.length - 1];
+  const kd3500 = d.lidar_3d_spatial_indexing[d.lidar_3d_spatial_indexing.length - 1];
+  const hung50 = d.hungarian_assignment_scaling.find((x) => x.n_tracks === 50) || d.hungarian_assignment_scaling[0];
+  const hung150 = d.hungarian_assignment_scaling[d.hungarian_assignment_scaling.length - 1];
+  const vc = d.v2x_wire_codec_throughput;
+  $("tbody-cpu-kernels").innerHTML = `
+    <tr><td><strong>2D Pairwise IoU (Python Loop vs NumPy SIMD)</strong></td><td>150 &times; 150 框</td><td>${fmt(iou150.python_loop_ms, 3)} ms</td><td class="ok">${fmt(iou150.simd_numpy_ms, 3)} ms</td><td class="ok"><strong>${fmt(iou150.speedup_x, 2)}&times;</strong> (数值误差 0.0)</td></tr>
+    <tr><td><strong>3D LiDAR 半径近邻 (O(N&sup2;) 矩阵 vs cKDTree O(N log N))</strong></td><td>3,500 点</td><td>${fmt(kd3500.naive_o_n2_ms, 1)} ms (${kd3500.naive_matrix_mb} MB)</td><td class="ok">${fmt(kd3500.ckdtree_o_nlogn_ms, 2)} ms</td><td class="ok"><strong>${fmt(kd3500.speedup_x, 1)}&times;</strong> (精确一致)</td></tr>
+    <tr><td><strong>Hungarian 线性分配 (scipy O(N&sup3;))</strong></td><td>50 / 150 轨迹</td><td>--</td><td class="ok">${fmt(hung50.solve_us, 1)} &mu;s / ${fmt(hung150.solve_ms, 3)} ms</td><td>轻松满足 30 Hz (33.3 ms)</td></tr>
+    <tr><td><strong>二进制 ETSI CPM + CRC-16 256项查找表</strong></td><td>10 目标/帧</td><td>JSON ${vc.json_bytes} B</td><td class="ok">CPM ${vc.cpm_compact_bytes} B (${fmt(vc.cpm_roundtrip_us, 1)} &mu;s)</td><td class="ok"><strong>${fmt(vc.compression_ratio_compact_x, 2)}&times; 压缩 · ${Number(vc.cpm_throughput_msgs_per_sec).toLocaleString()} msg/s</strong></td></tr>
+  `;
+  $("cpu-bench-status").textContent = `实测完成 (${fmt(d.total_bench_runtime_ms, 0)} ms)：3D cKDTree 加速 ${fmt(kd3500.speedup_x, 1)}x，CRC-16 LUT 吞吐 ${Number(vc.cpm_throughput_msgs_per_sec).toLocaleString()} msg/s。`;
+}
+$("btn-cpu-bench").addEventListener("click", runCpuKernelBench);
 
 function drawMicrobatchCanvas() {
   const erp = state.edgeProfiler;
@@ -1241,17 +1465,75 @@ $("btn-ctrl-run").addEventListener("click", runControllerDemo);
 // ==================== TAB 4: 3D PERCEPTION, CALIBRATION & LOCALIZATION ====================
 async function load3DTab() {
   const sd = Number($("lidar-seed").value || 42);
-  const [l3, lc, nd, vo, clf] = await Promise.all([
+  const [l3, lc, nd, vo, clf, vcmc, ctra, ipm] = await Promise.all([
     apiGet(`/api/lidar_3d_detect?frames=4&seed=${sd}`),
     apiGet(`/api/lidar_cam_calib?trials=4&seed=${sd}`),
     apiGet(`/api/ndt_3d?trials=4&seed=${sd}`),
     apiGet(`/api/epipolar_vo?frames=8&seed=${sd}`),
     apiGet(`/api/camera_lidar_fusion?frames=4&seed=${sd}`),
+    apiGet(`/api/visual_cmc?frames=16&seed=${sd}`),
+    apiGet(`/api/ctra_ekf?steps=120&seed=${sd}`),
+    apiGet(`/api/ipm_lanes?frames=10&seed=${sd}`),
   ]);
   state.lidarData = l3;
   state.camLidarData = clf;
   drawLidarBEV();
   drawCameraLidarProjection(clf);
+
+  const ipmM = ipm.methods || {};
+  $("tbody-ipm-lanes").innerHTML = [
+    ["naive_ols_quadratic", "Naive OLS 二次拟合 (受眩光干扰)"],
+    ["ransac_quadratic_ipm_ours", "IPM + RANSAC 二次拟合 (Ours)"],
+  ].map(([k, lbl]) => {
+    const r = ipmM[k] || {};
+    const hi = k === "ransac_quadratic_ipm_ours";
+    return `<tr>
+      <td><strong>${lbl}</strong></td>
+      <td class="${hi ? 'ok' : ''}">${fmt((r.ego_lat_offset_rmse_m || 0) * 100, 2)} cm</td>
+      <td class="${hi ? 'ok' : ''}">${fmt((r.corridor_centerline_rmse_m || 0) * 100, 1)} cm</td>
+      <td>${fmt(r.curvature_mae_1pm, 5)}</td>
+      <td>${r.mean_runtime_ms_per_frame != null ? fmt(r.mean_runtime_ms_per_frame, 1) + ' ms' : '--'}</td>
+    </tr>`;
+  }).join("");
+
+  const ctraM = ctra.methods || {};
+  $("tbody-ctra-ekf").innerHTML = [
+    ["linear_cv_kf_lidar_only", "Linear CV KF (LiDAR Only)"],
+    ["ctra_ekf_ungated", "CTRA EKF (无野值门控)"],
+    ["ctra_ekf_chi2_gated_ours", "CTRA EKF + Chi2 门控 (Ours)"],
+    ["ctra_ukf_chi2_gated_ours", "CTRA UKF (11 Sigma) + Chi2 (Ours)"],
+  ].map(([k, lbl]) => {
+    const r = ctraM[k] || {};
+    const hi = k.includes("chi2_gated");
+    const usStr = r.mean_step_us != null ? ` · ${fmt(r.mean_step_us, 0)} us` : "";
+    return `<tr>
+      <td><strong>${lbl}</strong></td>
+      <td class="${hi ? 'ok' : ''}">${fmt(r.pos_rmse_m, 3)} m</td>
+      <td class="${hi ? 'ok' : ''}">${fmt(r.vel_rmse_mps, 3)} m/s</td>
+      <td>${fmt(r.yaw_rmse_deg, 2)}&deg;</td>
+      <td class="${r.lidar_nis_within_95_pct >= 88 ? 'ok' : 'danger'}">${fmt(r.lidar_nis_within_95_pct, 1)}%${usStr}</td>
+    </tr>`;
+  }).join("");
+  const cSum = ctra.summary || {};
+  $("ctra-ekf-status").textContent = `CTRA EKF/UKF 完成：解析 EKF 与 11-Sigma UKF 精度一致 (${fmt(cSum.ukf_pos_rmse_m, 3)}m)，误差降 -${fmt(cSum.pos_rmse_reduction_vs_cv_kf_pct, 1)}%，野值召回 ${fmt(cSum.outlier_rejection_recall_pct, 0)}%，EKF 提速 ~6x (${fmt(cSum.mean_step_us, 1)} us)。`;
+
+  const cmcM = vcmc.methods || {};
+  $("tbody-visual-cmc").innerHTML = [
+    ["zero_cmc_raw", "Zero CMC (无相机补偿)"],
+    ["mean_optical_flow", "Mean Optical Flow (受移动前景车辆干扰)"],
+    ["ransac_pyramidal_lk_ours", "Shi-Tomasi + Pyramidal LK + RANSAC (Ours)"],
+  ].map(([k, lbl]) => {
+    const r = cmcM[k] || {};
+    const hi = k === "ransac_pyramidal_lk_ours";
+    return `<tr>
+      <td><strong>${lbl}</strong></td>
+      <td class="${hi ? 'ok' : ''}">${fmt(r.shift_rmse_px, 3)} px</td>
+      <td>${fmt(r.shift_max_err_px, 3)} px</td>
+      <td class="${r.id_switches === 0 ? 'ok' : 'danger'}">${r.id_switches}</td>
+      <td>${hi ? `背景内点 ${fmt((vcmc.mean_inlier_ratio || 0) * 100, 1)}% · ${fmt(vcmc.mean_cmc_ms_per_frame, 1)} ms/f` : '--'}</td>
+    </tr>`;
+  }).join("");
+  $("visual-cmc-status").textContent = `真实像素级光流完成 (均追踪 ${vcmc.mean_tracked_corners} 角点)：RANSAC 相比均值光流将误差降低 -${fmt(vcmc.rmse_reduction_vs_mean_flow_pct, 1)}%，相比无补偿降低 -${fmt(vcmc.rmse_reduction_vs_zero_cmc_pct, 1)}%。`;
 
   $("tbody-lidar3d").innerHTML = [
     ["aabb", "AABB"], ["pca_obb", "PCA OBB"], ["lshape_obb", "L-Shape OBB (Ours)"],
@@ -1423,11 +1705,12 @@ async function loadPlanTab() {
   await runIMMForecast();
   if (planTableLoaded) return;
   planTableLoaded = true;
-  const [soc, fr, nmpc, ptc] = await Promise.all([
+  const [soc, fr, nmpc, ptc, gan] = await Promise.all([
     apiGet("/api/social_attention"),
     apiGet("/api/frenet_lattice"),
     apiGet("/api/bicycle_nmpc"),
     apiGet("/api/path_tracking?speed=13.0&seed=42"),
+    apiGet("/api/grid_astar_nav?seed=42"),
   ]);
   drawFrenetPlanner(fr);
   $("tbody-social").innerHTML = (soc.summary || []).map((r) => `
@@ -1443,11 +1726,14 @@ async function loadPlanTab() {
   const minClr = Math.min(Number(nmpc.min_stalled_clearance_m || 0), Number(nmpc.min_vru_clearance_m || 0));
   const lqrC = (ptc.controllers || {}).discrete_lqr_ff || {};
   const ppC = (ptc.controllers || {}).pure_pursuit || {};
+  const gOurs = (gan.methods || {}).coop_astar_edt_spline_lqr || {};
+  const gEgo = (gan.methods || {}).ego_only_astar_edt || {};
   $("tbody-planners").innerHTML = `
     <tr><td><strong>Frenet Optimal Lattice (弯道超车)</strong></td><td class="ok">100%</td><td>${fmt(frOurs.min_obstacle_clearance_m, 2)} m 余量</td><td>${fmt(frOurs.mean_solve_ms, 2)} ms/step</td></tr>
     <tr><td><strong>Kinematic Bicycle NMPC (2D 避障)</strong></td><td class="ok">100%</td><td>${fmt(minClr, 2)} m 余量</td><td>${fmt(nmpc.runtime_ms || 12, 1)} ms</td></tr>
     <tr><td><strong>Kinodynamic Hybrid A* (路边泊车)</strong></td><td class="ok">100%</td><td>0 OBB 碰撞</td><td>点击"加载 Hybrid A*"实时计算</td></tr>
     <tr><td><strong>DARE LQR + 前馈 (横向跟踪控制)</strong></td><td class="ok">100%</td><td>稳态 CTE ${fmt((lqrC.steady_state_rmse_cte_m || 0) * 100, 1)} cm (vs PP ${fmt((ppC.steady_state_rmse_cte_m || 0) * 100, 1)} cm)</td><td>${fmt(lqrC.mean_solve_us || 0, 1)} &mu;s (&rho;=${fmt(lqrC.closed_loop_spectral_radius, 3)})</td></tr>
+    <tr><td><strong>协同栅格 EDT A* + Spline + LQR (盲区绕行)</strong></td><td class="ok">0 碰撞</td><td>VRU 余量 +${fmt(gOurs.min_vru_clearance_m, 2)} m (单车盲撞 ${fmt(gEgo.min_vru_clearance_m, 2)} m) · CTE ${fmt((gOurs.lqr_cte_rmse_m || 0) * 100, 1)} cm</td><td>${fmt(gOurs.astar_runtime_ms, 2)} ms</td></tr>
   `;
 }
 
@@ -1575,10 +1861,58 @@ async function loadPathTrackingDemo() {
   ctx.fillStyle = "#f59e0b"; ctx.fillText(`— Pure Pursuit (${fmt((pp.steady_state_rmse_cte_m || 0) * 100, 1)} cm)`, 410, 20);
   $("plan-summary").textContent = `闭环横向控制完成 (含舵机滞后+定位噪声)：DARE LQR 稳态误差比 Pure Pursuit 降低 ${fmt(d.lqr_cte_reduction_vs_pure_pursuit_pct, 1)}%，闭环谱半径 rho=${fmt(d.lqr_spectral_radius, 3)} < 1。`;
 }
+async function loadGridAStarNav() {
+  $("plan-summary").textContent = "正在运行 协同占据栅格 (L_ego+L_rsu) -> EDT 代价地图 -> A* -> 三次样条 -> DARE LQR 闭环...";
+  const d = await apiGet("/api/grid_astar_nav?seed=42");
+  const canvas = $("canvas-planner");
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const [xMin, xMax, yMin, yMax] = d.bounds || [0, 72, -8, 10];
+  const sx = (x) => 24 + ((x - xMin) / Math.max(1, xMax - xMin)) * (W - 48);
+  const sy = (y) => H - 24 - ((y - yMin) / Math.max(1, yMax - yMin)) * (H - 48);
+  const cm = (d.visual_grids_ds2 || {}).coop_costmap_ds2 || [];
+  const ny = cm.length, nx = ny ? cm[0].length : 0;
+  if (nx && ny) {
+    const cw = (W - 48) / nx, ch = (H - 48) / ny;
+    for (let r = 0; r < ny; r++) {
+      for (let c = 0; c < nx; c++) {
+        const v = Number(cm[r][c] || 0);
+        if (v > 0.05) {
+          ctx.fillStyle = v >= 0.95 ? "rgba(239,68,68,0.50)" : `rgba(245,158,11,${0.12 + 0.45 * v})`;
+          ctx.fillRect(24 + c * cw, H - 24 - (r + 1) * ch, cw + 0.5, ch + 0.5);
+        }
+      }
+    }
+  }
+  (d.boxes || []).forEach((b) => {
+    ctx.strokeStyle = b.kind === "vru" ? "#f43f5e" : "#fbbf24";
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(sx(b.cx - b.hl), sy(b.cy + b.hw), sx(b.cx + b.hl) - sx(b.cx - b.hl), sy(b.cy - b.hw) - sy(b.cy + b.hw));
+  });
+  const plotXY = (xs, ys, col, lw, dash = []) => {
+    ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash);
+    ctx.beginPath();
+    (xs || []).forEach((xv, i) => i ? ctx.lineTo(sx(xv), sy(ys[i])) : ctx.moveTo(sx(xv), sy(ys[i])));
+    ctx.stroke(); ctx.restore();
+  };
+  const mEgo = (d.methods || {}).ego_only_astar_edt || {};
+  const mBin = (d.methods || {}).coop_astar_lethal_only || {};
+  const mOurs = (d.methods || {}).coop_astar_edt_spline_lqr || {};
+  plotXY(mEgo.traj_x, mEgo.traj_y, "#ef4444", 1.8, [5, 4]);
+  plotXY(mBin.traj_x, mBin.traj_y, "#f59e0b", 1.8, [3, 3]);
+  plotXY(mOurs.traj_x, mOurs.traj_y, "#10b981", 2.8, []);
+  ctx.font = "11px sans-serif";
+  ctx.fillStyle = "#ef4444"; ctx.fillText(`-- Ego-Only (VRU 碰撞 ${fmt(mEgo.min_vru_clearance_m, 2)}m)`, 26, 18);
+  ctx.fillStyle = "#f59e0b"; ctx.fillText(`.. Binary A* (${fmt(mBin.min_vru_clearance_m, 2)}m)`, 225, 18);
+  ctx.fillStyle = "#10b981"; ctx.fillText(`— Coop EDT A*+LQR (+${fmt(mOurs.min_vru_clearance_m, 2)}m, 0碰撞)`, 370, 18);
+  $("plan-summary").textContent = `协同栅格 EDT A* + 三次样条 + DARE LQR 完成：耗时 ${fmt(mOurs.astar_runtime_ms, 2)} ms，0 碰撞，VRU 余量 +${fmt(mOurs.min_vru_clearance_m, 2)} m，LQR 跟踪误差 ${fmt((mOurs.lqr_cte_rmse_m || 0) * 100, 2)} cm。`;
+}
 $("btn-fc-run").addEventListener("click", runIMMForecast);
 $("btn-plan-frenet").addEventListener("click", async () => drawFrenetPlanner(await apiGet("/api/frenet_lattice")));
 $("btn-plan-astar").addEventListener("click", loadHybridAStar);
 $("btn-plan-lqr").addEventListener("click", loadPathTrackingDemo);
+$("btn-plan-grid-astar").addEventListener("click", loadGridAStarNav);
 $("lqr-speed").addEventListener("input", loadPathTrackingDemo);
 
 // ==================== TAB 6: SMART SIGNAL, TRAFFIC FLOW & 5-LAYER E2E ====================

@@ -36,6 +36,7 @@ jobs:
           python -m pytest -q \
             tests/test_ad_its_core_pipeline.py \
             tests/test_ad_its_core_vertical_depth.py \
+            tests/test_sprint2_cv_robotics_systems.py \
             tests/test_systems_concurrency_and_robustness.py \
             tests/test_analytics_and_controller.py \
             tests/test_cli_full_suite.py \

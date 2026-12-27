@@ -499,6 +499,202 @@ def export_system_benchmark_tables(
         ), encoding="utf-8")
         written.append(str(p))
 
+    # 17. Real RTX A6000 BDD100K Official Oracle Decomposition & 6-Pair Prior-Shift Rescue
+    bdd_deep = data.get("bdd100k_deep_diagnostics") or {}
+    mech_pairs = bdd_deep.get("prior_shift_mechanistic_pairs") or []
+    oracle_groups = bdd_deep.get("oracle_error_decomposition") or {}
+    if mech_pairs:
+        tex_rows = []
+        for r in mech_pairs:
+            bold = r["label"] in ("D1 BCE Selective", "V2 Win Selective")
+            lbl = f"\\textbf{{{_tex_escape(r['label'])}}}" if bold else _tex_escape(r["label"])
+            tex_rows.append(
+                f"{lbl} & {r['raw_accept_rate']*100:.1f}\\% $\\rightarrow$ {r['corrected_accept_rate']*100:.1f}\\% & "
+                f"{r['rejected_pairs_reduction_pct']:.1f}\\% & "
+                f"{r['new_tracks_reduction_pct']:.1f}\\% & "
+                f"{r['delta_human_hota']:+.4f} & {r['delta_vehicle_hota']:+.4f} \\\\"
+            )
+        if oracle_groups.get("HUMAN"):
+            og_h = oracle_groups["HUMAN"]
+            og_v = oracle_groups.get("VEHICLE", {})
+            tex_rows.append("\\midrule")
+            tex_rows.append(
+                f"\\textit{{Oracle Ceiling (HUMAN / VEH)}} & "
+                f"Det.~Err: {og_h['detector_share_of_total_error_pct']:.1f}\\% / "
+                f"{og_v.get('detector_share_of_total_error_pct', 0.0):.1f}\\% & "
+                f"Assoc.: +{og_h['association_headroom_c1_minus_full']:.4f} & "
+                f"FP Pen.: {og_h['fp_penalty_c2_minus_c1']:.4f} & "
+                f"{og_h['real_full_heuristic_hota']:.4f} & {og_h['oracle_c1_keep_fp_hota']:.4f} \\\\"
+            )
+        p = out_dir / "tab_bdd_oracle_and_mechanistic.tex"
+        p.write_text(_wrap_table(
+            "Real RTX A6000 BDD100K (100 dev sequences, 20,030 frames) mechanistic prior-shift association rescue and official Keep-FP/Drop-FP Oracle error decomposition.",
+            "tab:bdd_oracle_mechanistic",
+            "lccccc",
+            "Model / Diagnostic & Online Accept Rate & False Rej. $\\downarrow$ & New-Track $\\downarrow$ & $\\Delta\\mathrm{HOTA}_H$ & $\\Delta\\mathrm{HOTA}_V$",
+            tex_rows,
+        ), encoding="utf-8")
+        written.append(str(p))
+
+    # 18. Real-Pixel Pyramidal LK RANSAC CMC, Cooperative Occupancy Grid & EDT A* + LQR Navigation
+    vcmc_full = data.get("visual_pixel_cmc") or {}
+    vcmc = vcmc_full.get("methods") or {}
+    occ_m = (data.get("bev_occupancy_grid") or {}).get("methods") or {}
+    gan_m = (data.get("grid_astar_navigation") or {}).get("methods") or {}
+    if vcmc or occ_m or gan_m:
+        tex_rows = []
+        for k, lbl in (
+            ("zero_cmc_raw", "Pixel CMC: Zero CMC (Uncompensated)"),
+            ("mean_optical_flow", "Pixel CMC: Naive Mean Optical Flow"),
+            ("ransac_pyramidal_lk_ours", "\\textbf{Pixel CMC: Pyr.~LK + RANSAC (Ours)}"),
+        ):
+            if k in vcmc:
+                m = vcmc[k]
+                rt_s = f"{vcmc_full.get('mean_cmc_ms_per_frame', 0.0):.1f}\\,ms" if k != "zero_cmc_raw" else "0.0\\,ms"
+                tex_rows.append(
+                    f"{lbl} & Shift RMSE {m['shift_rmse_px']:.3f}\\,px & Max {m['shift_max_err_px']:.2f}\\,px & "
+                    f"IDSW {m['id_switches']} & {rt_s} \\\\"
+                )
+        if occ_m:
+            tex_rows.append("\\midrule")
+            for k, lbl in (
+                ("naive_static_accum", "BEV Grid: Static Accumulation (No Ray-Carving)"),
+                ("ego_bayesian_raycast", "BEV Grid: Ego Bresenham Log-Odds"),
+                ("cooperative_v2i_log_odds_ours", "\\textbf{BEV Grid: Coop $L_{\\text{ego}}+L_{\\text{rsu}}$ + EDT (Ours)}"),
+            ):
+                if k in occ_m:
+                    m = occ_m[k]
+                    sh_s = f"Shadow {m['mean_unknown_shadow_pct']:.1f}\\%" if "mean_unknown_shadow_pct" in m else "--"
+                    iou_s = f"IoU {m['mean_occ_iou']:.3f}" if "mean_occ_iou" in m else "--"
+                    tex_rows.append(
+                        f"{lbl} & VRU Rec.~{m['occluded_vru_recall']*100:.1f}\\% & "
+                        f"Ghost {m['mean_ghost_fp_cells']:.1f} & "
+                        f"{sh_s} & {iou_s} \\\\"
+                    )
+        if gan_m:
+            tex_rows.append("\\midrule")
+            for k, lbl in (
+                ("ego_only_astar_edt", "Nav: Ego-Only Occupancy + EDT A* + LQR"),
+                ("coop_astar_lethal_only", "Nav: Coop Binary A* (No EDT) + LQR"),
+                ("coop_astar_edt_spline_lqr", "\\textbf{Nav: Coop EDT A* + Spline + DARE LQR (Ours)}"),
+            ):
+                if k in gan_m:
+                    m = gan_m[k]
+                    col_s = "COLLISION" if m["vru_collision"] else "0 Coll."
+                    tex_rows.append(
+                        f"{lbl} & VRU Clr.~{m['min_vru_clearance_m']:+.2f}\\,m & {col_s} & "
+                        f"CTE {m['lqr_cte_rmse_m']*100:.2f}\\,cm & {m['astar_runtime_ms']:.2f}\\,ms \\\\"
+                    )
+        p = out_dir / "tab_pixel_cmc_and_occupancy_nav.tex"
+        p.write_text(_wrap_table(
+            "End-to-end pure-CS classical vision, Bayesian log-odds occupancy mapping, and closed-loop EDT A* + Cubic Spline + DARE LQR navigation benchmarks.",
+            "tab:pixel_cmc_occupancy_nav",
+            "lcccc",
+            "Subsystem \\& Method & Primary Metric & Secondary Metric & Safety / Precision & Runtime / IoU",
+            tex_rows,
+        ), encoding="utf-8")
+        written.append(str(p))
+
+    # 19. Live CPU Systems Kernel Microbenchmarks
+    cpuk = data.get("cpu_systems_kernels") or {}
+    if cpuk.get("pairwise_iou_vectorization"):
+        tex_rows = []
+        iou_k = cpuk.get("pairwise_iou_vectorization") or []
+        if iou_k:
+            last = iou_k[-1]
+            tex_rows.append(
+                f"Pairwise Box IoU (Python Loop vs.~NumPy SIMD) & ${last['n_objects']}\\times{last['n_objects']}$ & "
+                f"{last['python_loop_ms']:.2f}\\,ms & {last['simd_numpy_ms']:.2f}\\,ms & "
+                f"\\textbf{{{last['speedup_x']:.1f}$\\times$}} (diff={last['max_numerical_diff']:.0e}) \\\\"
+            )
+        kd_k = cpuk.get("lidar_3d_spatial_indexing") or []
+        if kd_k:
+            last = kd_k[-1]
+            tex_rows.append(
+                f"3D LiDAR Radius Search ($O(N^2)$ vs.~$O(N\\log N)$ cKDTree) & {last['n_points']:,} pts & "
+                f"{last['naive_o_n2_ms']:.2f}\\,ms & {last['ckdtree_o_nlogn_ms']:.2f}\\,ms & "
+                f"\\textbf{{{last['speedup_x']:.1f}$\\times$}} (exact={last['exact_count_match']}) \\\\"
+            )
+        hung_k = cpuk.get("hungarian_assignment_scaling") or []
+        if hung_k:
+            last = hung_k[-1]
+            hz = int(round(1e6 / max(1.0, last["solve_us"])))
+            tex_rows.append(
+                f"Optimal Hungarian Assignment (SciPy C $O(N^3)$) & ${last['n_tracks']}\\times{last['n_tracks']}$ & "
+                f"-- & {last['solve_us']:.1f}\\,$\\mu$s & \\textbf{{{hz:,}\\,Hz}} \\\\"
+            )
+        v2x_k = cpuk.get("v2x_wire_codec_throughput") or {}
+        if v2x_k:
+            tex_rows.append(
+                f"Binary ETSI CPM Codec + 256-Entry CRC-16 LUT & {v2x_k['n_objects_per_frame']} objs & "
+                f"{v2x_k['json_bytes']}\\,B JSON & {v2x_k['cpm_compact_bytes']}\\,B Bin & "
+                f"\\textbf{{{v2x_k['cpm_throughput_msgs_per_sec']:,.0f}\\,msg/s}} ({v2x_k['compression_ratio_compact_x']:.1f}$\\times$) \\\\"
+            )
+        p = out_dir / "tab_cpu_systems_kernels.tex"
+        p.write_text(_wrap_table(
+            "Live CPU wall-clock microbenchmarks of core DriveSense-X geometric, spatial-indexing, assignment, and binary V2X networking kernels.",
+            "tab:cpu_systems_kernels",
+            "lcccc",
+            "Kernel \\& Algorithmic Optimization & Input Scale & Baseline & Optimized & Speedup / Throughput",
+            tex_rows,
+        ), encoding="utf-8")
+        written.append(str(p))
+
+    # 20. Nonlinear 5-State CTRA EKF / UKF Asynchronous Multi-Sensor Fusion & Chi-Square Outlier Gating
+    ctra_m = (data.get("ctra_ekf_sensor_fusion") or {}).get("methods") or {}
+    if ctra_m:
+        tex_rows = []
+        for k, lbl in (
+            ("linear_cv_kf_lidar_only", "Linear CV Kalman Filter (LiDAR Only)"),
+            ("ctra_ekf_ungated", "5-State CTRA EKF (LiDAR+Radar+Cam, No Gating)"),
+            ("ctra_ekf_chi2_gated_ours", "\\textbf{5-State CTRA EKF + $\\chi^2$ Gating (Ours)}"),
+            ("ctra_ukf_chi2_gated_ours", "\\textbf{5-State CTRA UKF (11 Sigma) + $\\chi^2$ (Ours)}"),
+        ):
+            if k not in ctra_m:
+                continue
+            m = ctra_m[k]
+            out_s = f"{m['outlier_recall_pct']:.0f}\\%" if "outlier_recall_pct" in m else "--"
+            tex_rows.append(
+                f"{lbl} & {m['pos_rmse_m']:.3f} & {m['vel_rmse_mps']:.3f} & "
+                f"{m['yaw_rmse_deg']:.2f}$^\\circ$ & {m['lidar_nis_within_95_pct']:.1f}\\% & {out_s} \\\\"
+            )
+        p = out_dir / "tab_ctra_ekf_sensor_fusion.tex"
+        p.write_text(_wrap_table(
+            "Nonlinear 5-state CTRA Extended and Unscented Kalman Filters fusing asynchronous 20\\,Hz LiDAR, 10\\,Hz Polar Doppler Radar, and 5\\,Hz Camera heading under 8\\% multipath outlier injection.",
+            "tab:ctra_ekf_fusion",
+            "lccccc",
+            "State Estimator & Pos.~RMSE (m) $\\downarrow$ & Vel.~RMSE (m/s) $\\downarrow$ & Yaw RMSE $\\downarrow$ & 95\\% NIS Cons. & Outlier Rec.",
+            tex_rows,
+        ), encoding="utf-8")
+        written.append(str(p))
+
+    # 21. Monocular Pinhole IPM Homography & RANSAC Quadratic Lane Fitting
+    ipm_m = (data.get("ipm_lane_perception") or {}).get("methods") or {}
+    if ipm_m:
+        tex_rows = []
+        for k, lbl in (
+            ("naive_ols_quadratic", "IPM + Naive OLS Quadratic Fit (Glare-Corrupted)"),
+            ("ransac_quadratic_ipm_ours", "\\textbf{IPM + 3-Pt RANSAC Quadratic Fit (Ours)}"),
+        ):
+            if k not in ipm_m:
+                continue
+            m = ipm_m[k]
+            rt_s = f"{m['mean_runtime_ms_per_frame']:.1f}\\,ms" if "mean_runtime_ms_per_frame" in m else "--"
+            tex_rows.append(
+                f"{lbl} & {m['ego_lat_offset_rmse_m']*100:.2f}\\,cm & "
+                f"{m['corridor_centerline_rmse_m']*100:.1f}\\,cm & "
+                f"{m['curvature_mae_1pm']:.5f} & {rt_s} \\\\"
+            )
+        p = out_dir / "tab_ipm_lane_perception.tex"
+        p.write_text(_wrap_table(
+            "Monocular pinhole Inverse Perspective Mapping (IPM) and 3-point RANSAC quadratic lane-curve fitting under road glare streaks and occluding traffic (zero OpenCV).",
+            "tab:ipm_lane_perception",
+            "lcccc",
+            "Lane Estimator & Ego Lat.~RMSE $\\downarrow$ & Corridor RMSE $\\downarrow$ & Curvature MAE ($\\mathrm{m}^{-1}$) & CPU Time",
+            tex_rows,
+        ), encoding="utf-8")
+        written.append(str(p))
+
     # Write concise Markdown summary
     md_path = out_dir / "CORE_BENCHMARK_TABLES_SUMMARY.md"
     md_lines = [

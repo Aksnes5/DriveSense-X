@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Live CPU wall-clock microbenchmarks of core DriveSense-X geometric, spatial-indexing, assignment, and binary V2X networking kernels.}
+\label{tab:cpu_systems_kernels}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Kernel \& Algorithmic Optimization & Input Scale & Baseline & Optimized & Speedup / Throughput \\
+\midrule
+Pairwise Box IoU (Python Loop vs.~NumPy SIMD) & $150\times150$ & 2.98\,ms & 0.35\,ms & \textbf{8.4$\times$} (diff=0e+00) \\
+3D LiDAR Radius Search ($O(N^2)$ vs.~$O(N\log N)$ cKDTree) & 3,500 pts & 376.74\,ms & 8.57\,ms & \textbf{44.0$\times$} (exact=True) \\
+Optimal Hungarian Assignment (SciPy C $O(N^3)$) & $150\times150$ & -- & 385.4\,$\mu$s & \textbf{2,595\,Hz} \\
+Binary ETSI CPM Codec + 256-Entry CRC-16 LUT & 10 objs & 2189\,B JSON & 248\,B Bin & \textbf{12,123\,msg/s} (8.8$\times$) \\
+\bottomrule
+\end{tabular}
+\end{table}

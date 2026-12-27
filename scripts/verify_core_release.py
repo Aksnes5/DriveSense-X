@@ -156,10 +156,17 @@ def check_live_http_endpoints() -> tuple[bool, str]:
             "/api/openapi.json",
             "/api/bdd_real_evidence",
             "/api/bdd_failures",
+            "/api/bdd_deep_diagnostics",
             "/api/tracker_ablation?frames=24&seed=42",
             "/api/camera_lidar_fusion?frames=2&seed=42",
+            "/api/visual_cmc?frames=12&seed=42",
+            "/api/bev_occupancy_grid?steps=14&seed=42",
+            "/api/ctra_ekf?steps=80&seed=42",
+            "/api/ipm_lanes?frames=8&seed=42",
             "/api/edge_runtime_profiler",
+            "/api/cpu_kernel_bench?seed=42",
             "/api/path_tracking?speed=13.0&seed=42",
+            "/api/grid_astar_nav?seed=42",
             "/api/ad_corridor_e2e?mode=drivesense_full_integrated&seed=11",
         ]
         for ep in endpoints:
@@ -199,7 +206,7 @@ def check_scientific_artifacts() -> tuple[bool, str]:
     texs = list((REPO_ROOT / "docs/paper/tables").glob("tab_*.tex"))
     dossier = REPO_ROOT / "docs/paper/drivesense_x_core_dossier.html"
 
-    if len(pngs) < 15 or len(pdfs) < 15 or len(gifs) < 3 or len(texs) < 16 or not dossier.is_file():
+    if len(pngs) < 19 or len(pdfs) < 19 or len(gifs) < 4 or len(texs) < 21 or not dossier.is_file():
         return False, f"Asset count below target: png={len(pngs)}, pdf={len(pdfs)}, gif={len(gifs)}, tex={len(texs)}, dossier={dossier.is_file()}"
 
     return True, (
@@ -227,8 +234,8 @@ def check_dossier_links_and_quickstart() -> tuple[bool, str]:
         return False, "Offline HTML dossier missing"
     html = dossier.read_text(encoding="utf-8")
     img_srcs = re.findall(r"<img[^>]+src=['\"]([^'\"]+)['\"]", html)
-    if len(img_srcs) < 18:
-        return False, f"Expected >= 18 embedded figure/GIF links in dossier, got {len(img_srcs)}"
+    if len(img_srcs) < 23:
+        return False, f"Expected >= 23 embedded figure/GIF links in dossier, got {len(img_srcs)}"
     missing = [s for s in img_srcs if not (dossier.parent / s).is_file()]
     if missing:
         return False, f"Broken image links in dossier: {missing[:5]}"

@@ -1,5 +1,13 @@
 """3D perception, sensor calibration, point-cloud registration, SLAM, and V2I cooperative fusion."""
 
+from .bev_occupancy_grid import (
+    BayesianOccupancyGrid2D,
+    OccupancyGridConfig,
+    compute_edt_inflation_costmap,
+    merge_cooperative_log_odds,
+    render_coop_occupancy_gif,
+    run_bev_occupancy_grid_benchmark,
+)
 from .calibration_online import (
     OnlineExtrinsicAligner,
     SE2AlignmentResult,
@@ -48,6 +56,14 @@ from .fusion_tracker import (
     evaluate_multi_rsu_corridor_handoff,
     evaluate_zero_oracle_v2i,
     run_zero_oracle_bandwidth_benchmark,
+)
+from .ipm_lane_perception import (
+    DashcamIPMConfig,
+    extract_bev_lane_candidates,
+    fit_lane_quadratic_ransac,
+    project_ground_to_image,
+    run_ipm_lane_perception_benchmark,
+    warp_image_to_bev_ipm,
 )
 from .lidar_3d_detection import (
     Box3D,
@@ -133,6 +149,12 @@ from .v2x_codec import (
     encode_spat,
     encode_tracks_jsonl_to_cpm_stream,
 )
+from .visual_cmc_optical_flow import (
+    pyramidal_lucas_kanade,
+    ransac_2d_camera_shift,
+    run_visual_cmc_benchmark,
+    shi_tomasi_corners,
+)
 from .visual_odometry_epipolar import (
     decompose_essential_cheirality,
     essential_demazure_residual,
@@ -148,7 +170,10 @@ from .visual_odometry_epipolar import (
 __all__ = [
     "AgeOfInformationMonitor",
     "BSMMessage",
+    "BayesianOccupancyGrid2D",
     "Box3D",
+    "CameraDetection2D",
+    "OccupancyGridConfig",
     "CPMMessage",
     "CPMPerceivedObject",
     "CV2XLinkConfig",
@@ -156,6 +181,7 @@ __all__ = [
     "CooperativeFusionTracker",
     "CameraDetection2D",
     "CooperativeMetrics",
+    "DashcamIPMConfig",
     "EKFSLAMConfig",
     "EgoOdometryTrack",
     "GilbertElliottBurstChannel",
@@ -190,6 +216,7 @@ __all__ = [
     "benchmark_v2x_congestion_and_aoi",
     "box3d_corners",
     "benchmark_v2x_wire_codecs",
+    "compute_edt_inflation_costmap",
     "convex_polygon_intersection_area",
     "crc16_ccitt",
     "cv2x_link_metrics",
@@ -212,10 +239,12 @@ __all__ = [
     "evaluate_3d_detections",
     "evaluate_multi_rsu_corridor_handoff",
     "evaluate_zero_oracle_v2i",
+    "extract_bev_lane_candidates",
     "extract_tracklets_from_records",
     "fit_aabb_3d",
     "fit_homography_dlt",
     "fit_homography_ransac",
+    "fit_lane_quadratic_ransac",
     "fit_lshape_obb_3d",
     "fit_pca_obb_3d",
     "fuse_camera_2d_and_lidar_3d",
@@ -224,6 +253,7 @@ __all__ = [
     "icp_point_to_plane",
     "icp_point_to_point",
     "make_lookat_camera",
+    "merge_cooperative_log_odds",
     "monocular_footpoint_to_lidar_xy",
     "ndt_score_and_se3_derivatives",
     "optimize_pose_graph_se2",
@@ -231,23 +261,31 @@ __all__ = [
     "oriented_box_bev_iou",
     "pairwise_consistency_filter",
     "project_box3d_to_image",
+    "project_ground_to_image",
     "project_image_to_ground_cov",
     "project_lidar_points_and_se3_jacobian",
     "project_to_essential_manifold",
+    "pyramidal_lucas_kanade",
     "radar_measurement_model",
     "range_bearing_obs_and_jacobians",
+    "ransac_2d_camera_shift",
     "ransac_ground_plane",
     "register_icp_point_to_point_3d",
     "register_ndt_multires",
+    "render_coop_occupancy_gif",
     "rotate_covariance_2d",
     "rotation_error_deg",
+    "run_bev_occupancy_grid_benchmark",
     "run_camera_lidar_fusion_benchmark",
     "run_epipolar_vo_benchmark",
+    "run_ipm_lane_perception_benchmark",
     "run_lidar_3d_detection_benchmark",
     "run_lidar_camera_extrinsic_benchmark",
     "run_ndt_3d_registration_benchmark",
+    "run_visual_cmc_benchmark",
     "run_zero_oracle_bandwidth_benchmark",
     "sampson_error_px",
+    "shi_tomasi_corners",
     "simulate_spinning_lidar_scene",
     "skew",
     "solve_extrinsic_se3_gnc",
@@ -258,4 +296,5 @@ __all__ = [
     "triangulate_point_3d",
     "verify_ndt_se3_gradient",
     "verify_se3_projection_jacobian",
+    "warp_image_to_bev_ipm",
 ]

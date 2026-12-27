@@ -20,11 +20,11 @@ All 28 real tracking arms, official TrackEval summaries, standard BDD DET AP eva
 | `e03-d1-bce-selective-raw` → `corrected` | 0.1252 → **0.1798** | 0.2680 → **0.3433** | 0.2528 → **0.3262** | 46,789 → **27,772** | 38.8 → **28.5** | **G2 PASS (6/6)**: Zero-retraining `logit - log(pos_weight)` rescue |
 
 ### Five Concrete Engineering Insights
-1. **Zero-Retraining Prior-Shift Rescue (`6/6 PASS`, `38W / 42T / 0L` across 100 Videos)**: Weighted BCE with `pos_weight = 0.068` shifts output logits by `log(0.068) = -2.688`, crushing true-match probabilities below the Hungarian threshold. Subtracting `log(pos_weight)` at inference recovers up to **+0.0545 HUMAN HOTA**, **+0.0753 VEHICLE HOTA**, achieves **`38W / 42T / 0L` (zero regressions!)** across 100 real BDD100K sequences, and cuts selective p95 latency from **38.8 ms → 28.5 ms** with zero retraining.
-2. **Real 100-Sequence Occlusion Tax & Detector Recall Ceiling (`E01B / E06 / E07`)**: Across `220,558` real BDD100K GT boxes, **`69.4%` (`153,131`) are occluded**, dropping high-confidence recall by `-32.1 pp` (`49.0% → 16.8%`). Two-stage low-confidence cascade rescues `+26.7 pp` and cuts p95 consecutive miss streaks nearly in half (`39 → 20` frames). Across 100 videos, detector recall strongly predicts VEHICLE HOTA (**Pearson `r = 0.714, p = 7.6e-17`**, `top-decile vs bottom-decile gap = +0.284`), while keep-FP Oracle shows **+0.1473 HUMAN HOTA** detector headroom.
-3. **Real A6000 Amdahl Breakdown & ML-Systems Optimization**: On 20,030 real A6000 frames, pure CPU Kalman/Hungarian tracking takes only **`1.13 ms/frame`**, whereas full DINOv2 visual encoding accounts for **`87.9%`** of compute (`17.06 ms / 19.41 ms`, Amdahl ceiling `8.28×`). Combining ambiguity-driven selective encoding (`-56.8%` crops, **`1.78×` real A6000 speedup**; **`-77.9%`** vs full BoT-SORT in 4-regime stress tests with `0 IDSW`), TensorRT-style KL-Divergence INT8 calibration (**`+18.1 dB`** bulk SQNR & **`-85.4%`** ReID score MAE vs naive MinMax), dynamic crop micro-batching (`2.93×–5.19×` at `B=8` weight-read amortization), and operator-fusion static liveness arena packing (**`-81.5%`** SRAM, `100%` packing efficiency, `45/45` tensor pairs formally verified zero-aliasing) delivers real-time 30 Hz edge inference.
-4. **Why Detection Recall Directly Impacts Traffic Engineering**: Propagating real BDD100K recall into Edie's generalized equations (`q = k · v_s`) shows space-mean speed `v_s` stays nearly unbiased (`±1.7%`), whereas corridor density `k` and flow `q` collapse by `-85.5%` under high-confidence-only detections (`-65.3%` with low-confidence ByteTrack cascade, `-16.4%` at `85%` detector recall).
-5. **Honest Scientific Verification**: Rather than claiming every learned component beats every heuristic, DriveSense-X enforces strict TrackEval superclass accounting, split governance (`train / dev / final` disjoint seals), non-parametric paired significance testing (`Holm-Bonferroni + 95% bootstrap CI`), and an 8-gate automated release verifier (`scripts/verify_core_release.py`).
+1. **Zero-Retraining Prior-Shift Rescue (`6/6 PASS`, `38W / 42T / 0L` across 100 Videos)**: Weighted BCE with `pos_weight = 0.068` shifts output logits by `log(0.068) = -2.688`, crushing true-match probabilities below the Hungarian threshold. Subtracting `log(pos_weight)` at inference leaps `D1 BCE Selective` online pair acceptance from **`39.5% → 87.7%`** (cutting false rejections **`-87.3%`** and spurious new-track spawns **`-51.6%`**), recovers up to **+0.0545 HUMAN HOTA** & **+0.0753 VEHICLE HOTA**, achieves **`38W / 42T / 0L` (zero regressions!)** across 100 real BDD100K sequences, holds positive across all **4 traffic-density quartiles (`Q1 Sparse` → `Q4 Extreme Congestion`)**, and cuts selective p95 latency from **38.8 ms → 28.5 ms** with zero retraining.
+2. **Real 100-Sequence Occlusion Tax & Official Oracle Error Decomposition (`E01B / E06 / E07`)**: Across `220,558` real BDD100K GT boxes, **`69.4%` (`153,131`) are occluded**, dropping high-confidence recall by `-32.1 pp` (`49.0% → 16.8%`). Official Keep-FP / Drop-FP Oracle decomposition proves the **detector ceiling accounts for `91.7%` (HUMAN), `93.7%` (VEHICLE), and `93.6%` (DET-WEIGHTED) of total HOTA error**, while pure association headroom is `+0.0666 / +0.0380` and FP penalty is `< 0.6%`. Two-stage low-confidence cascade rescues `+26.7 pp` and halves p95 consecutive miss streaks (`39 → 20` frames), while detector recall predicts VEHICLE HOTA (**Pearson `r = 0.714, p = 7.6e-17`**).
+3. **Real A6000 Amdahl Breakdown, ML-Systems & Live CPU Kernels**: On 20,030 real A6000 frames, pure CPU Kalman/Hungarian tracking takes only **`1.13 ms/frame`**, whereas full DINOv2 visual encoding accounts for **`87.9%`** of compute (`17.06 ms / 19.41 ms`, Amdahl ceiling `8.28×`). Combining ambiguity-driven selective encoding (`-56.8%` crops, **`1.78×` real A6000 speedup**; **`-77.9%`** vs full BoT-SORT in 4-regime stress tests with `0 IDSW`), TensorRT-style KL-Divergence INT8 calibration (**`+18.1 dB`** bulk SQNR & **`-85.4%`** ReID score MAE vs MinMax), dynamic crop micro-batching (`2.93×–5.19×` at `B=8`), operator-fusion static liveness arena packing (**`-81.5%`** SRAM, `100%` efficiency, `0` aliasing proven), and live CPU kernel optimizations (**3D `cKDTree` `O(N log N)` `26–40×`** vs `O(N²)`, **NumPy SIMD IoU `7–8×`**, **Hungarian `50×50` in `~29 µs`**, and **256-entry CRC-16 LUT binary ETSI CPM at `>10,000 msg/s` / `8.8×` wire compression**) delivers real-time 30 Hz edge inference.
+4. **End-to-End Classical Vision, Nonlinear Sensor Fusion & Cooperative Mapping-to-Control**: Pure NumPy/SciPy **Shi-Tomasi + 3-level Pyramidal Lucas-Kanade + RANSAC CMC** cuts dashcam shift RMSE to **`0.017 px`** (`-98.9%` vs mean optical flow under 30% moving foreground cars, `0 IDSW`); **5-state Nonlinear CTRA EKF** (`[x, y, v, yaw, omega]`, analytical Jacobians verified to `< 2e-9` + Joseph update + `χ²` Mahalanobis gating) fusing 20 Hz LiDAR + 10 Hz Polar Doppler Radar + 5 Hz Camera cuts curved-turn position RMSE **`-76.3%`** (`0.75 m → 0.177 m`) with **`100%` multipath outlier rejection** and **`95.4%` theoretical NIS consistency** at `39 µs/step`; and **Bayesian Log-Odds BEV Occupancy Grid + Bresenham Ray-Casting + EDT Inflation Costmap + Cost-Aware Octile A\* + C² Cubic Spline + DARE LQR** cuts dynamic ghost trails **`-97.7%`**, lifts occluded VRU occupancy recall **`4.2% → 95.8%`** via exact additive `L_ego + L_rsu`, and achieves **`0` collisions, `+1.73 m` VRU clearance, `2.70 cm` LQR CTE, and `3.5 ms` A\* planning** (vs Ego-Only blind collision `-0.90 m` and Binary A\* corner clip `-0.50 m`).
+5. **Why Detection Recall Directly Impacts Traffic Engineering & Honest Verification**: Propagating real BDD100K recall into Edie's generalized equations (`q = k · v_s`) shows space-mean speed `v_s` stays nearly unbiased (`±1.7%`), whereas corridor density `k` and flow `q` collapse by `-85.5%` under high-confidence-only detections (`-65.3%` with low-confidence ByteTrack cascade, `-16.4%` at `85%` recall). All claims are guarded by strict TrackEval superclass accounting, `train / dev / final` split seals, `8/8` Holm-Bonferroni paired significance tests, and an 8-gate automated release verifier (`scripts/verify_core_release.py`).
 
 ---
 
@@ -32,10 +32,10 @@ All 28 real tracking arms, official TrackEval summaries, standard BDD DET AP eva
 
 | Pillar | Core Modules | Key Verified Metrics |
 |---|---|---|
-| **1. 2D Road Perception, Tracking & Prior-Shift Calibration** | `drivesense/runtime.py`, `drivesense/evaluation.py`, `drivesense/learning/calibration.py`, `drivesense/analytics/{bdd_real_evidence_pipeline,bdd_failure_diagnostics}.py`, `drivesense/tracking/tracker_ablation_bench.py` | 28 real A6000 BDD100K arms, 6/6 G2 prior-shift rescue (`38W/42T/0L`), 100-seq Recall–HOTA `r = 0.714`, 4-regime MOT ablation (`0.988` IDF1, `-77.9%` crops vs BoT-SORT) |
-| **2. Classical 3D Perception, Fusion, Calibration & Localization** | `cooperation/{lidar_3d_detection,camera_lidar_fusion,lidar_camera_extrinsic_calib,point_cloud_ndt_registration,visual_odometry_epipolar,ekf_slam_2d_landmarks,factor_graph_pose_slam}.py` | L-Shape OBB `0.62` 3D IoU; 3D Camera–LiDAR Frustum Fusion `94.3%` rec / `100%` sem / `0.66 m` err (vs `1.94 m` Cam-Only) + `4.5°` drift → `100%` GNC-IRLS recovery; Multi-Res 3D NDT `4.3 cm` (`100%` conv.); Monocular 3D VO `0.28° / 0.21 m` ATE |
-| **3. Real-Time Edge Runtime, Quantization & Compiler** | `tracking/deadline_controller.py`, `runtime_async_pipeline.py`, `analytics/{edge_quantization_roofline,edge_runtime_profiler,tensor_compiler_operator_fusion}.py`, `storage/telemetry_store.py` | `VFF-RLS+PI` `99.1%` 30 Hz timely rate; TensorRT KL-Divergence INT8 `+18.1 dB` SQNR (`-85.4%` MAE); Orin Nano INT8 `5.3×` & `B=8` micro-batch `2.93×` (AGX Orin `5.05×`); Real A6000 Amdahl `87.9%` GPU appearance share; Operator Fusion + Liveness Arena `-81.5%` SRAM (`100%` packing eff., `0` aliasing proven) |
-| **4. Classical Motion Forecasting, Planning, Control & V2I Fusion** | `forecasting_prob.py`, `learning/transformer_trajectory_predictor.py`, `planning/{hybrid_astar_parking,frenet_lattice,bicycle_nmpc,path_tracking_control,risk_field}.py`, `cooperation/{fusion_tracker,v2x_codec,v2x_channel,calibration_online}.py` | Social Attention `-79.9%` ADE vs MLP; Hybrid A\* `0` OBB collisions; Frenet curved overtake `100%`; Actuator-Aware DARE LQR `1.75 cm` CTE (`-89.8%` vs Pure Pursuit, `rho = 0.916 < 1`, `22 µs/step`); Zero-Oracle V2I recovers `95%+` bus-occluded VRUs at `< 6 kbps` binary ETSI CPM |
+| **1. 2D Road Perception, Tracking & Prior-Shift Calibration** | `drivesense/runtime.py`, `drivesense/evaluation.py`, `drivesense/learning/calibration.py`, `drivesense/analytics/{bdd_real_evidence_pipeline,bdd_failure_diagnostics,bdd_deep_diagnostics}.py`, `drivesense/tracking/tracker_ablation_bench.py` | 28 real A6000 BDD100K arms, 6/6 G2 prior-shift rescue (`38W/42T/0L`, `39.5%→87.7%` accept rate), Oracle decomposition (`91.7%/93.7%` det. error), 100-seq quartiles & Recall–HOTA `r = 0.714`, 4-regime MOT ablation (`0.988` IDF1, `-77.9%` crops vs BoT-SORT) |
+| **2. Classical 3D Perception, Nonlinear Fusion, Optical-Flow CMC, IPM Lanes & Mapping** | `cooperation/{lidar_3d_detection,camera_lidar_fusion,visual_cmc_optical_flow,ipm_lane_perception,bev_occupancy_grid,lidar_camera_extrinsic_calib,point_cloud_ndt_registration,visual_odometry_epipolar,ekf_slam_2d_landmarks,factor_graph_pose_slam}.py`, `tracking/ctra_ekf_tracker.py` | L-Shape OBB `0.62` 3D IoU; Camera–LiDAR Fusion `94.3%` rec / `0.66 m` err + `100%` GNC-IRLS drift recovery; Real-Pixel Pyr. LK RANSAC CMC `0.017 px` RMSE (`0 IDSW`); Monocular IPM + 3-Pt RANSAC Lanes `1.56 cm` lat RMSE (`-75.0%` vs OLS, `13.5 ms/f`); 5-state CTRA EKF/UKF `0.177 / 0.178 m` RMSE (`-76.3%`, `100%` outlier rej., `95.4%` NIS, EKF `6×` faster); Bayesian BEV Occupancy Grid (`-97.7%` ghost, `95.8%` VRU recall); 3D NDT `4.3 cm`; Monocular VO `0.28° / 0.21 m` ATE |
+| **3. Real-Time Edge Runtime, Quantization, Compiler & CPU Kernels** | `tracking/deadline_controller.py`, `runtime_async_pipeline.py`, `analytics/{edge_quantization_roofline,edge_runtime_profiler,tensor_compiler_operator_fusion,cpu_simd_latency_bench}.py`, `storage/telemetry_store.py` | `VFF-RLS+PI` `99.1%` 30 Hz timely rate; TensorRT KL-Divergence INT8 `+18.1 dB` SQNR (`-85.4%` MAE); Orin Nano INT8 `5.3×` & `B=8` micro-batch `2.93×` (`5.05×` AGX Orin); A6000 Amdahl `87.9%` GPU share; Operator Fusion + Liveness Arena `-81.5%` SRAM (`0` aliasing); Live CPU `cKDTree` `26–40×`, SIMD IoU `7–8×`, CRC-16 LUT CPM `>10,000 msg/s` |
+| **4. Classical Motion Forecasting, Planning, Control & V2I Fusion** | `forecasting_prob.py`, `learning/transformer_trajectory_predictor.py`, `planning/{hybrid_astar_parking,frenet_lattice,bicycle_nmpc,path_tracking_control,grid_astar_navigator,risk_field}.py`, `cooperation/{fusion_tracker,v2x_codec,v2x_channel,calibration_online}.py` | Social Attention `-79.9%` ADE vs MLP; Hybrid A\* `0` OBB collisions; Frenet curved overtake `100%`; Actuator-Aware DARE LQR `1.75 cm` CTE (`-89.8%` vs Pure Pursuit, `rho = 0.916 < 1`, `22 µs`); Coop EDT A\* + Spline + DARE LQR `0` collisions (`+1.73 m` VRU clearance, `2.70 cm` CTE, `3.5 ms`); Zero-Oracle V2I `95%+` VRU recovery at `< 6 kbps` |
 | **5. Intuitive Smart-Transport Bridge & 5-Layer Integration** | `smart_transport/{traffic_flow,safety_surrogates,signal_control,v2i_coop,arterial_network}.py`, `simulation/ad_corridor_integration.py`, `analytics/road_intelligence.py` | 5-layer coupled crosswalk loop: `0` collisions, `+2.2 s` VRU lead time, `-47%` peak braking, `98.5%` 30 Hz SLA, `-29.3%` intersection queue delay, exact Edie `|q - k·v_s| = 0` |
 
 ---
@@ -61,7 +61,20 @@ All 28 real tracking arms, official TrackEval summaries, standard BDD DET AP eva
   <img src="docs/paper/figures/fig15_classical_control_and_a6000_amdahl.png" width="94%" alt="Real A6000 Amdahl Latency Decomposition & Pure Pursuit vs Stanley vs DARE LQR Control" />
 </p>
 <p align="center">
-  <img src="docs/paper/figures/demo_5layer_ad_corridor_ablation.gif" width="94%" alt="5-Layer Coupled Autonomous Driving & Cooperative V2I Corridor Ablation" />
+  <img src="docs/paper/figures/fig16_bdd_mechanistic_and_cpu_kernels.png" width="94%" alt="Real A6000 Oracle Decomposition, 6-Pair Mechanistic Rescue, Traffic Quartiles & Live CPU Kernels" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig17_pixel_cmc_occupancy_and_astar_lqr.png" width="94%" alt="Real-Pixel Optical-Flow RANSAC CMC, Cooperative Bayesian BEV Occupancy Grid & EDT A* + LQR Navigation" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig18_ctra_ekf_nonlinear_fusion.png" width="94%" alt="5-State Nonlinear CTRA EKF & UKF Asynchronous Multi-Sensor Fusion & Chi-Square Outlier Gating" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/fig19_ipm_bev_lane_fitting.png" width="94%" alt="Monocular Pinhole IPM Homography & RANSAC Quadratic Lane Perception (Zero OpenCV)" />
+</p>
+<p align="center">
+  <img src="docs/paper/figures/demo_5layer_ad_corridor_ablation.gif" width="48%" alt="5-Layer Coupled Autonomous Driving & Cooperative V2I Corridor Ablation" />
+  <img src="docs/paper/figures/demo_bev_occupancy_v2i_coop.gif" width="48%" alt="Bayesian Log-Odds BEV Occupancy Grid & Cooperative V2I Fusion Animation" />
 </p>
 <p align="center">
   <img src="docs/paper/figures/demo_zero_oracle_v2i_fusion.gif" width="48%" alt="Zero-Oracle V2I Blind-Spot Recovery Animation" />
@@ -73,22 +86,29 @@ All 28 real tracking arms, official TrackEval summaries, standard BDD DET AP eva
 ## Quick Start (Pure Local CPU — Zero GPU Required)
 
 ```bash
-# 0. Run the 4-second 5-pillar Python quickstart summary
+# 0. Run the 5-pillar CPU quickstart summary (zero GPU / datasets required)
 python examples/quickstart_ad_pipeline.py
 
-# 1. Launch the 6-Tab Interactive CS Autonomous Driving & Cooperative Traffic Workbench (42 OpenAPI routes)
+# 1. Launch the 6-Tab Interactive CS Autonomous Driving & Cooperative Traffic Workbench (49 OpenAPI routes)
 python -m drivesense dashboard --port 8765 --open
 
-# 2. Reproduce all core benchmarks, 6 summary figures (fig10-fig15), 16 LaTeX tables, 5-layer GIF & HTML dossier
+# 2. Reproduce all core benchmarks, summary figures (fig10-fig19), 21 LaTeX tables, 4 GIFs & HTML dossier
 python scripts/run_core_benchmarks.py
 
 # 3. Inspect individual CLI tools
 python -m drivesense audit-bdd-evidence
 python -m drivesense audit-bdd-failures
+python -m drivesense audit-bdd-deep
 python -m drivesense ablate-trackers --frames 45
 python -m drivesense fuse-camera-lidar --frames 5
+python -m drivesense benchmark-visual-cmc --frames 18
+python -m drivesense benchmark-ipm-lanes --frames 12
+python -m drivesense benchmark-bev-occupancy --steps 20
+python -m drivesense benchmark-ctra-ekf --steps 120
 python -m drivesense profile-edge-runtime
+python -m drivesense benchmark-cpu-kernels
 python -m drivesense track-path-control --speed 13.0
+python -m drivesense navigate-grid-astar
 python -m drivesense detect-lidar-3d --frames 4
 python -m drivesense compile-edge-graph
 python -m drivesense run-ad-corridor --seeds 11 23 37 53
@@ -103,6 +123,6 @@ python -m pytest -q
 - **System Architecture**: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - **CS Thesis Outline & Artifact Mapping**: [`docs/THESIS_OUTLINE_AND_MAPPING.md`](docs/THESIS_OUTLINE_AND_MAPPING.md)
 - **Verified Offline HTML Dossier**: [`docs/paper/drivesense_x_core_dossier.html`](docs/paper/drivesense_x_core_dossier.html)
-- **16 Auto-Generated `booktabs` LaTeX Tables**: [`docs/paper/tables/`](docs/paper/tables/)
-- **15 Publication Figures + 3 Animated GIFs**: [`docs/paper/figures/`](docs/paper/figures/)
+- **21 Auto-Generated `booktabs` LaTeX Tables**: [`docs/paper/tables/`](docs/paper/tables/)
+- **19 Publication Figures + 4 Animated GIFs**: [`docs/paper/figures/`](docs/paper/figures/)
 - **Sealed RTX A6000 BDD100K Evidence**: [`research_handoff/v2_1_phase0b_20261204/`](research_handoff/v2_1_phase0b_20261204/)

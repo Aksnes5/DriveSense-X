@@ -93,6 +93,35 @@ def test_cli_bdd_real_evidence_and_3d_perception(tmp_path: Path):
     assert ep_out.exists() and ep["int8_calibration"]["kl_sqnr_gain_over_minmax_db"] > 10.0
     assert ep["fused_graph_ir_proof"]["formal_verification"]["zero_aliasing_proven"] is True
 
+    # Sprint 2 vertical-depth CS CLI checks: Deep BDD100K audit, Pixel CMC, BEV Occupancy, CTRA EKF, CPU Kernels, Grid A*+LQR
+    bd_out = tmp_path / "bdd_deep.json"
+    bd = _run_cli(["audit-bdd-deep", "--repo-root", str(REPO_ROOT), "--output", str(bd_out)])
+    assert bd_out.exists() and bd["oracle_error_decomposition"]["HUMAN"]["detector_share_of_total_error_pct"] > 90.0
+
+    vc_out = tmp_path / "vcmc.json"
+    vc = _run_cli(["benchmark-visual-cmc", "--frames", "12", "--seed", "42", "--output", str(vc_out)])
+    assert vc_out.exists() and vc["methods"]["ransac_pyramidal_lk_ours"]["shift_rmse_px"] < 0.15
+
+    occ_out = tmp_path / "bev_occ.json"
+    occ = _run_cli(["benchmark-bev-occupancy", "--steps", "14", "--seed", "42", "--output", str(occ_out)])
+    assert occ_out.exists() and occ["vru_blindspot_recall_gain_pp"] > 70.0
+
+    ekf_out = tmp_path / "ctra_ekf.json"
+    ekf = _run_cli(["benchmark-ctra-ekf", "--steps", "80", "--seed", "42", "--output", str(ekf_out)])
+    assert ekf_out.exists() and ekf["summary"]["outlier_rejection_recall_pct"] >= 90.0
+
+    ipm_out = tmp_path / "ipm_lanes.json"
+    ipm = _run_cli(["benchmark-ipm-lanes", "--frames", "8", "--seed", "42", "--output", str(ipm_out)])
+    assert ipm_out.exists() and ipm["summary"]["corridor_rmse_reduction_pct"] > 50.0
+
+    ck_out = tmp_path / "cpu_kernels.json"
+    ck = _run_cli(["benchmark-cpu-kernels", "--seed", "42", "--output", str(ck_out)])
+    assert ck_out.exists() and ck["headline_speedups"]["kdtree_speedup_at_3500_x"] > 8.0
+
+    ga_out = tmp_path / "grid_astar.json"
+    ga = _run_cli(["navigate-grid-astar", "--seed", "42", "--output", str(ga_out)])
+    assert ga_out.exists() and ga["methods"]["coop_astar_edt_spline_lqr"]["vru_collision"] is False
+
 
 def test_cli_realtime_edge_systems_and_compiler(tmp_path: Path):
     # OS-threaded async ring buffer

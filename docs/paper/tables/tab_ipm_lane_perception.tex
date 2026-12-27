@@ -1,0 +1,14 @@
+\begin{table}[t]
+\centering
+\caption{Monocular pinhole Inverse Perspective Mapping (IPM) and 3-point RANSAC quadratic lane-curve fitting under road glare streaks and occluding traffic (zero OpenCV).}
+\label{tab:ipm_lane_perception}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Lane Estimator & Ego Lat.~RMSE $\downarrow$ & Corridor RMSE $\downarrow$ & Curvature MAE ($\mathrm{m}^{-1}$) & CPU Time \\
+\midrule
+IPM + Naive OLS Quadratic Fit (Glare-Corrupted) & 6.26\,cm & 31.9\,cm & 0.00301 & -- \\
+\textbf{IPM + 3-Pt RANSAC Quadratic Fit (Ours)} & 1.56\,cm & 8.6\,cm & 0.00105 & 13.5\,ms \\
+\bottomrule
+\end{tabular}
+\end{table}
