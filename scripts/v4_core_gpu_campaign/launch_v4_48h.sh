@@ -17,6 +17,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 OUTPUT_DIR=""
+ASSETS_ROOT=""
+TARGET_STAGE="all"
 PYTHON_BIN="${PYTHON_BIN:-}"
 SKIP_PREFLIGHT=0
 EXTRA_ARGS=()
@@ -26,6 +28,15 @@ while [[ $# -gt 0 ]]; do
     --output-dir)
       OUTPUT_DIR="$2"
       EXTRA_ARGS+=("$1" "$2")
+      shift 2
+      ;;
+    --assets-root)
+      ASSETS_ROOT="$2"
+      EXTRA_ARGS+=("$1" "$2")
+      shift 2
+      ;;
+    --stage)
+      TARGET_STAGE="$2"
       shift 2
       ;;
     --python)
@@ -76,6 +87,15 @@ export PYTHONUNBUFFERED=1
 export CUBLAS_WORKSPACE_CONFIG="${CUBLAS_WORKSPACE_CONFIG:-:4096:8}"
 export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"
 
+# Preserve user LD_LIBRARY_PATH and auto-prepend local NVML/CUDA compat libs if present
+if [[ -n "${ASSETS_ROOT}" ]]; then
+  for lib_dir in "${ASSETS_ROOT}/nvml_compat" "${ASSETS_ROOT}/cuda_compat" "${ASSETS_ROOT}/lib"; do
+    if [[ -d "${lib_dir}" ]]; then
+      export LD_LIBRARY_PATH="${lib_dir}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+    fi
+  done
+fi
+
 cd "${REPO_ROOT}"
 
 echo "========================================================================"
@@ -84,10 +104,11 @@ echo "========================================================================"
 echo "  Repo:   ${REPO_ROOT}"
 echo "  Python: ${PYTHON_BIN}"
 echo "  Output: ${OUTPUT_DIR}"
+echo "  Stage:  ${TARGET_STAGE}"
 echo "  Log:    ${LOG_FILE}"
 echo "========================================================================"
 
-if [[ "${SKIP_PREFLIGHT}" -eq 0 ]]; then
+if [[ "${SKIP_PREFLIGHT}" -eq 0 && "${TARGET_STAGE}" != "S0_preflight" ]]; then
   echo "[1/2] Running synchronous S0_preflight check before detaching..."
   "${PYTHON_BIN}" -u scripts/v4_core_gpu_campaign/run_v4_48h_campaign.py \
     --stage S0_preflight "${EXTRA_ARGS[@]}" | tee -a "${LOG_FILE}"
@@ -95,9 +116,9 @@ if [[ "${SKIP_PREFLIGHT}" -eq 0 ]]; then
   echo "[OK] S0_preflight PASSED! All assets, leak-free YAML, weights, and GPU verified."
 fi
 
-echo "[2/2] Detaching full 48-hour campaign (--stage all) via nohup setsid..."
+echo "[2/2] Detaching full 48-hour campaign (--stage ${TARGET_STAGE}) via nohup setsid..."
 nohup setsid "${PYTHON_BIN}" -u scripts/v4_core_gpu_campaign/run_v4_48h_campaign.py \
-  --stage all "${EXTRA_ARGS[@]}" >> "${LOG_FILE}" 2>&1 < /dev/null &
+  --stage "${TARGET_STAGE}" "${EXTRA_ARGS[@]}" >> "${LOG_FILE}" 2>&1 < /dev/null &
 NEW_PID=$!
 echo "${NEW_PID}" > "${PID_FILE}"
 

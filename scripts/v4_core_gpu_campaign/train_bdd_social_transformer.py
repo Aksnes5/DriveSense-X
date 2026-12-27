@@ -80,8 +80,21 @@ def extract_bdd_mot_trajectory_windows(
     vru_flags: list[int] = []
 
     skipped: Counter[str] = Counter()
+    # Cap windows per sequence so all 1,400 train videos are represented without RAM bloat
+    per_seq_cap = max(120, int(math.ceil(max_windows / max(1, len(selected_seqs)))) + 24)
+    rng_seq = np.random.default_rng(seed)
+
     for seq in selected_seqs:
-        seq_frames = frames(ann_map[seq])
+        raw_frames = frames(ann_map[seq])
+        # Guarantee strict chronological frame order (matches drivesense/datasets/bdd100k.py)
+        seq_frames = sorted(
+            raw_frames,
+            key=lambda r: (
+                int(r["frameIndex"]) if isinstance(r.get("frameIndex"), int)
+                else (int(r["index"]) if isinstance(r.get("index"), int) else 0),
+                str(r.get("name", "")),
+            ),
+        )
         # Build per-frame lookup and per-track dense timeline
         frame_agents: list[dict[str, tuple[float, float, float, float, int]]] = []
         track_frames: dict[str, list[tuple[int, float, float, float, float, int]]] = {}
@@ -101,6 +114,7 @@ def extract_bdd_mot_trajectory_windows(
                 track_frames.setdefault(b.identity, []).append((f_idx, cx, cy, bw, bh, is_vru))
             frame_agents.append(f_dict)
 
+        seq_windows: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]] = []
         for tid, pts in track_frames.items():
             if len(pts) < total_len:
                 continue
@@ -146,12 +160,17 @@ def extract_bdd_mot_trajectory_windows(
                 for j, (_, feat) in enumerate(cands[:max_neighbors]):
                     nbr[j] = feat
                     mask[j] = True
+                seq_windows.append((hist, fut, nbr, mask, is_vru))
 
-                hist_list.append(hist)
-                fut_list.append(fut)
-                nbr_list.append(nbr)
-                nbr_mask_list.append(mask)
-                vru_flags.append(is_vru)
+        if len(seq_windows) > per_seq_cap:
+            pick = rng_seq.choice(len(seq_windows), size=per_seq_cap, replace=False)
+            seq_windows = [seq_windows[int(i)] for i in pick]
+        for hist, fut, nbr, mask, is_vru in seq_windows:
+            hist_list.append(hist)
+            fut_list.append(fut)
+            nbr_list.append(nbr)
+            nbr_mask_list.append(mask)
+            vru_flags.append(is_vru)
 
     n = len(hist_list)
     if n == 0:
@@ -252,9 +271,9 @@ def _build_torch_forecaster(arch: str, *, d_model: int = 128, t_obs: int = 8, t_
 
         def forward(self, h):
             raw = self.mlp(h).view(-1, self.horizon, 5)
-            # Predict incremental deltas & cumsum for smooth trajectories
+            # Predict incremental deltas & cumsum for smooth trajectories (fp32-safe floor)
             mu = torch.cumsum(raw[:, :, 0:2], dim=1)
-            sigma = torch.nn.functional.softplus(raw[:, :, 2:4]) + 0.004
+            sigma = torch.nn.functional.softplus(raw[:, :, 2:4]) + 0.008
             rho = 0.85 * torch.tanh(raw[:, :, 4])
             return mu, sigma, rho
 
@@ -380,14 +399,19 @@ def run_bdd_social_trajectory_training(
     dv_loader = DataLoader(dv_ds, batch_size=batch_size * 2, shuffle=False, pin_memory=use_amp)
 
     def _bivariate_nll_and_huber(mu, sigma, rho, target):
-        dx = target[:, :, 0] - mu[:, :, 0]
-        dy = target[:, :, 1] - mu[:, :, 1]
-        sx = sigma[:, :, 0].clamp(min=1e-4)
-        sy = sigma[:, :, 1].clamp(min=1e-4)
-        one_m_r2 = (1.0 - rho * rho).clamp(min=1e-3)
-        z = (dx / sx) ** 2 + (dy / sy) ** 2 - 2.0 * rho * (dx / sx) * (dy / sy)
-        nll = 0.5 * (z / one_m_r2) + torch.log(2.0 * math.pi * sx * sy * torch.sqrt(one_m_r2))
-        huber = torch.nn.functional.smooth_l1_loss(mu, target, beta=0.01)
+        # Always compute NLL in strict float32 so quadratic Mahalanobis terms never overflow FP16!
+        mu_f = mu.float()
+        target_f = target.float()
+        sx = sigma.float()[:, :, 0].clamp(min=0.008, max=2.0)
+        sy = sigma.float()[:, :, 1].clamp(min=0.008, max=2.0)
+        rho_f = rho.float().clamp(min=-0.90, max=0.90)
+        dx = target_f[:, :, 0] - mu_f[:, :, 0]
+        dy = target_f[:, :, 1] - mu_f[:, :, 1]
+        one_m_r2 = (1.0 - rho_f * rho_f).clamp(min=0.05)
+        z = (dx / sx) ** 2 + (dy / sy) ** 2 - 2.0 * rho_f * (dx / sx) * (dy / sy)
+        mahal2 = (z / one_m_r2).clamp(max=200.0)
+        nll = 0.5 * mahal2 + torch.log(2.0 * math.pi * sx * sy * torch.sqrt(one_m_r2))
+        huber = torch.nn.functional.smooth_l1_loss(mu_f, target_f, beta=0.01)
         return nll.mean() + 8.0 * huber
 
     def _eval_model(model) -> dict[str, Any]:
@@ -442,9 +466,24 @@ def run_bdd_social_trajectory_training(
             scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
             tr_loader = DataLoader(tr_ds, batch_size=batch_size, shuffle=True, pin_memory=use_amp, drop_last=(len(tr_ds) > batch_size))
 
+            last_p = run_dir / "last.pt"
+            start_ep = 0
             best_ade = float("inf")
             best_metrics: dict[str, Any] | None = None
-            for ep in range(epochs):
+            if last_p.is_file():
+                try:
+                    ck = torch.load(last_p, map_location=dev, weights_only=False)
+                    model.load_state_dict(ck["model"])
+                    opt.load_state_dict(ck["optimizer"])
+                    sched.load_state_dict(ck["scheduler"])
+                    start_ep = int(ck["epoch"]) + 1
+                    best_ade = float(ck.get("best_ade", float("inf")))
+                    best_metrics = ck.get("best_metrics")
+                    _log(f"Resuming {arch} s={sd} from epoch {start_ep}/{epochs} (best_ade={best_ade:.2f} px)")
+                except Exception as exc:
+                    _log(f"{arch} s={sd} resume failed ({exc}); restarting cleanly from epoch 0")
+
+            for ep in range(start_ep, epochs):
                 model.train()
                 for hb, nb, mb, fb in tr_loader:
                     hb = hb.to(dev, non_blocking=True)
@@ -454,7 +493,10 @@ def run_bdd_social_trajectory_training(
                     opt.zero_grad(set_to_none=True)
                     with torch.autocast(device_type=dev.type, dtype=torch.float16, enabled=use_amp):
                         mu, sig, rho = model(hb, nb, mb)
-                        loss = _bivariate_nll_and_huber(mu, sig, rho, fb)
+                    # Compute Gaussian NLL outside autocast in strict FP32 (zero FP16 overflow risk)
+                    loss = _bivariate_nll_and_huber(mu, sig, rho, fb)
+                    if not torch.isfinite(loss):
+                        continue
                     scaler.scale(loss).backward()
                     scaler.unscale_(opt)
                     torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
@@ -467,10 +509,20 @@ def run_bdd_social_trajectory_training(
                         best_ade = m["ade_px"]
                         best_metrics = m
                         torch.save({"model": model.state_dict(), "arch": arch, "seed": sd, "metrics": m}, best_p)
+                    torch.save({
+                        "model": model.state_dict(),
+                        "optimizer": opt.state_dict(),
+                        "scheduler": sched.state_dict(),
+                        "epoch": ep,
+                        "best_ade": best_ade,
+                        "best_metrics": best_metrics,
+                    }, last_p)
                     if (ep + 1) % 15 == 0 or ep == epochs - 1:
                         _log(f"{arch} s={sd} Ep {ep + 1:02d}/{epochs} | ADE={m['ade_px']:.2f} px | FDE={m['fde_px']:.2f} px | NLL={m['gaussian_nll']:.3f} | Cov90={m['coverage_90pct']*100:.1f}%")
 
-            assert best_metrics is not None
+            if best_metrics is None:
+                best_metrics = _eval_model(model)
+                torch.save({"model": model.state_dict(), "arch": arch, "seed": sd, "metrics": best_metrics}, best_p)
             rec = {"arch": arch, "seed": sd, **best_metrics}
             write_json(done_p, rec)
             per_arch_runs[arch].append(rec)
@@ -488,13 +540,16 @@ def run_bdd_social_trajectory_training(
             dh = torch.randn(1, 8, 7, device=dev)
             dn = torch.randn(1, 8, 7, device=dev)
             dm = torch.ones(1, 8, dtype=torch.bool, device=dev)
-            torch.onnx.export(
-                best_m, (dh, dn, dm), str(onnx_out),
+            export_kwargs = dict(
                 input_names=["hist", "neighbors", "neighbor_mask"],
                 output_names=["mu", "sigma", "rho"],
                 dynamic_axes={"hist": {0: "batch"}, "neighbors": {0: "batch"}, "neighbor_mask": {0: "batch"}, "mu": {0: "batch"}},
                 opset_version=17,
             )
+            try:
+                torch.onnx.export(best_m, (dh, dn, dm), str(onnx_out), dynamo=False, **export_kwargs)
+            except TypeError:
+                torch.onnx.export(best_m, (dh, dn, dm), str(onnx_out), **export_kwargs)
             _log(f"Exported ONNX artifact -> {onnx_out.name}")
         except Exception as exc:
             _log(f"ONNX export skipped cleanly ({exc})")

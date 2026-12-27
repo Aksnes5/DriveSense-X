@@ -60,11 +60,11 @@ def _profile_ultralytics_detector(
     warmup: int = 8,
     iters: int = 40,
 ) -> dict[str, Any]:
+    import gc
     import torch
     from ultralytics import RTDETR, YOLO
 
     dev = torch.device(device)
-    model = YOLO(str(weights), task="detect") if kind == "yolo" else RTDETR(str(weights))
     dummy_img = np.random.default_rng(19).integers(0, 255, size=(720, 1280, 3), dtype=np.uint8)
     size_mb = round(weights.stat().st_size / (1024 * 1024), 2)
 
@@ -76,11 +76,15 @@ def _profile_ultralytics_detector(
         "resolution": int(resolution),
         "precisions": {},
     }
-    precisions = ("fp32", "fp16") if (kind == "yolo" and dev.type == "cuda") else (("amp",) if dev.type == "cuda" else ("fp32",))
+    precisions = ("fp32", "fp16") if (kind == "yolo" and dev.type == "cuda") else (("fp32", "amp") if dev.type == "cuda" else ("fp32",))
     for prec in precisions:
+        model = None
         try:
             if dev.type == "cuda":
+                torch.cuda.empty_cache()
                 torch.cuda.reset_peak_memory_stats(dev)
+            # Instantiate fresh Ultralytics predictor per precision to prevent cached dtype bleed
+            model = YOLO(str(weights), task="detect") if kind == "yolo" else RTDETR(str(weights))
             use_half = prec == "fp16"
             use_amp = prec == "amp"
             for _ in range(warmup):
@@ -105,6 +109,11 @@ def _profile_ultralytics_detector(
         except Exception as exc:
             out["precisions"][prec] = {"error": str(exc)}
             _log(f"Detector {tag} [{prec}] skipped: {exc}")
+        finally:
+            del model
+            gc.collect()
+            if dev.type == "cuda":
+                torch.cuda.empty_cache()
     return out
 
 

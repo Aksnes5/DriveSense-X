@@ -77,17 +77,34 @@ def _wrap_table(caption: str, label: str, colspec: str, header: str, rows: list[
 
 
 def _extract_det_ap(det_json: dict[str, Any] | None) -> dict[str, float]:
+    """Extract AP50 / mAP50:95 / Pedestrian AP50 / Car AP50 from real det_eval v2 JSON."""
     if not det_json:
         return {}
     ov = det_json.get("overall") or {}
+    coco_ov = ((det_json.get("pycocotools_cross_check") or {}).get("pycocotools_official") or {})
     per = det_json.get("per_class") or {}
-    ped = per.get("pedestrian") or {}
-    car = per.get("car") or {}
+
+    def _cls_ap50(cls_name: str) -> float:
+        entry = per.get(cls_name) or {}
+        if isinstance(entry.get("all"), dict):
+            return float(entry["all"].get("AP50") or 0.0)
+        return float(entry.get("AP50") or 0.0)
+
+    map50_95 = ov.get("mAP50_95")
+    if map50_95 is None:
+        map50_95 = coco_ov.get("mAP50_95")
+    if map50_95 is None:
+        map50_95 = ov.get("AP") or ov.get("mAP") or 0.0
+
+    map50 = ov.get("AP50")
+    if map50 is None:
+        map50 = coco_ov.get("AP50") or 0.0
+
     return {
-        "mAP50_95": float(ov.get("AP") or ov.get("mAP") or 0.0),
-        "mAP50": float(ov.get("AP50") or 0.0),
-        "ped_AP50": float(ped.get("AP50") or 0.0),
-        "car_AP50": float(car.get("AP50") or 0.0),
+        "mAP50_95": float(map50_95),
+        "mAP50": float(map50),
+        "ped_AP50": _cls_ap50("pedestrian"),
+        "car_AP50": _cls_ap50("car"),
     }
 
 

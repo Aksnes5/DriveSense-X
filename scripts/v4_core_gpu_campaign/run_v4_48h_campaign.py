@@ -370,34 +370,22 @@ def _train_ultralytics_resilient(
             resumable2 = _is_resumable_ultralytics_ckpt(last_pt)
             if not resumable2 and run_dir.exists():
                 shutil.rmtree(run_dir)
-            rtdetr_code = (
-                "import sys, json; from pathlib import Path; "
-                "from ultralytics import RTDETR; "
-                "from drivesense.detectors import verify_training_yaml, selected_device; "
-                "from drivesense.datasets.common import digest_file, write_json; "
-                f"data = Path({str(data_yaml)!r}).resolve(); "
-                f"pol = Path({str(split_policy)!r}).resolve(); "
-                "split_sha = verify_training_yaml(data, pol); "
-                f"run_dir = Path({str(run_dir)!r}).resolve(); "
-                f"w = Path({str(last_pt if resumable2 else pretrained_pt)!r}).resolve(); "
-                "m = RTDETR(str(w)); "
-                + (
-                    f"opts = {{'resume': str(w), 'device': selected_device({device!r}), 'batch': {cur_batch}, 'imgsz': {resolution}, 'deterministic': False}}; "
-                    if resumable2
-                    else (
-                        f"opts = {{'data': str(data), 'epochs': {epochs}, 'device': selected_device({device!r}), "
-                        f"'imgsz': {resolution}, 'batch': {cur_batch}, 'nbs': 64, 'workers': {workers}, 'amp': True, "
-                        f"'seed': 19, 'project': str(run_dir.parent), 'name': run_dir.name, 'save_period': 1, 'save': True, 'deterministic': False}}; "
-                    )
-                )
-                + "m.train(**opts); "
-                "out_d = Path(m.trainer.save_dir); "
-                "write_json(out_d / 'drivesense-training.json', {"
-                "'output': str(out_d), 'initial_checkpoint_sha256': digest_file(w)['sha256'], "
-                "'data_yaml_sha256': digest_file(data)['sha256'], 'split_policy_sha256': split_sha, "
-                "'backend': 'rtdetr', 'deterministic': False});"
-            )
-            rc2, tail2 = _run_cmd([sys.executable, "-c", rtdetr_code], cwd=cwd_dir, log_file=log_file)
+            cmd_fb = [
+                sys.executable, str(Path(__file__).resolve()),
+                "--internal-rtdetr-nondet",
+                "--output-dir", str(run_dir),
+                "--yolo-data-yaml", str(data_yaml),
+                "--split-policy", str(split_policy),
+                "--rtdetr-l", str(last_pt if resumable2 else pretrained_pt),
+                "--device", device,
+                "--rtdetr-resolution", str(resolution),
+                "--rtdetr-batch", str(cur_batch),
+                "--rtdetr-epochs", str(epochs),
+                "--workers", str(workers),
+            ]
+            if resumable2:
+                cmd_fb.append("--internal-resume")
+            rc2, tail2 = _run_cmd(cmd_fb, cwd=cwd_dir, log_file=log_file)
             if rc2 == 0 and best_pt.is_file():
                 return {
                     "best_weights": str(best_pt),
@@ -425,6 +413,92 @@ def _release_gpu_memory() -> None:
             torch.cuda.empty_cache()
     except Exception:
         pass
+
+
+def _probe_rtdetr_infer_precision(rtdetr_pt: Path, device: str, resolution: int, log_file: Path) -> str:
+    """Run a 1-frame UltralyticsDetector probe on rtdetr-l.pt to verify amp vs fp32 upfront."""
+    if not device.startswith("cuda"):
+        return "fp32"
+    probe_code = (
+        "import numpy as np; "
+        "from drivesense.core import DetectorConfig, Frame; "
+        "from drivesense.detectors import create_detector; "
+        f"cfg = DetectorConfig(kind='rtdetr', weights={str(rtdetr_pt)!r}, class_space='coco', resolution={int(resolution)}, confidence=0.1); "
+        f"det = create_detector(cfg, {str(rtdetr_pt)!r}, {device!r}, 'amp'); "
+        "fr = Frame(sequence='probe', index=0, name='probe.jpg', timestamp=0.0, image=np.zeros((720, 1280, 3), dtype=np.uint8)); "
+        f"det.predict([fr], {int(resolution)}); "
+        "print('RTDETR_AMP_OK')"
+    )
+    rc, tail = _run_cmd([sys.executable, "-c", probe_code], log_file=log_file)
+    if rc == 0 and "RTDETR_AMP_OK" in tail:
+        _log("RT-DETR preflight probe: precision='amp' VERIFIED on this CUDA stack.")
+        return "amp"
+    _log("RT-DETR preflight probe: precision='amp' fell back cleanly to 'fp32' for caching/MOT.")
+    return "fp32"
+
+
+def _read_rtdetr_precision(out_dir: Path) -> str:
+    env_p = out_dir / "env_and_assets.json"
+    if env_p.is_file():
+        try:
+            val = read_json(env_p).get("rtdetr_infer_precision")
+            if val in ("amp", "fp32"):
+                return str(val)
+        except Exception:
+            pass
+    return "amp"
+
+
+def _run_internal_rtdetr_nondet(args: argparse.Namespace) -> None:
+    """Leak-checked RT-DETR training fallback with deterministic=False for CUDA grid_sample."""
+    from ultralytics import RTDETR
+
+    from drivesense.detectors import selected_device, verify_training_yaml
+
+    data = Path(args.yolo_data_yaml).resolve()
+    pol = Path(args.split_policy).resolve()
+    split_sha = verify_training_yaml(data, pol)
+    run_dir = Path(args.output_dir).resolve()
+    w = Path(args.rtdetr_l).resolve()
+    model = RTDETR(str(w))
+    if args.internal_resume:
+        opts = {
+            "resume": str(w),
+            "device": selected_device(args.device),
+            "batch": int(args.rtdetr_batch),
+            "imgsz": int(args.rtdetr_resolution),
+            "deterministic": False,
+        }
+    else:
+        opts = {
+            "data": str(data),
+            "epochs": int(args.rtdetr_epochs),
+            "device": selected_device(args.device),
+            "imgsz": int(args.rtdetr_resolution),
+            "batch": int(args.rtdetr_batch),
+            "nbs": 64,
+            "workers": int(args.workers),
+            "amp": True,
+            "seed": 19,
+            "project": str(run_dir.parent),
+            "name": run_dir.name,
+            "save_period": 1,
+            "save": True,
+            "deterministic": False,
+        }
+    model.train(**opts)
+    out_d = Path(model.trainer.save_dir)
+    write_json(
+        out_d / "drivesense-training.json",
+        {
+            "output": str(out_d),
+            "initial_checkpoint_sha256": digest_file(w)["sha256"],
+            "data_yaml_sha256": digest_file(data)["sha256"],
+            "split_policy_sha256": split_sha,
+            "backend": "rtdetr",
+            "deterministic": False,
+        },
+    )
 
 
 def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
@@ -540,11 +614,19 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                     if not rtd and not args.skip_rtdetr:
                         warnings.append("rtdetr-l.pt unavailable (offline/download failed); Stage S2 will skip cleanly")
 
+                rtdetr_infer_prec = "amp"
+                if not blockers and assets.get("rtdetr_l") and not args.skip_rtdetr:
+                    rtdetr_infer_prec = _probe_rtdetr_infer_precision(
+                        Path(assets["rtdetr_l"]), args.device, args.rtdetr_resolution,
+                        log_dir / "preflight_rtdetr_probe.log",
+                    )
+
                 info = {
                     "assets": assets,
                     "gpu": gpu,
                     "disk_free_gb": free_gb,
                     "packages": pkg_check,
+                    "rtdetr_infer_precision": rtdetr_infer_prec,
                     "blockers": blockers,
                     "warnings": warnings,
                     "device": args.device,
@@ -652,20 +734,22 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                     if rc != 0:
                         raise RuntimeError(f"prepare_det_dev_subset failed: {tail[-500:]}")
 
-                # Evaluate & cache each trained V4 detector (note: RT-DETR uses precision="amp"!)
+                # Evaluate & cache each trained V4 detector (using S0-verified RT-DETR precision)
+                rtd_prec = _read_rtdetr_precision(out_dir)
                 specs = []
                 w_y11l = out_dir / "det_yolo11l_1280/weights/best.pt"
                 if w_y11l.is_file():
                     specs.append(("yolo11l_1280", w_y11l, "yolo", args.yolo11l_resolution, "fp16"))
                 w_rtd = out_dir / "det_rtdetr_l_960/weights/best.pt"
                 if w_rtd.is_file():
-                    specs.append(("rtdetr_l_960", w_rtd, "rtdetr", args.rtdetr_resolution, "amp"))
+                    specs.append(("rtdetr_l_960", w_rtd, "rtdetr", args.rtdetr_resolution, rtd_prec))
 
                 cached_out: dict[str, Any] = {}
                 for tag, w_path, kind, res, prec in specs:
                     # A. Official DET AP (conf=0.001)
                     det_cfg_p = det_eval_dir / f"{tag}_det_ap.config.json"
                     det_cache = det_eval_dir / f"{tag}_det_dev.cache.jsonl"
+                    det_pin = det_cache.with_suffix(".jsonl.pin.json")
                     det_ap_json = det_eval_dir / f"{tag}_det_ap.json"
                     cfg_det = build_base_mot_config(
                         detector_weights=w_path, class_space="bdd", resolution=res,
@@ -673,7 +757,9 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                     )
                     cfg_det["detector"]["kind"] = kind
                     write_json(det_cfg_p, cfg_det)
-                    if not det_cache.is_file():
+                    if not (det_cache.is_file() and det_pin.is_file()):
+                        det_cache.unlink(missing_ok=True)
+                        det_pin.unlink(missing_ok=True)
                         rc, tail = _run_cmd([
                             sys.executable, "-m", "drivesense", "cache-detections",
                             "--config", str(det_cfg_p),
@@ -688,7 +774,7 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                             sys.executable, "-m", "drivesense.v2.det_eval",
                             "--ground-truth", str(det_subset / "det_val_dev_only.json"),
                             "--predictions", str(det_cache),
-                            "--cache-pin", str(det_cache.with_suffix(".jsonl.pin.json")),
+                            "--cache-pin", str(det_pin),
                             "--split-policy", str(policy),
                             "--require-exact-scope",
                             "--output", str(det_ap_json),
@@ -699,13 +785,16 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                     # B. MOT val 20,030-frame cache (conf=0.10)
                     mot_cfg_p = cache_dir / f"{tag}_mot.config.json"
                     mot_cache = cache_dir / f"{tag}_mot_val.cache.jsonl"
+                    mot_pin = mot_cache.with_suffix(".jsonl.pin.json")
                     cfg_mot = build_base_mot_config(
                         detector_weights=w_path, class_space="bdd", resolution=res,
                         device=args.device, precision=prec, confidence=0.10,
                     )
                     cfg_mot["detector"]["kind"] = kind
                     write_json(mot_cfg_p, cfg_mot)
-                    if not mot_cache.is_file():
+                    if not (mot_cache.is_file() and mot_pin.is_file()):
+                        mot_cache.unlink(missing_ok=True)
+                        mot_pin.unlink(missing_ok=True)
                         rc, tail = _run_cmd([
                             sys.executable, "-m", "drivesense", "cache-detections",
                             "--config", str(mot_cfg_p),
@@ -718,7 +807,7 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                     cached_out[tag] = {
                         "det_ap_json": str(det_ap_json),
                         "mot_cache": str(mot_cache),
-                        "mot_cache_pin": str(mot_cache.with_suffix(".jsonl.pin.json")),
+                        "mot_cache_pin": str(mot_pin),
                     }
 
                 _write_receipt(out_dir, stage, "COMPLETED", cached_out)
@@ -781,9 +870,10 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                 enc = Path(assets["dinov2_checkpoint"]) if assets.get("dinov2_checkpoint") else None
                 mot_summary_paths: dict[str, str] = {}
 
+                rtd_prec = _read_rtdetr_precision(out_dir)
                 for tag, w_rel, kind, res, prec in (
                     ("yolo11l_1280", "det_yolo11l_1280/weights/best.pt", "yolo", args.yolo11l_resolution, "fp16"),
-                    ("rtdetr_l_960", "det_rtdetr_l_960/weights/best.pt", "rtdetr", args.rtdetr_resolution, "amp"),
+                    ("rtdetr_l_960", "det_rtdetr_l_960/weights/best.pt", "rtdetr", args.rtdetr_resolution, rtd_prec),
                 ):
                     w_path = out_dir / w_rel
                     cache_p = out_dir / f"caches/{tag}_mot_val.cache.jsonl"
@@ -940,11 +1030,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--auto-download-pretrained", action="store_true", default=True)
     p.add_argument("--no-auto-download-pretrained", dest="auto_download_pretrained", action="store_false")
     p.add_argument("--force", action="store_true")
+    p.add_argument("--internal-rtdetr-nondet", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--internal-resume", action="store_true", help=argparse.SUPPRESS)
     return p
 
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
+    if args.internal_rtdetr_nondet:
+        _run_internal_rtdetr_nondet(args)
+        return 0
     execute_v4_campaign(args)
     return 0
 

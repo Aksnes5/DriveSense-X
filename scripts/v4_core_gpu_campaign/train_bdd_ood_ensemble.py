@@ -545,6 +545,60 @@ def build_bdd_resnet_se(num_classes: int = 6):
     return BDDResNetSE(num_classes)
 
 
+class MemmapCropDataset:
+    """Top-level picklable memmap dataset sharing OS page cache across DataLoader workers."""
+
+    def __init__(
+        self,
+        npy_path: Path,
+        start_idx: int,
+        end_idx: int,
+        labels: np.ndarray | None,
+        crop_size: int,
+        augment: bool,
+    ) -> None:
+        self.npy_path = str(npy_path)
+        self.start_idx = int(start_idx)
+        self.end_idx = int(end_idx)
+        self.labels = labels
+        self.crop_size = int(crop_size)
+        self.augment = bool(augment)
+        self._mmap: np.ndarray | None = None
+
+    def __len__(self) -> int:
+        return max(0, self.end_idx - self.start_idx)
+
+    def __getstate__(self) -> dict[str, Any]:
+        st = self.__dict__.copy()
+        st["_mmap"] = None
+        return st
+
+    def __getitem__(self, i: int):
+        import torch
+
+        if self._mmap is None:
+            self._mmap = np.load(self.npy_path, mmap_mode="r")
+        raw = np.array(self._mmap[self.start_idx + i], dtype=np.uint8, copy=True)
+        img = torch.from_numpy(raw).permute(2, 0, 1).float().div_(255.0)
+        if self.augment:
+            if torch.rand(1).item() < 0.5:
+                img = torch.flip(img, dims=[2])
+            gain = 0.80 + 0.40 * torch.rand(1).item()
+            bias = -0.08 + 0.16 * torch.rand(1).item()
+            img = torch.clamp(img * gain + bias, 0.0, 1.0)
+            if torch.rand(1).item() < 0.65:
+                pad = 6
+                padded = torch.nn.functional.pad(img.unsqueeze(0), (pad, pad, pad, pad), mode="reflect").squeeze(0)
+                oy = int(torch.randint(0, 2 * pad + 1, (1,)).item())
+                ox = int(torch.randint(0, 2 * pad + 1, (1,)).item())
+                img = padded[:, oy : oy + self.crop_size, ox : ox + self.crop_size]
+        mean_rgb = torch.tensor((0.485, 0.456, 0.406), dtype=torch.float32).view(3, 1, 1)
+        std_rgb = torch.tensor((0.229, 0.224, 0.225), dtype=torch.float32).view(3, 1, 1)
+        img = (img - mean_rgb) / std_rgb
+        y = int(self.labels[i]) if self.labels is not None else -1
+        return img, y
+
+
 def run_bdd_ood_ensemble_training(
     *,
     bdd_root: Path,
@@ -564,7 +618,7 @@ def run_bdd_ood_ensemble_training(
     """Train 5-Member ResNet-SE Deep Ensemble on real BDD100K crops with full auto-resume."""
     import torch
     import torch.nn as nn
-    from torch.utils.data import DataLoader, Dataset
+    from torch.utils.data import DataLoader
 
     t_start = time.perf_counter()
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -590,70 +644,35 @@ def run_bdd_ood_ensemble_training(
         write_json(idx_train_p, train_idx)
         write_json(idx_val_p, val_idx)
 
-    x_train = materialize_crop_cache(
-        train_idx["id_records"], cache_npy_path=cache_dir / "train_id_u8.npy",
-        crop_size=crop_size, num_workers=workers,
-    )
+    train_npy = cache_dir / "train_id_u8.npy"
+    val_id_npy = cache_dir / "val_id_u8.npy"
+    val_ood_npy = cache_dir / "val_ood_u8.npy"
+
+    materialize_crop_cache(train_idx["id_records"], cache_npy_path=train_npy, crop_size=crop_size, num_workers=workers)
     y_train = np.asarray([r["label"] for r in train_idx["id_records"]], dtype=np.int64)
 
-    x_val_id = materialize_crop_cache(
-        val_idx["id_records"], cache_npy_path=cache_dir / "val_id_u8.npy",
-        crop_size=crop_size, num_workers=workers,
-    )
+    materialize_crop_cache(val_idx["id_records"], cache_npy_path=val_id_npy, crop_size=crop_size, num_workers=workers)
     y_val_id = np.asarray([r["label"] for r in val_idx["id_records"]], dtype=np.int64)
     dom_val_id = [r["domain"] for r in val_idx["id_records"]]
 
-    x_val_ood = materialize_crop_cache(
-        val_idx["ood_records"], cache_npy_path=cache_dir / "val_ood_u8.npy",
-        crop_size=crop_size, num_workers=workers,
-    )
+    materialize_crop_cache(val_idx["ood_records"], cache_npy_path=val_ood_npy, crop_size=crop_size, num_workers=workers)
+    n_ood = len(val_idx["ood_records"])
 
     # Disjoint 50/50 split of val_id into calibration half (Temp Scaling + Split Conformal) & test half
     n_val = len(y_val_id)
     n_cal = n_val // 2
-    cal_x, cal_y = x_val_id[:n_cal], y_val_id[:n_cal]
-    test_x, test_y = x_val_id[n_cal:], y_val_id[n_cal:]
+    cal_y = y_val_id[:n_cal]
+    test_y = y_val_id[n_cal:]
     test_dom = dom_val_id[n_cal:]
-
-    mean_rgb = torch.tensor([0.485, 0.456, 0.406], dtype=torch.float32).view(3, 1, 1)
-    std_rgb = torch.tensor([0.229, 0.224, 0.225], dtype=torch.float32).view(3, 1, 1)
-
-    class CropDataset(Dataset):
-        def __init__(self, arr: np.ndarray, labels: np.ndarray | None, augment: bool) -> None:
-            self.arr = arr
-            self.labels = labels
-            self.augment = augment
-
-        def __len__(self) -> int:
-            return len(self.arr)
-
-        def __getitem__(self, i: int):
-            img = torch.from_numpy(self.arr[i].copy()).permute(2, 0, 1).float().div_(255.0)
-            if self.augment:
-                if torch.rand(1).item() < 0.5:
-                    img = torch.flip(img, dims=[2])
-                # Random brightness / contrast jitter
-                gain = 0.80 + 0.40 * torch.rand(1).item()
-                bias = -0.08 + 0.16 * torch.rand(1).item()
-                img = torch.clamp(img * gain + bias, 0.0, 1.0)
-                # Random spatial crop jitter (pad + crop)
-                if torch.rand(1).item() < 0.65:
-                    pad = 6
-                    padded = torch.nn.functional.pad(img.unsqueeze(0), (pad, pad, pad, pad), mode="reflect").squeeze(0)
-                    oy = int(torch.randint(0, 2 * pad + 1, (1,)).item())
-                    ox = int(torch.randint(0, 2 * pad + 1, (1,)).item())
-                    img = padded[:, oy : oy + crop_size, ox : ox + crop_size]
-            img = (img - mean_rgb) / std_rgb
-            y = int(self.labels[i]) if self.labels is not None else -1
-            return img, y
 
     dev = torch.device(device)
     use_amp = dev.type == "cuda"
     member_seeds = [19, 31, 47, 61, 73, 89, 101][:num_members]
+    dl_workers = min(4, max(0, workers))
 
-    cal_loader = DataLoader(CropDataset(cal_x, cal_y, False), batch_size=batch_size * 2, shuffle=False, num_workers=min(4, workers), pin_memory=use_amp)
-    test_loader = DataLoader(CropDataset(test_x, test_y, False), batch_size=batch_size * 2, shuffle=False, num_workers=min(4, workers), pin_memory=use_amp)
-    ood_loader = DataLoader(CropDataset(x_val_ood, None, False), batch_size=batch_size * 2, shuffle=False, num_workers=min(4, workers), pin_memory=use_amp)
+    cal_loader = DataLoader(MemmapCropDataset(val_id_npy, 0, n_cal, cal_y, crop_size, False), batch_size=batch_size * 2, shuffle=False, num_workers=dl_workers, pin_memory=use_amp)
+    test_loader = DataLoader(MemmapCropDataset(val_id_npy, n_cal, n_val, test_y, crop_size, False), batch_size=batch_size * 2, shuffle=False, num_workers=dl_workers, pin_memory=use_amp)
+    ood_loader = DataLoader(MemmapCropDataset(val_ood_npy, 0, n_ood, None, crop_size, False), batch_size=batch_size * 2, shuffle=False, num_workers=dl_workers, pin_memory=use_amp)
 
     def _infer_logits(model, loader) -> np.ndarray:
         model.eval()
@@ -717,12 +736,12 @@ def run_bdd_ood_ensemble_training(
                     _log(f"Member {m_idx} resume failed ({exc}); restarting cleanly from epoch 0")
 
             train_loader = DataLoader(
-                CropDataset(x_train, y_train, True),
+                MemmapCropDataset(train_npy, 0, len(y_train), y_train, crop_size, True),
                 batch_size=batch_size,
                 shuffle=True,
-                num_workers=min(8, workers),
+                num_workers=dl_workers,
                 pin_memory=use_amp,
-                drop_last=(len(x_train) > batch_size),
+                drop_last=(len(y_train) > batch_size),
             )
 
             for ep in range(start_ep, epochs):
@@ -768,6 +787,8 @@ def run_bdd_ood_ensemble_training(
                     "history": ep_log,
                 }, last_pt)
 
+            if not best_pt.is_file():
+                torch.save({"model": model.state_dict(), "epoch": epochs - 1, "best_acc": best_acc, "seed": m_seed}, best_pt)
             state = torch.load(best_pt, map_location=dev, weights_only=False)
             model.load_state_dict(state["model"])
             m_info = {"member": m_idx, "seed": m_seed, "best_cal_acc": round(best_acc, 4), "epochs": epochs, "history": ep_log}
@@ -785,12 +806,15 @@ def run_bdd_ood_ensemble_training(
                 try:
                     model.eval()
                     dummy = torch.randn(1, 3, crop_size, crop_size, device=dev)
-                    torch.onnx.export(
-                        model, dummy, str(onnx_path),
+                    ex_kw = dict(
                         input_names=["crop_rgb"], output_names=["logits"],
                         dynamic_axes={"crop_rgb": {0: "batch"}, "logits": {0: "batch"}},
                         opset_version=17,
                     )
+                    try:
+                        torch.onnx.export(model, dummy, str(onnx_path), dynamo=False, **ex_kw)
+                    except TypeError:
+                        torch.onnx.export(model, dummy, str(onnx_path), **ex_kw)
                     _log(f"Exported ONNX artifact -> {onnx_path.name}")
                 except Exception as exc:
                     _log(f"ONNX export skipped cleanly ({exc})")
@@ -822,7 +846,7 @@ def run_bdd_ood_ensemble_training(
             "train_id_crops": int(len(y_train)),
             "val_cal_id_crops": int(len(cal_y)),
             "val_test_id_crops": int(len(test_y)),
-            "val_unseen_ood_crops": int(len(x_val_ood)),
+            "val_unseen_ood_crops": int(n_ood),
             "train_class_counts": train_idx["id_class_counts"],
             "final_stems_excluded_train": train_idx["final_stems_excluded"],
             "final_stems_excluded_val": val_idx["final_stems_excluded"],

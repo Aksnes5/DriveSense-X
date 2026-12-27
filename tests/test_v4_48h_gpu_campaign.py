@@ -288,3 +288,86 @@ def test_v4_launcher_unix_lf_and_cli_stages() -> None:
     for stage in (*ALL_V4_STAGES, "all"):
         ns = parser.parse_args(["--stage", stage, "--output-dir", "/tmp/v4_out"])
         assert ns.stage == stage
+    # Internal RT-DETR non-deterministic fallback flags parse cleanly
+    ns_fb = parser.parse_args([
+        "--internal-rtdetr-nondet", "--internal-resume", "--output-dir", "/tmp/rtd",
+    ])
+    assert ns_fb.internal_rtdetr_nondet is True and ns_fb.internal_resume is True
+
+
+def test_v4_extract_det_ap_against_real_a6000_det_eval_v2_json() -> None:
+    """Verify _extract_det_ap parses the exact real Phase 0B det_eval v2 nested JSON schema."""
+    from scripts.v4_core_gpu_campaign.generate_v4_campaign_report import _extract_det_ap
+
+    real_p = REPO_ROOT / "research_handoff/v2_1_phase0b_20261204/audits/e07_bdd_det_ap.json"
+    assert real_p.is_file()
+    raw = json.loads(real_p.read_text(encoding="utf-8"))
+    parsed = _extract_det_ap(raw)
+    assert parsed["mAP50"] == pytest.approx(raw["overall"]["AP50"], abs=1e-9)
+    assert parsed["mAP50_95"] == pytest.approx(raw["overall"]["mAP50_95"], abs=1e-9)
+    assert parsed["ped_AP50"] == pytest.approx(raw["per_class"]["pedestrian"]["all"]["AP50"], abs=1e-9)
+    assert parsed["car_AP50"] == pytest.approx(raw["per_class"]["car"]["all"]["AP50"], abs=1e-9)
+    assert parsed["mAP50_95"] > 0.05 and parsed["ped_AP50"] > 0.10 and parsed["car_AP50"] > 0.10
+
+
+def test_v4_memmap_dataset_picklable_and_scrambled_mot_frames_sorted(tmp_path: Path) -> None:
+    """Verify MemmapCropDataset pickles cleanly (spawn/fork safe) and MOT frames sort by frameIndex."""
+    import pickle
+    from scripts.v4_core_gpu_campaign.train_bdd_ood_ensemble import MemmapCropDataset
+
+    npy_p = tmp_path / "dummy.npy"
+    np.save(npy_p, np.zeros((4, 32, 32, 3), dtype=np.uint8))
+    ds = MemmapCropDataset(npy_p, 0, 4, np.array([0, 1, 2, 3]), 32, True)
+    ds2 = pickle.loads(pickle.dumps(ds))
+    assert len(ds2) == 4 and ds2._mmap is None
+
+    # Scrambled frameIndex JSON must still yield exact chronological constant-velocity trajectories!
+    bdd = tmp_path / "bdd100k"
+    tr_dir = bdd / "labels/box_track_20/val"
+    tr_dir.mkdir(parents=True)
+    pol = _make_dummy_split_policy(tmp_path / "sequence-policy.json")
+    rows = []
+    for f in range(22):
+        rows.append({
+            "name": f"seq_dev_001-{f:04d}.jpg",
+            "frameIndex": f,
+            "labels": [{"id": "1", "category": "car", "box2d": {"x1": 100 + 5 * f, "y1": 200, "x2": 160 + 5 * f, "y2": 250}}],
+        })
+    # Deliberately reverse frame order in JSON!
+    write_json(tr_dir / "seq_dev_001.json", list(reversed(rows)))
+    win = extract_bdd_mot_trajectory_windows(bdd_root=bdd, split_policy=pol, split="val", role="development", stride=1)
+    cv = evaluate_linear_cv_baseline(win["hist"], win["fut"], win["is_vru"])
+    assert cv["ade_px"] < 0.05 and cv["fde_px"] < 0.05
+
+
+def test_v4_orchestrator_fault_isolation_and_receipt_resume(tmp_path: Path, monkeypatch) -> None:
+    """Verify stage fault isolation, heartbeat updates, and receipt auto-skip on restart."""
+    import scripts.v4_core_gpu_campaign.run_v4_48h_campaign as v4mod
+
+    out_dir = tmp_path / "v4_out"
+    # Pre-seed S0..S6 receipts as completed, let S7 run live on mock outputs -> must complete cleanly
+    for st in ALL_V4_STAGES[:-1]:
+        v4mod._write_receipt(out_dir, st, "COMPLETED", {"mocked": True})
+    write_json(out_dir / "ood_ensemble/ensemble_ood_summary.json", {
+        "domains": {
+            "overall_id": {"single_raw": {"accuracy": 0.85, "ece": 0.08}, "single_temp_scaled": {"accuracy": 0.85, "ece": 0.03}, "deep_ensemble_temp_scaled": {"accuracy": 0.89, "ece": 0.02}},
+            "clear_daytime": {"single_raw": {"accuracy": 0.87, "ece": 0.07}, "single_temp_scaled": {"accuracy": 0.87, "ece": 0.025}, "deep_ensemble_temp_scaled": {"accuracy": 0.90, "ece": 0.015, "mean_aleatoric": 0.30, "mean_epistemic_mi": 0.05}},
+            "adverse_weather_night": {"single_raw": {"accuracy": 0.81, "ece": 0.10}, "single_temp_scaled": {"accuracy": 0.81, "ece": 0.04}, "deep_ensemble_temp_scaled": {"accuracy": 0.86, "ece": 0.025, "mean_aleatoric": 0.44, "mean_epistemic_mi": 0.11}},
+        },
+        "ood_detection": {"ood_mean_aleatoric": 0.38, "ood_mean_epistemic_mi": 0.55, "single_msp": {"auroc": 0.71}, "single_energy": {"auroc": 0.75}, "ensemble_entropy": {"auroc": 0.85}, "ensemble_epistemic_mi": {"auroc": 0.90}},
+        "split_conformal": {"overall_id": {"empirical_coverage": 0.91, "avg_set_size": 1.15}, "clear_daytime": {"empirical_coverage": 0.92, "avg_set_size": 1.10}, "adverse_weather_night": {"empirical_coverage": 0.90, "avg_set_size": 1.25}},
+        "summary": {"best_ood_auroc": 0.90},
+    })
+
+    args = build_parser().parse_args(["--stage", "all", "--output-dir", str(out_dir), "--device", "cpu"])
+    res1 = v4mod.execute_v4_campaign(args)
+    assert res1["stages"]["S0_preflight"] == "SKIPPED_DONE"
+    assert (out_dir / "receipts/S7_report_and_handoff.receipt.json").is_file()
+    assert (out_dir / "v4_compact_handoff/HANDOFF_SHA256_MANIFEST.json").is_file()
+    hb = json.loads((out_dir / "campaign_heartbeat.json").read_text(encoding="utf-8"))
+    assert hb["current_stage"] == "ALL_DONE" and len(hb["completed_stages"]) == len(ALL_V4_STAGES)
+
+    # Re-run identical command -> S7 must now auto-skip!
+    res2 = v4mod.execute_v4_campaign(args)
+    assert res2["stages"]["S7_report_and_handoff"] == "SKIPPED_DONE"
+
