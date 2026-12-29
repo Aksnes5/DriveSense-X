@@ -1,0 +1,43 @@
+name: SUMO fixed timing control
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/ad-its-core]
+    paths:
+      - '.github/workflows/fixed-timing-control.yml'
+      - 'scripts/smart_transport/fixed_timing_control.py'
+
+permissions:
+  contents: read
+
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+
+jobs:
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install simulator and CPU dependencies
+        run: |
+          python -m pip install numpy==2.3.5 scipy==1.17.0 pytest==9.2.0 eclipse-sumo==1.27.1 libsumo==1.27.1 sumo-data==1.29.0.1 traci==1.29.0 sumolib==1.29.0
+          echo "SUMO_HOME=$(python -c 'import pathlib, sumo; print(pathlib.Path(sumo.__file__).parent)')" >> "$GITHUB_ENV"
+          netconvert --version
+      - name: Verify timing selection and paired statistics
+        run: python -m pytest -q tests/test_fixed_timing_control.py
+      - name: Fit fixed plans before evaluating the independent arrivals
+        run: |
+          python -m scripts.smart_transport.fixed_timing_control --workers 4 --output runs/timing
+          cat runs/timing/TIMING.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fixed-timing-control
+          path: runs/timing/
+          retention-days: 14
