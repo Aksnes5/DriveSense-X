@@ -17,6 +17,7 @@ V2I perception quality levels.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from math import isfinite
 from typing import Any, Callable
 
 import numpy as np
@@ -105,6 +106,33 @@ def _generate_intersection_demand(cfg: IntersectionConfig) -> dict[str, Any]:
     }
 
 
+def _green_end_reason(controller, cfg, elapsed, current, opposing, account_switch_loss):
+    """Choose a reason at the end of a green tick, using only observed counts."""
+    if controller == "fixed_time":
+        return "fixed" if elapsed >= cfg.fixed_green_s else None
+    if elapsed >= cfg.max_green_s:
+        return "limit"
+    if elapsed < cfg.min_green_s:
+        return None
+    if current < 0.8 and opposing >= 2.0:
+        return "empty"
+    if controller == "bounded_exhaustive":
+        return None
+    margin = 2.0
+    if account_switch_loss and current >= 0.8:
+        margin += cfg.saturation_flow_vps * (cfg.yellow_s + cfg.base_all_red_s)
+    return "pressure" if opposing > current + margin else None
+
+
+def _validate_arrivals(values, n_steps):
+    a = np.asarray(values)
+    if a.shape != (n_steps,) or a.dtype.kind not in "iuf" or not np.isfinite(a).all():
+        raise ValueError("Expected one finite arrival count per tick")
+    if (a < 0).any() or (a != np.floor(a)).any():
+        raise ValueError("Arrival counts must be nonnegative integers")
+    return a
+
+
 def simulate_signal_control(
     controller: str,
     *,
@@ -112,6 +140,7 @@ def simulate_signal_control(
     cfg: IntersectionConfig = IntersectionConfig(),
     demand: dict[str, Any] | None = None,
     account_switch_loss: bool = False,
+    drain_limit_s: float = 0.0,
     queue_sensor: Callable[[float, int, int], tuple[float, float]] | None = None,
 ) -> dict[str, Any]:
     """Simulate closed-loop traffic signal control coupled with road perception quality.
@@ -119,27 +148,38 @@ def simulate_signal_control(
     Parameters
     ----------
     controller:
-        One of ``fixed_time``, ``max_pressure``, ``safety_aware_max_pressure``.
+        One of ``fixed_time``, ``max_pressure``, ``safety_aware_max_pressure`` or
+        ``bounded_exhaustive``. The latter retains minimum/maximum greens and
+        the empty-approach trigger, disabling only the pressure-difference trigger.
     perception_mode:
         One of ``ego_only`` (misses bus-occluded VRUs + noisy queues) or
         ``cooperative_v2i`` (96% VRU perception recall + accurate queue counts).
     account_switch_loss:
         Add the saturation service lost during phase change to the switching
         margin when both directions have work. Does not change clearance times.
+    drain_limit_s:
+        Optional additional simulation time without new arrivals. Stops at the
+        first empty tick boundary after demand ends. Metrics cover the entire
+        simulated interval. The original boundary is returned as demand_steps.
     queue_sensor:
         Optional simulated sensor receiving time and pre-discharge queue sizes.
         Only its estimates reach pressure logic. VRU detection remains unchanged.
     """
-    if controller not in ("fixed_time", "max_pressure", "safety_aware_max_pressure"):
+    if controller not in ("fixed_time", "max_pressure", "safety_aware_max_pressure", "bounded_exhaustive"):
         raise ValueError(f"Unknown signal controller: {controller!r}")
     if perception_mode not in ("ego_only", "cooperative_v2i"):
         raise ValueError(f"Unknown perception_mode: {perception_mode!r}")
 
+    if not isfinite(cfg.dt_s) or cfg.dt_s <= 0 or not isfinite(drain_limit_s) or drain_limit_s < 0:
+        raise ValueError("Expected a positive time step and nonnegative drain limit")
+    drain_steps = int(drain_limit_s / cfg.dt_s + 1e-9)
     dem = demand if demand is not None else _generate_intersection_demand(cfg)
     rng = np.random.default_rng(cfg.seed + 313)
     n_steps = dem["n_steps"]
-    arr_ns = dem["arrivals_ns"]
-    arr_ew = dem["arrivals_ew"]
+    if not isinstance(n_steps, (int, np.integer)) or n_steps <= 0:
+        raise ValueError("Nonempty demand required")
+    arr_ns = _validate_arrivals(dem["arrivals_ns"], n_steps)
+    arr_ew = _validate_arrivals(dem["arrivals_ew"], n_steps)
     vrus = dem["vru_events"]
 
     # Track individual vehicle arrival times for exact delay accounting
@@ -151,6 +191,7 @@ def simulate_signal_control(
     ew_trace: list[int] = []
     queue_errors = []
     phase_trace = []
+    green_ends = []
 
     active_phase = "NS"        # "NS" or "EW"
     state = "GREEN"            # "GREEN", "YELLOW", "ALL_RED"
@@ -187,12 +228,13 @@ def simulate_signal_control(
                 max_risk = max(max_risk, min(0.98, 0.45 + 0.50 * min(1.0, rem / 4.0)))
         return max_risk
 
-    for step in range(n_steps):
+    for step in range(n_steps + drain_steps):
+        if step >= n_steps and not q_ns and not q_ew:
+            break
         t = step * cfg.dt_s
-        for _ in range(int(arr_ns[step])):
-            q_ns.append(t)
-        for _ in range(int(arr_ew[step])):
-            q_ew.append(t)
+        if step < n_steps:
+            q_ns.extend([t] * int(arr_ns[step]))
+            q_ew.extend([t] * int(arr_ew[step]))
 
         # Perceived queue counts (ego_only suffers mild occlusion undercounting of distant queues)
         if queue_sensor is not None:
@@ -226,24 +268,12 @@ def simulate_signal_control(
                 arr_t = q_cur.pop(0)
                 delays_served.append(t - arr_t)
 
-            # Decide whether to terminate GREEN -> YELLOW
-            want_switch = False
-            if controller == "fixed_time":
-                want_switch = state_elapsed + cfg.dt_s >= cfg.fixed_green_s
-            else:
-                cur_q = obs_ns if active_phase == "NS" else obs_ew
-                opp_q = obs_ew if active_phase == "NS" else obs_ns
-                if state_elapsed + cfg.dt_s >= cfg.max_green_s:
-                    want_switch = True
-                elif state_elapsed + cfg.dt_s >= cfg.min_green_s:
-                    # Max-Pressure rule: switch when opposing pressure beats active queue + hysteresis
-                    margin = 2.0
-                    if account_switch_loss and cur_q >= 0.8:
-                        margin += cfg.saturation_flow_vps * (cfg.yellow_s + cfg.base_all_red_s)
-                    if (opp_q > cur_q + margin) or (cur_q < 0.8 and opp_q >= 2.0):
-                        want_switch = True
-
-            if want_switch:
+            cur_q, opp_q = (obs_ns, obs_ew) if active_phase == "NS" else (obs_ew, obs_ns)
+            reason = _green_end_reason(controller, cfg, state_elapsed + cfg.dt_s, cur_q, opp_q,
+                                       account_switch_loss)
+            if reason:
+                green_ends.append({"step": step, "phase": active_phase, "reason": reason,
+                                   "current": float(cur_q), "opposing": float(opp_q)})
                 state = "YELLOW"
                 state_elapsed = 0.0
                 next_phase = "EW" if active_phase == "NS" else "NS"
@@ -282,7 +312,7 @@ def simulate_signal_control(
         ew_trace.append(len(q_ew))
 
     # Account for residual waiting time of vehicles still in queue at horizon end
-    t_end = n_steps * cfg.dt_s
+    t_end = len(queue_totals) * cfg.dt_s
     all_delays = list(delays_served) + [t_end - a for a in q_ns] + [t_end - a for a in q_ew]
     arrived = int(np.sum(arr_ns) + np.sum(arr_ew))
     served = len(delays_served)
@@ -306,6 +336,10 @@ def simulate_signal_control(
         "metrics": metrics.to_dict(),
         "queue_mae_veh": float(np.mean(queue_errors)) if queue_errors else 0.0,
         "phase_trace": phase_trace,
+        "green_ends": green_ends,
+        "demand_steps": int(n_steps),
+        "drain_steps": len(queue_totals) - int(n_steps),
+        "queues_cleared": not q_ns and not q_ew,
         "queue_ns_trace": ns_trace,
         "queue_ew_trace": ew_trace,
         "queue_total_trace": queue_totals,

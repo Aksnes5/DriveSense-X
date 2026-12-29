@@ -23,6 +23,12 @@ All 28 real tracking arms, official TrackEval summaries, standard BDD DET AP eva
 
 **Timing scope.** These p95 values measure cache replay excluding acquisition and live detection. The selective tracker fits a 33.3 ms frame budget in replay. End-to-end 30 Hz requires a separate live benchmark. HUMAN HOTA changes from 0.184304 to 0.184246 (about −0.00006). IoU alone scores highest here, but changes both the gate and the cost. Compare against the no-appearance heuristic to isolate the effect of adding appearance under the same association mode.
 
+### [Why more accurate queue estimates can increase delay](docs/SIGNAL_REPRODUCTION.md)
+
+A four-vehicle sensor hides a switching condition. With accurate counts, a controller can end green while the current approach is still busy. Each switch consumes four seconds. We isolated this effect with an optional bounded-exhaustive controller and retained the existing defaults.
+
+In the [FIFO study](docs/SIGNAL_STUDY.md), removing that trigger lowered mean tidal waiting by 2.62 s with fusion, but slightly increased waiting under uneven demand. See the [50% object-loss test](docs/SIGNAL_STRESS.md). In [SUMO](docs/SIGNAL_SUMO.md) the tidal effect almost disappeared. On [fresh seeds](docs/SIGNAL_SUMO_CONFIRM.md), high-demand trip loss fell by 4.72 s against the previous fused controller, while fixed timing still beat both. These results are simulations of a single intersection.
+
 ### [Closed-loop signal control · validation](docs/SIGNAL_VALIDATION.md)
 
 The [pilot](docs/SIGNAL_PILOT.md) exposed a trade-off. Under 500 ms delay and 10% object loss, better queue counts coincided with more phase changes and longer waits. We added an optional switching margin based on service lost during yellow and all-red, then evaluated it on five different demand seeds. The pilot report includes a retrospective run of the new variants.
