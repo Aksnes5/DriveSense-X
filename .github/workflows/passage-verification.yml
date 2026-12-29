@@ -1,0 +1,93 @@
+name: SUMO passage verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/ad-its-core]
+    paths:
+      - '.github/workflows/passage-verification.yml'
+
+permissions:
+  contents: read
+
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        profile: [overload, uneven, tidal, light, balanced, platoons]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install simulator and CPU dependencies
+        run: |
+          python -m pip install numpy==2.3.5 scipy==1.17.0 pytest==9.2.0 eclipse-sumo==1.27.1 libsumo==1.27.1 sumo-data==1.29.0.1 traci==1.29.0 sumolib==1.29.0
+          echo "SUMO_HOME=$(python -c 'import pathlib, sumo; print(pathlib.Path(sumo.__file__).parent)')" >> "$GITHUB_ENV"
+          netconvert --version
+      - name: Verify controls and replay tests
+        if: matrix.profile == 'overload'
+        run: python -m pytest -q tests/test_passage*.py tests/test_replay_passage.py tests/test_sumo_signal_check.py
+      - name: Reproduce 512 confirmation seeds
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          python -m scripts.smart_transport.passage_study --profiles "$PROFILE" --workers 4 --first-seed 4000 --count 512 --arms fixed clear debounce passage --output runs/check
+          python -m scripts.smart_transport.report_passage --study runs/check --output runs/check_report
+          cat runs/check_report/PASSAGE.md | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$PROFILE" = overload ]; then
+            python -m scripts.smart_transport.replay_passage --study runs/check --output runs/replay.json
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: check-${{ matrix.profile }}
+          path: |
+            runs/check/
+            runs/check_report/
+            runs/replay.json
+          retention-days: 14
+      - name: Compare channel loss, detector misses, reduced speed and fallback
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          python -m scripts.smart_transport.passage_study --profiles "$PROFILE" --workers 4 --first-seed 5000 --count 256 --arms fixed clear passage --conditions nominal loss miss slow --output runs/stress
+          python -m scripts.smart_transport.passage_study --profiles "$PROFILE" --workers 4 --first-seed 6000 --count 32 --arms fixed clear passage --conditions outage --output runs/outage
+          for study in stress outage; do
+            python -m scripts.smart_transport.report_passage --study "runs/$study" --output "runs/${study}_report"
+            cat "runs/${study}_report/PASSAGE.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: robustness-${{ matrix.profile }}
+          path: |
+            runs/stress/
+            runs/stress_report/
+            runs/outage/
+            runs/outage_report/
+          retention-days: 14
+      - name: Evaluate continuous 30-minute operation
+        if: matrix.profile != 'balanced' && matrix.profile != 'platoons'
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          python -m scripts.smart_transport.passage_endurance --profiles "$PROFILE" --workers 4 --count 256 --output runs/endurance
+          python -m scripts.smart_transport.report_endurance --study runs/endurance --output runs/endurance_report
+          cat runs/endurance_report/ENDURANCE.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: matrix.profile != 'balanced' && matrix.profile != 'platoons'
+        with:
+          name: endurance-${{ matrix.profile }}
+          path: |
+            runs/endurance/
+            runs/endurance_report/
+          retention-days: 14
