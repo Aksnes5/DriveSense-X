@@ -28,6 +28,7 @@ class StoppedPositionSensor:
         self.mode = mode
         self.seed = seed
         self.channel = channel
+        self.last = -1.
         self.frame = 0
         self.pending = deque()
         self.trackers = [CooperativeFlowTracker(max_age_s=channel.max_age_s) for _ in range(2)]
@@ -45,6 +46,9 @@ class StoppedPositionSensor:
         return local, remote
 
     def read(self, t, positions):
+        if not isfinite(t) or t < 0 or t <= self.last:
+            raise ValueError("Expected increasing, nonnegative simulation time")
+        self.last = t
         if self.mode == "exact":
             return tuple(map(len, positions))
         batches = [self._sample(t, i, p) for i, p in enumerate(positions)]
@@ -54,6 +58,8 @@ class StoppedPositionSensor:
         self.pending.append((t, [b for _, b in batches]))
         remote = [[], []]
         while self.pending and self.pending[0][0] + self.channel.delay_s <= t + 1e-9:
-            _, remote = self.pending.popleft()
+            sent, batch = self.pending.popleft()
+            if t - sent <= self.channel.max_age_s + 1e-9:
+                remote = batch
         return tuple(len(tr.update(t, local, delivered)) for tr, (local, _), delivered
                      in zip(self.trackers, batches, remote))

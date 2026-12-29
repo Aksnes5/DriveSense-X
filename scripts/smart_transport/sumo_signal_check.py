@@ -88,11 +88,13 @@ class PhaseClock:
         indication = {"GREEN": "G", "YELLOW": "y", "ALL_RED": "r"}[self.state]
         return "".join(indication if lane == active_lane else "r" for lane in lanes)
 
-    def advance(self, counts):
+    def advance(self, counts, *, hold_empty=False):
         self.elapsed += self.cfg.dt_s
         if self.state == "GREEN":
             current, opposite = counts if self.active == "NS" else counts[::-1]
             reason = _green_end_reason(self.controller, self.cfg, self.elapsed, current, opposite, True)
+            if reason == "empty" and hold_empty:
+                return
             if reason:
                 self.state, self.elapsed = "YELLOW", 0.
                 self.ends += 1
@@ -117,12 +119,16 @@ def _read_trips(path, expected):
                 stopped_s=float(waiting.mean()), insertion_s=float(delays.mean()))
 
 
-def run_sumo_arm(net, routes, expected, cfg, mode, trip_file, positions=False):
+def run_sumo_arm(net, routes, expected, cfg, mode, trip_file, positions=False, *,
+                 extension=None, channel=None):
+    """Run a fresh signal. An optional passage detector may defer empty gap-outs."""
     import libsumo as sim
 
     controller, sensor_mode = ARMS[mode]
     sensor_cls = StoppedPositionSensor if positions and mode.startswith("fused") else IntersectionSensor
-    sensor = sensor_cls(sensor_mode, seed=cfg.seed, channel=QueueChannel())
+    sensor = sensor_cls(sensor_mode, seed=cfg.seed, channel=channel or QueueChannel())
+    if extension is not None and controller != "bounded_exhaustive":
+        raise ValueError("Passage extension requires bounded-exhaustive timing")
     clock = PhaseClock(cfg, controller)
     args = ["sumo", "-n", str(net), "-r", str(routes), "--step-length", str(cfg.dt_s),
             "--seed", str(cfg.seed), "--time-to-teleport", "-1", "--no-step-log",
@@ -151,10 +157,14 @@ def run_sumo_arm(net, routes, expected, cfg, mode, trip_file, positions=False):
                 measured = sensor.read(t, stops)
             else:
                 measured = sensor(t, *counts)
+            hold = False
+            if extension is not None:
+                index = 0 if clock.active == "NS" else 1
+                hold = extension.observe(sim, step, clock.state, INBOUND[index], measured[index])
             sim.simulationStep()
             if sim.simulation.getCollidingVehiclesNumber() or sim.simulation.getStartingTeleportNumber():
                 raise ValueError("Invalid run: collision or teleport")
-            clock.advance(measured)
+            clock.advance(measured, hold_empty=hold)
             if t < cfg.duration_s:
                 switch_count = clock.ends
             if sim.simulation.getMinExpectedNumber() == 0:
