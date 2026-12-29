@@ -23,6 +23,12 @@ All 28 real tracking arms, official TrackEval summaries, standard BDD DET AP eva
 
 **Timing scope.** These p95 values measure cache replay excluding acquisition and live detection. The selective tracker fits a 33.3 ms frame budget in replay. End-to-end 30 Hz requires a separate live benchmark. HUMAN HOTA changes from 0.184304 to 0.184246 (about −0.00006). IoU alone scores highest here, but changes both the gate and the cost. Compare against the no-appearance heuristic to isolate the effect of adding appearance under the same association mode.
 
+### [Cooperative traffic estimation · simulation](docs/COOPERATIVE_FLOW.md)
+
+The independent sensor benchmark uses synchronized metric observations without shared vehicle IDs. It pairs vehicle reports by class, distance and velocity, then links fused positions across frames. It compares onboard, stacked, uncompensated and delay-compensated tracks under five channel conditions. The original V2I communication-policy simulation retains its known-ID baseline.
+
+Run `python -m scripts.smart_transport.benchmark_cooperative_flow --output runs/cooperative_flow.json` to generate per-seed JSON and a Markdown report. Run `python -m pytest -q tests/test_cooperative_flow.py tests/test_smart_transport.py` for transport regressions. The virtual loop now averages crossing speeds once per passage. A zero count means no speed measurement is available, even though the numeric fallback is zero.
+
 ### [Paired MOT results](docs/MOT_COMPARISONS.md)
 
 The uncertainty-based motion recovery arm reduced human ID switches from 1,747 to 1,684 compared with its Kalman control. HUMAN HOTA rose by 0.006382 while replay p95 increased by 1.68 ms. The separate selective-vs-full comparison saved 36,088 crops with a HUMAN HOTA change of −0.000058. These are aggregate development results.

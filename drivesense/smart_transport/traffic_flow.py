@@ -49,8 +49,8 @@ class EdieState:
     flow_vph: float                  # q [veh/h]
     density_vpkm: float              # k [veh/km]
     space_mean_speed_kmh: float      # v_s = q / k [km/h]
-    time_mean_speed_kmh: float       # v_t [km/h] (>= v_s by Wardrop's inequality)
-    wardrop_gap_kmh: float           # v_t - v_s >= 0
+    time_mean_speed_kmh: float       # midpoint crossing mean [km/h], 0 if no crossings
+    wardrop_gap_kmh: float           # observed gap; finite-window populations may differ
     unique_tracks: int
     active_samples: int
     virtual_loop_counts: int         # tracks crossing midpoint x_mid
@@ -148,6 +148,10 @@ def edie_traffic_state(
     """Compute Edie's (1963) generalized q, k, v_s and time-mean speed v_t inside [x_min, x_max] x [t_min, t_max]."""
     length_m = float(x_max_m) - float(x_min_m)
     duration_s = float(t_max_s) - float(t_min_s)
+    if not all(map(isfinite, (x_min_m, x_max_m, t_min_s, t_max_s, min_dt_s, max_segment_dt_s))):
+        raise ValueError("Expected finite traffic window and sampling bounds")
+    if not 0 < min_dt_s <= max_segment_dt_s:
+        raise ValueError("Invalid trajectory segment duration bounds")
     if length_m <= 0 or duration_s <= 0:
         raise ValueError("Space-time box length and duration must be strictly positive")
 
@@ -155,11 +159,13 @@ def edie_traffic_state(
     for s in samples:
         if vehicle_classes is not None and s.class_id not in vehicle_classes:
             continue
+        if not isfinite(s.timestamp) or not isfinite(s.x_m):
+            raise ValueError("Nonfinite trajectory time or longitudinal position")
         by_track[int(s.track_id)].append(s)
 
     total_dist_m = 0.0
     total_time_s = 0.0
-    inst_speeds_mps: list[float] = []
+    crossing_speeds_mps: list[float] = []
     unique_in_box: set[int] = set()
     active_samples = 0
     x_mid = 0.5 * (x_min_m + x_max_m)
@@ -206,18 +212,17 @@ def edie_traffic_state(
             total_time_s += clipped_dt
             unique_in_box.add(tid)
             active_samples += 1
-            if clipped_dt > 1e-6:
-                inst_speeds_mps.append(clipped_dist / clipped_dt)
+            # Half-open crossings count a sample on the loop once, in either direction.
             if (clipped_x0 <= x_mid < clipped_x1) or (clipped_x1 < x_mid <= clipped_x0):
                 loop_crossings += 1
+                crossing_speeds_mps.append(abs(seg_dx) / seg_dt)
 
     area_km_h = (length_m / 1000.0) * (duration_s / 3600.0)
     flow_vph = (total_dist_m / 1000.0) / area_km_h if area_km_h > 0 else 0.0
     density_vpkm = (total_time_s / 3600.0) / area_km_h if area_km_h > 0 else 0.0
     space_mean_kmh = (total_dist_m / total_time_s) * 3.6 if total_time_s > 1e-9 else 0.0
-    # Time-mean speed weighted by segment count (harmonic/arithmetic relation guarantees v_t >= v_s
-    # when evaluated on constant-dt trajectory samples)
-    time_mean_kmh = float(np.mean(inst_speeds_mps) * 3.6) if inst_speeds_mps else 0.0
+    # A point detector samples passing vehicles, not every trajectory segment.
+    time_mean_kmh = float(np.mean(crossing_speeds_mps) * 3.6) if crossing_speeds_mps else 0.0
 
     return EdieState(
         corridor_length_m=length_m,
