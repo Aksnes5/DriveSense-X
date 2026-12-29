@@ -7,6 +7,7 @@ import argparse
 from copy import deepcopy
 from hashlib import sha256
 import json
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -100,7 +101,11 @@ def assemble(source, output):
         for profile in SCENARIOS:
             if not all((timing / phase / profile / f"{s}.json").is_file() for s in seeds):
                 raise ValueError("Incomplete timing study")
-    spec, selected, scores = benchmark(timing, SCENARIOS, 1, range(8000, 8064), range(9000, 9128))
+    # The timing routine refreshes its summary files. Keep the evidence read-only.
+    with TemporaryDirectory() as tmp:
+        scratch = Path(tmp) / "timing"
+        shutil.copytree(timing, scratch)
+        spec, selected, scores = benchmark(scratch, SCENARIOS, 1, range(8000, 8064), range(9000, 9128))
     fit = json.loads(json.dumps(dict(protocol=spec, calibration=selected, results=scores)))
     if fit != original:
         raise ValueError("Timing calibration or held-out results differ")

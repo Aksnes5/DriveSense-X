@@ -54,12 +54,13 @@ jobs:
           path: evidence/fixed-timing-control
       - name: Verify raw trials and regenerate offline lab
         run: |
-          python -m pytest -q tests/test_passage_sensitivity.py
-          python -m scripts.smart_transport.package_passage --input evidence --output release
-          python -m scripts.smart_transport.passage_sensitivity --input evidence --output release
-          cp evidence/fixed-timing-control/TIMING.md release/timing.md
-          cp docs/PASSAGE_PROTOCOL.md docs/PASSAGE_ENDURANCE_PLAN.md release/
-          cp docs/passage_lab.html release/compact.html
+          python -m pytest -q tests/test_passage*.py tests/test_replay_passage.py tests/test_sumo_signal_check.py tests/test_fixed_timing_control.py tests/test_rebuild_passage_lab.py tests/test_queue_audit.py tests/test_signal_evidence.py
+          python -m scripts.smart_transport.rebuild_passage_lab --evidence evidence --output release
+          cmp docs/PASSAGE_TIMING.md release/timing.md
+          cmp docs/PASSAGE_ENDURANCE.md release/endurance.md
+          cmp docs/PASSAGE_FAULTS.md release/stress.md
+          cmp docs/PASSAGE_OUTAGE.md release/outage.md
+          cmp docs/PASSAGE_SENSITIVITY.md release/sensitivity.md
       - name: Check interaction, data and narrow-screen overflow offline
         run: |
           python -m pip install playwright
