@@ -30,6 +30,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from drivesense.datasets.common import digest_file, read_json, write_json
+from scripts.v4_core_gpu_campaign.mot_comparison import markdown
 
 
 def _style_ax(ax: plt.Axes) -> None:
@@ -125,6 +126,7 @@ def generate_v4_campaign_assets(
     # Load V3 (YOLO11n@960, YOLO11m@1280) & V4 (YOLO11l@1280, RT-DETR-L@960, OOD, Social, Edge)
     det_ap_map: dict[str, dict[str, float]] = {}
     mot_map: dict[str, list[dict[str, Any]]] = {}
+    recovery_reports = {}
 
     if v3_dir is not None and v3_dir.is_dir():
         for tag, rel in (
@@ -150,7 +152,14 @@ def generate_v4_campaign_assets(
         ("YOLO11l@1280", "mot_yolo11l_1280/v4_mot_summary.json"),
         ("RT-DETR-L@960", "mot_rtdetr_l_960/v4_mot_summary.json"),
     ):
-        m = _read_optional_json(v4_dir / rel)
+        summary_path = v4_dir / rel
+        m = read_json(summary_path) if summary_path.is_file() else None
+        report = paper_dir / f"{summary_path.parent.name}_recovery.md"
+        if m and "recovery" in m:
+            report.write_text(markdown(f"{tag} · Recovery gate sweep", m["recovery"]), encoding="utf-8")
+            recovery_reports[tag] = report.name
+        else:
+            report.unlink(missing_ok=True)
         if m and m.get("arms"):
             mot_map[tag] = list(m["arms"])
 
@@ -478,6 +487,7 @@ def generate_v4_campaign_assets(
         "protocol": "drivesense-v4-48h-a6000-campaign-master-v1",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "detector_scaling_ap": det_ap_map,
+        "recovery_reports": recovery_reports,
         "ood_ensemble_summary": (ood_data or {}).get("summary"),
         "social_trajectory_summary": (social_data or {}).get("summary"),
         "edge_hardware": (edge_data or {}).get("hardware_name"),

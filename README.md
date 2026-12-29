@@ -23,13 +23,19 @@ All 28 real tracking arms, official TrackEval summaries, standard BDD DET AP eva
 
 **Timing scope.** These p95 values measure cache replay excluding acquisition and live detection. The selective tracker fits a 33.3 ms frame budget in replay. End-to-end 30 Hz requires a separate live benchmark. HUMAN HOTA changes from 0.184304 to 0.184246 (about −0.00006). IoU alone scores highest here, but changes both the gate and the cost. Compare against the no-appearance heuristic to isolate the effect of adding appearance under the same association mode.
 
+### [Paired MOT results](docs/MOT_COMPARISONS.md)
+
+The uncertainty-based motion recovery arm reduced human ID switches from 1,747 to 1,684 compared with its Kalman control. HUMAN HOTA rose by 0.006382 while replay p95 increased by 1.68 ms. The separate selective-vs-full comparison saved 36,088 crops with a HUMAN HOTA change of −0.000058. These are aggregate development results.
+
+Regenerate the six comparisons with `python -m scripts.v4_core_gpu_campaign.mot_comparison`. The audit checks all 28 runtime files for consistent frame and sequence identities, split, replay mode, complete processing and crop counts. Each comparison uses a named reference.
+
 ### Reproducing the controls
 
 Run `python -m pytest -q tests/test_tracking.py tests/test_v4_48h_gpu_campaign.py` for CPU regression checks. The README test reads the archived TrackEval and runtime JSON files. The synthetic one-frame occlusion test checks ID continuity at IoU 26/54.
 
 For a new V4 campaign, use a fresh output directory. Older checkpoints and caches lack input manifests. Keep the same settings on resume. `--force` revisits stage decisions and can reuse compatible artifacts. Check `v4_campaign_status.json` after the detached process exits. A failed stage prevents report packaging.
 
-Add `--recovery-sweep` from the first invocation to compare S6 heuristic recovery thresholds 0.55, 0.45 and 0.35 on identical detector caches, without appearance and, when DINOv2 is available, with ambiguity selection. Compare HUMAN HOTA, AssA and ID switches together. A more permissive gate can also reconnect the wrong person. These are planned comparisons outside the archived table.
+Add `--recovery-sweep` from the first invocation to compare S6 heuristic recovery thresholds 0.55, 0.45 and 0.35 on identical detector caches, without appearance and, when DINOv2 is available, with ambiguity selection. Compare HUMAN HOTA, AssA and ID switches together. A more permissive gate can also reconnect the wrong person. These are planned comparisons outside the archived table. S6 writes paired deltas plus detector, cache and split identifiers into each `v4_mot_summary.json`. S7 includes per-detector `mot_*_recovery.md` reports in `v4_compact_handoff/paper_assets/`.
 
 V4 OOD training groups validation crops by image before checkpoint selection, temperature fitting, conformal calibration and evaluation. The nominal 90% target assumes exchangeability. Correlated crops and weather shifts make empirical coverage by domain important. The development evaluation does not use the sealed final split.
 

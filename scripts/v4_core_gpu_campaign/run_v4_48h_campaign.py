@@ -42,6 +42,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from drivesense.datasets.common import digest_file, read_json, write_json
 from scripts.v4_core_gpu_campaign.resume_guard import guard_run
+from scripts.v4_core_gpu_campaign.mot_comparison import compare_sweep
 from scripts.v3_showcase.run_a6000_suite import (
     _check_gpu_safe,
     _collect_arm_row,
@@ -1003,7 +1004,9 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                     # Closed-loop matched equal-rate random check
                     unc = next((r for r in rows if r["arm"] == "drivesense_uncertainty_selective"), None)
                     if enc is not None and unc and unc.get("coverage") is not None:
-                        exact_rate = max(0.01, min(0.99, float(unc["coverage"])))
+                        exact_rate = float(unc["coverage"])
+                        if not 0 <= exact_rate <= 1:
+                            raise ValueError(f"Invalid selective coverage for {tag}")
                         m_rand = {
                             "version": 1,
                             "cases": {
@@ -1021,7 +1024,14 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                                        for k in ("HUMAN_HOTA", "VEHICLE_HOTA", "P95_ms")):
                         raise RuntimeError(f"Incomplete MOT results for {tag}")
                     sum_p = work_dir / "v4_mot_summary.json"
-                    write_json(sum_p, {"detector": tag, "kind": kind, "arms": rows})
+                    summary = {"detector": tag, "kind": kind, "arms": rows}
+                    if args.recovery_sweep:
+                        summary["recovery"] = compare_sweep(
+                            rows, appearance=enc is not None, policy=policy,
+                            inputs=read_json(work_dir / "run_inputs.json")["sources"],
+                            weights=w_path, cache=cache_p,
+                        )
+                    write_json(sum_p, summary)
                     mot_summary_paths[tag] = str(sum_p)
 
                 # Real A6000 GPU & ONNX Edge Latency Profiling
