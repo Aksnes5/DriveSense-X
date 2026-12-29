@@ -23,6 +23,14 @@ All 28 real tracking arms, official TrackEval summaries, standard BDD DET AP eva
 
 **Timing scope.** These p95 values measure cache replay excluding acquisition and live detection. The selective tracker fits a 33.3 ms frame budget in replay. End-to-end 30 Hz requires a separate live benchmark. HUMAN HOTA changes from 0.184304 to 0.184246 (about −0.00006). IoU alone scores highest here, but changes both the gate and the cost. Compare against the no-appearance heuristic to isolate the effect of adding appearance under the same association mode.
 
+### [Closed-loop signal control · validation](docs/SIGNAL_VALIDATION.md)
+
+The [pilot](docs/SIGNAL_PILOT.md) exposed a trade-off. Under 500 ms delay and 10% object loss, better queue counts coincided with more phase changes and longer waits. We added an optional switching margin based on service lost during yellow and all-red, then evaluated it on five different demand seeds. The pilot report includes a retrospective run of the new variants.
+
+At the same channel setting on the validation seeds, mean accrued delay fell from 22.60 to 19.53 s per arrival with the new margin and fused observations. Onboard-only with the same margin averaged 18.45 s. The comparison supports a timing improvement within the fused simulation, not a universal advantage for fusion. This stationary-slot queue model does not replay BDD100K or operate physical signals.
+
+Run `python -m scripts.smart_transport.benchmark_cooperative_signal --output runs/validation.json` and repeat with `--pilot --output runs/pilot.json` for JSON and Markdown results. The existing controller keeps its original settings unless the new options are explicitly enabled.
+
 ### [Cooperative traffic estimation · simulation](docs/COOPERATIVE_FLOW.md)
 
 The independent sensor benchmark uses synchronized metric observations without shared vehicle IDs. It pairs vehicle reports by class, distance and velocity, then links fused positions across frames. It compares onboard, stacked, uncompensated and delay-compensated tracks under five channel conditions. The original V2I communication-policy simulation retains its known-ID baseline.

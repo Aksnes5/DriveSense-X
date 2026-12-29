@@ -17,7 +17,7 @@ V2I perception quality levels.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 
@@ -111,6 +111,8 @@ def simulate_signal_control(
     perception_mode: str = "cooperative_v2i",
     cfg: IntersectionConfig = IntersectionConfig(),
     demand: dict[str, Any] | None = None,
+    account_switch_loss: bool = False,
+    queue_sensor: Callable[[float, int, int], tuple[float, float]] | None = None,
 ) -> dict[str, Any]:
     """Simulate closed-loop traffic signal control coupled with road perception quality.
 
@@ -121,6 +123,12 @@ def simulate_signal_control(
     perception_mode:
         One of ``ego_only`` (misses bus-occluded VRUs + noisy queues) or
         ``cooperative_v2i`` (96% VRU perception recall + accurate queue counts).
+    account_switch_loss:
+        Add the saturation service lost during phase change to the switching
+        margin when both directions have work. Does not change clearance times.
+    queue_sensor:
+        Optional simulated sensor receiving time and pre-discharge queue sizes.
+        Only its estimates reach pressure logic. VRU detection remains unchanged.
     """
     if controller not in ("fixed_time", "max_pressure", "safety_aware_max_pressure"):
         raise ValueError(f"Unknown signal controller: {controller!r}")
@@ -141,6 +149,8 @@ def simulate_signal_control(
     queue_totals: list[int] = []
     ns_trace: list[int] = []
     ew_trace: list[int] = []
+    queue_errors = []
+    phase_trace = []
 
     active_phase = "NS"        # "NS" or "EW"
     state = "GREEN"            # "GREEN", "YELLOW", "ALL_RED"
@@ -185,12 +195,19 @@ def simulate_signal_control(
             q_ew.append(t)
 
         # Perceived queue counts (ego_only suffers mild occlusion undercounting of distant queues)
-        if perception_mode == "ego_only":
+        if queue_sensor is not None:
+            obs_ns, obs_ew = queue_sensor(t, len(q_ns), len(q_ew))
+            if not all(np.isfinite(q) and q >= 0 for q in (obs_ns, obs_ew)):
+                raise ValueError("Expected two nonnegative finite queue estimates")
+        elif perception_mode == "ego_only":
             obs_ns = max(0.0, len(q_ns) * 0.85 + float(rng.normal(0.0, 0.8)))
             obs_ew = max(0.0, len(q_ew) * 0.85 + float(rng.normal(0.0, 0.8)))
         else:
             obs_ns = max(0.0, len(q_ns) + float(rng.normal(0.0, 0.25)))
             obs_ew = max(0.0, len(q_ew) + float(rng.normal(0.0, 0.25)))
+
+        queue_errors.extend((abs(obs_ns - len(q_ns)), abs(obs_ew - len(q_ew))))
+        phase_trace.append(active_phase if state == "GREEN" else state)
 
         # Discharge queued vehicles during active GREEN
         if state == "GREEN":
@@ -220,7 +237,10 @@ def simulate_signal_control(
                     want_switch = True
                 elif state_elapsed + cfg.dt_s >= cfg.min_green_s:
                     # Max-Pressure rule: switch when opposing pressure beats active queue + hysteresis
-                    if (opp_q > cur_q + 2.0) or (cur_q < 0.8 and opp_q >= 2.0):
+                    margin = 2.0
+                    if account_switch_loss and cur_q >= 0.8:
+                        margin += cfg.saturation_flow_vps * (cfg.yellow_s + cfg.base_all_red_s)
+                    if (opp_q > cur_q + margin) or (cur_q < 0.8 and opp_q >= 2.0):
                         want_switch = True
 
             if want_switch:
@@ -284,6 +304,8 @@ def simulate_signal_control(
     )
     return {
         "metrics": metrics.to_dict(),
+        "queue_mae_veh": float(np.mean(queue_errors)) if queue_errors else 0.0,
+        "phase_trace": phase_trace,
         "queue_ns_trace": ns_trace,
         "queue_ew_trace": ew_trace,
         "queue_total_trace": queue_totals,
