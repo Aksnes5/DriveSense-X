@@ -1,0 +1,82 @@
+name: Offline signal lab
+on:
+  workflow_dispatch:
+    inputs:
+      passage_run:
+        description: Completed SUMO passage verification run ID
+        type: string
+        required: true
+      timing_run:
+        description: Completed SUMO fixed timing control run ID
+        type: string
+        required: true
+  push:
+    branches: [release/ad-its-core]
+    paths:
+      - '.github/workflows/offline-signal-lab.yml'
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install simulator and CPU dependencies
+        run: |
+          python -m pip install numpy==2.3.5 scipy==1.17.0 pytest==9.2.0 eclipse-sumo==1.27.1 libsumo==1.27.1 sumo-data==1.29.0.1 traci==1.29.0 sumolib==1.29.0
+          echo "SUMO_HOME=$(python -c 'import pathlib, sumo; print(pathlib.Path(sumo.__file__).parent)')" >> "$GITHUB_ENV"
+          netconvert --version
+      - name: Fetch paired native results
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.passage_run || '52627019371' }}
+          path: evidence
+      - name: Fetch held-out timing results
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.timing_run || '52627369184' }}
+          name: fixed-timing-control
+          path: evidence/fixed-timing-control
+      - name: Verify raw trials and regenerate offline lab
+        run: |
+          python -m pytest -q tests/test_passage_sensitivity.py
+          python -m scripts.smart_transport.package_passage --input evidence --output release
+          python -m scripts.smart_transport.passage_sensitivity --input evidence --output release
+          cp evidence/fixed-timing-control/TIMING.md release/timing.md
+          cp docs/PASSAGE_PROTOCOL.md docs/PASSAGE_ENDURANCE_PLAN.md release/
+          cp docs/passage_lab.html release/compact.html
+      - name: Check interaction, data and narrow-screen overflow offline
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python -m scripts.smart_transport.check_passage_lab --bundle release/DriveSenseX.html --captures captures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DriveSenseX-offline-lab
+          path: release/
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DriveSenseX-evidence
+          path: evidence/
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-verification
+          path: captures/
+          retention-days: 14

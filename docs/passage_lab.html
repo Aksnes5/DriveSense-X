@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DriveSense-X · 路口实验室</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f6f0;color:#152f2d;font:16px/1.7 system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:700px;margin:auto;padding:0 15px 60px}
+header{background:#103532;color:white;border-radius:0 0 26px 26px;padding:27px 19px 21px;margin:0 -4px}
+small{font-weight:700;letter-spacing:.07em;font-size:12px;color:#137662}
+header small{color:#afebca}h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,7.5vw,40px);line-height:1.25;margin:20px 0 12px}
+h2{font-size:23px;line-height:1.42;letter-spacing:-.02em;margin:4px 0 12px}
+h3{font-size:17px;margin:16px 0 5px}p+p{margin-top:10px}
+header p{color:#d7eae4;font-size:15px}.sub{color:#506964;font-size:13px;margin:10px 0}
+nav{display:flex;gap:6px;margin:12px 0 0;justify-content:space-around}nav a{color:#07564e;text-decoration:none;padding:10px 0;font-size:14px;font-weight:650}
+section{padding-top:26px}.box{margin:14px 0;padding:16px;background:white;border:1px solid #d9e3dc;border-radius:18px}
+.note{background:#e3f1e7;padding:13px;border-radius:12px;color:#164d41;font-size:15px;margin:14px 0}
+.warn{background:#fff1d6;color:#66411b}
+.cards,.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.cards>div{background:#1b4b45;border-radius:13px;padding:11px;color:#def6e9;font-size:12px}
+.cards b{display:block;color:#b5efc3;font-size:24px;line-height:1.55}.cards div+div b{color:#ffda90}
+select,button{max-width:100%;width:100%;background:#fff;border:1px solid #b6c9bd;min-height:44px;border-radius:10px;color:#153933;font:600 14px system-ui;padding:6px}
+button{cursor:pointer;background:#f5f8f5}button.cta{background:#0e665b;color:white;border-color:#0e665b}
+label{display:block;min-width:0;font-size:13px;color:#475c57}select{margin-top:4px;font-size:15px}
+input[type=range]{width:100%;accent-color:#087063;min-height:36px;margin:0}
+.road{margin:10px 0 0;border-radius:12px;background:#183431;padding:10px;color:#fff;font-size:13px}
+.road h3{font-size:15px;margin:0;color:#bdeacf}.road span{color:#fbda94}
+.lane{height:26px;position:relative;background:linear-gradient(90deg,#32524e 68.75%,#3d6661 68.75%);border-right:3px solid #e2fff6;border-radius:4px;margin:5px 0 8px;overflow:hidden}
+.car{position:absolute;top:6px;height:14px;background:#8de8bc;border-radius:4px;width:5.625%;border-right:3px solid #edfff8}
+.stop{background:#edb85d;border-color:#fff3d1}.tag{padding:4px 8px;border-radius:8px;background:#e5eee5;color:#2e5644;font-size:13px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:14px;margin-top:10px}
+.track{height:9px;border-radius:6px;background:#ebf0ec;overflow:hidden;margin-top:4px}.track div{height:100%;background:#91b7ad;border-radius:6px}.track .focus{background:#00796a}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0}th,td{border-bottom:1px solid #e2e9e3;text-align:right;padding:8px 1px}
+th{color:#5d7068;font-size:12px}td:first-child,th:first-child{text-align:left}tr.bold{font-weight:700;color:#006858}
+summary{cursor:pointer;font-weight:650;line-height:1.6;padding:11px 0}details{border-top:1px solid #dee6de;padding-bottom:4px}
+details p{font-size:15px;margin-bottom:9px}details:first-child{border:0}a{color:#0c6858}footer{font-size:13px;margin:20px 0;color:#5c6a63}#clock{font-size:22px}
+@media(max-width:355px){main{padding:0 10px 40px}.box{padding:12px}td,th{font-size:12px}select{font-size:14px}.road{padding:8px}.cards b{font-size:20px}}
+</style></head><body><main>
+<header><small>DRIVESENSE-X　 /　 SIGNAL LAB</small>
+<h1>车都动起来了，<br>绿灯就该结束吗？</h1>
+<p>从一辆快过线的车开始，看懂车路协同感知、信号控制和支路等待之间的关系。</p>
+<div class="cards"><div>高需求 · 每车损失<b>−16.67 秒</b>新增移动探测</div><div>不均衡 · 支路损失<b>+3.83 秒</b>新增移动探测</div></div>
+<small>SUMO 微观仿真　·　每种车流 512 组配对</small></header>
+<nav><a href="#replay">看决策</a><a href="#data">选车流</a><a href="#cost">看支路</a><a href="#base">学原理</a><a href="#talk">练面试</a></nav>
+<section id="replay"><small>01　/　同一时刻，两种决定</small><h2>停车数为零，路口却还有车</h2>
+<p>第 58.5 秒，东西向亮绿灯。第一辆车离停车线约 0.63 米，时速约 50 公里。它已经启动，所以停车计数看不到它。</p>
+<div class="box"><div class="row"><strong id="clock">58.5 秒</strong><span class="tag">高需求 · 种子 4000</span></div>
+<div class="sub">车辆从左向右，右侧白线是停车线。仅显示最后 80 米，浅色区域为最后 25 米。绿色表示移动，橙色表示停车。</div>
+<div id="tracks"></div>
+<div id="scrub" hidden>
+<input type="range" min="0" max="719" id="tick" aria-label="仿真时间">
+<div class="pair"><button id="back">退 0.5 秒</button><button id="next">进 0.5 秒</button>
+<button id="jump" class="cta">首次分歧</button><button id="later">看 3.5 秒后</button></div></div>
+<div id="moment" class="note"></div>
+<p class="sub" id="version">仓库精简版展示首个分歧时刻的记录。完整实验包可拖动时间轴。</p>
+<details><summary>这次决定省了多少秒？</summary><p>原方案在这个采样步结束时决定切灯，新增探测后多给了 3.5 秒绿灯。这个种子的全程每车平均损失从 43.47 秒降到 21.82 秒。全程还发生了许多次决策变化，不能把差值全算在这一辆车上。</p></details></div>
+</section>
+<section id="data"><small>02　/　独立验证</small><h2>换一种车流，结论还成立吗？</h2>
+<p>给两个互相交叉的直行方向输入相同的到车计划。每组各跑完整套方案，等所有车离开再计分。</p>
+<div class="box"><label>车流模式<select id="profile"></select></label>
+<div class="pair"><label>实验条件<select id="condition"></select></label><label>观察指标<select id="metric"></select></label></div>
+<div id="desc" class="sub"></div><div id="bars"></div><div id="difference" class="note"></div>
+<details><summary>各方案到底差在哪儿？</summary>
+<p><b>固定配时</b>　每个方向固定给 30 秒绿灯。</p>
+<p><b>原排空策略</b>　绿灯至少 10 秒。当前估计停车数为零、对面至少两辆等待，就准备切换。最晚 45 秒结束绿灯。</p>
+<p><b>仅计数等两秒</b>　不增加传感器，要求停车数连续两秒为零。</p>
+<p><b>移动探测</b>　增加本地探测器，观察最后 25 米。绿灯方向没有停车，且连续两个半秒采样看不到移动车辆，才允许提前切灯。仍保留最长绿灯限制。</p>
+<p>切换经过 3 秒黄灯和 1 秒全红。移动探测提供额外信息，也需要额外设备。</p></details>
+<details><summary>为什么有的数字会带负号？</summary><p>新方案减去对照得到差值。负数代表该指标减小。先对每组车流求差，再对整组随机种子重抽 4,000 次，取中间 95% 的范围。区间包含零时，要谨慎判断改善。</p><p>区间只反映这套仿真中车流抽样的变化，没有涵盖真实道路差异或多次比较带来的不确定性。</p></details>
+<details><summary>时间损失和停车等待一样吗？</summary><p>这里把 SUMO 相对理想行驶的损失时间，加上车辆因为上游拥挤而推迟进入的时间。停车等待已影响前者，不能再加一次。</p><p>P95 可以理解成每组里约 95% 的车辆低于这个数，再对各组取平均。它能揭示少数等得很久的车。</p></details>
+<div hidden id="calibration"><h3>固定配时也调过参数呢？</h3><p id="tuned"></p>
+<p class="sub">每个车流单独用 64 组样本从 10 到 45 秒、步长 5 秒的 8 种等长绿灯里选一个，再用 128 个新种子比较。这里没有尝试两方向不等长或多路口协调。</p></div></div></section>
+<section id="cost"><small>03　/　服务差异</small><h2>主路快了，支路付出什么代价？</h2>
+<p>不均衡车流下，南北向每秒平均来 0.36 辆，东西向只有 0.06 辆。主路每辆车少等一秒，对总体平均值的影响更大。</p>
+<div class="note warn">在 512 组短时实验中，整体从 13.49 降至 10.33 秒，支路却从 13.45 增至 17.28 秒。不能只报总体收益。</div>
+<div class="box" id="longbox" hidden><label>连续运行 30 分钟<select id="longprofile"></select></label>
+<table><thead><tr><th>方案</th><th>整体</th><th>南北</th><th>东西</th><th>P95</th></tr></thead><tbody id="longrows"></tbody></table>
+<p class="sub">单位为秒。后缀数字表示绿灯上限，每种车流使用 256 个独立种子。固定配时每次绿灯 30 秒。</p>
+<div id="trade" class="note"></div>
+<details><summary>亲手改评价标准，哪个方案更合适？</summary>
+<p>把两个方向的平均损失按你选择的权重相加。这里只改变评价方法，车辆仍按原先轨迹行驶。</p>
+<label for="weight">东西向的评价权重</label>
+<input type="range" id="weight" min="0" max="100" value="50" step="1">
+<div id="score" class="note"></div>
+<p class="sub">各占一半相当于给两个方向同等权重。按车辆平均时，流量大的方向权重更大。表中的整体损失先在每组内按实际车数计算，再对各组取平均。这个滑块没有改变仿真配时。</p></details>
+<details><summary>为什么再加一组同样等 1 秒的对照？</summary><p id="matched"></p><p>两边等待规则相同，变化更能反映移动探测提供的信息。</p></details>
+<details><summary>为什么要连续跑半小时？</summary><p>把五段各 6 分钟的新车流接起来，换段时保留队列和灯色。这样可以观察拥堵会不会积累。末尾停止新车进入，等最后一辆离开再计算。</p></details></div></section>
+<section id="base"><small>04　/　从排队模型说起</small><h2>感知更准，为什么车反而更慢？</h2>
+<p>把路口简化成两条队伍。换灯需要 4 秒。看见另一边车多就急着换灯，可能把时间花在反复切换上。</p>
+<div class="box"><h3>先算一次切换的门槛</h3><p>旧规则的基础门槛是 2 辆。每秒大约能通过 0.55 辆，切换要 4 秒，相当于再加 2.2 辆。</p>
+<div class="note">2 + 0.55 × 4 = 4.2 辆</div>
+<p>绿灯方向只要还看到 1 辆，对面就至少得看到 6 辆，差值才会超过 4.2。车端最多看见 4 辆，所以这个压力触发条件永远达不到。</p>
+<p>绿灯方向看不到车或绿灯达到上限时，仍可切换。加入路侧观测以后，同一条规则有了更多提前切换的机会。</p>
+<details><summary>两个模型的结论一样吗？</summary><p>潮汐车流、500 毫秒延时和 10% 路侧目标丢失时，取消压力触发让排队模型的平均等候从 22.99 秒降至 20.37 秒。换到 SUMO，128 组里有 118 组打平，平均损失只少约 0.02 秒。</p><p>排队模型按固定速率放行，SUMO 还模拟车辆起步和跟车。这一差距促使我继续研究已经移动的车辆。</p></details>
+<details><summary>为什么增加新的观测？</summary><p>取消压力触发只能避免一类过早切换。车辆刚起步时，路口依旧有车通过，停车计数却可能归零。本地移动探测补的是这个盲点。</p></details></div>
+</section>
+<section id="talk"><small>05　/　面试演练</small><h2>一条主线，四个追问</h2>
+<div class="box">
+<p><b>先讲问题。</b> 我的项目研究路口感知如何影响信号控制。最初我以为车数估得越准，排队就越短。配对实验显示，在同一套控制规则下，感知更准也可能让系统频繁切灯。</p>
+<p><b>再讲怎么验证。</b> 我先在简化排队模型里拆开感知和切灯规则，再用 SUMO 模拟加速和跟车。停车数归零时，可能还有车正在通过，所以我加入了一个移动车辆探测信号。</p>
+<p><b>最后讲边界。</b> 在 512 组高需求仿真中，原排空方案平均每车损失 39.29 秒，加入移动探测后为 22.63 秒，固定 30 秒配时为 30.85 秒。车流不均衡时，还要单独检查支路。</p>
+<div class="note">英文口述<br><span lang="en">The stopped count can fall to zero while cars are still moving through the approach. I compared signal rules with the same arrivals in SUMO. A local presence detector helped under heavy demand, but it could make the quieter approach wait longer. I checked both directions separately.</span></div>
+</div><div class="box">
+<details><summary>① 这和 YOLO 项目怎么接起来？</summary><p>BDD100K 验证的是道路目标检测。路口实验用合成观测研究控制。要真正连起来，还需要固定摄像头标定、跟踪、车道匹配、停驶判断，再用实测数据校准误差。</p></details>
+<details><summary>② 是不是只挑赢的场景？</summary><p>先做探索，再固定方案和对照，用没参与选择的新种子测试。轻车流、支路变慢等结果都要保留。多个种子仍然来自同一仿真器，不能证明新城市里也有效。</p></details>
+<details><summary>③ 设备坏了怎么办？</summary><p>探测器明确断线时取消附加延长，回到原排空规则。若它一直误报有车，最长绿灯约束仍在。真实路口还需要故障诊断、行人保护、硬件保护和现场验证。</p></details>
+<details><summary>④ 为什么不能直接说更安全？</summary><p>这里量的是时间损失、排队和两方向服务。实验只有两条直行车道，没有行人和转弯冲突。没有碰撞的仿真记录无法替代真实道路的安全验证。</p></details>
+</div></section>
+<footer>DriveSense-X　·　离线交互版<br>各表使用同组随机车流。数值仅适用于所列仿真。<br><a href="https://github.com/Aksnes5/DriveSense-X/tree/release/ad-its-core">查看 GitHub 项目</a></footer></main>
+<script>
+const extra=/*EXTRA_DATA*/null;
+const main=extra?extra.main:{"tidal":{"arms":{"clear":{"delay_s":18.51,"p95_s":40.58,"ns_s":17.77,"ew_s":19.07,"slow_side_s":21.65,"over60":0.0123,"green_ends":18.02},"debounce":{"delay_s":18.11,"p95_s":39,"ns_s":17.45,"ew_s":18.61,"slow_side_s":21.01,"over60":0.008100000000000001,"green_ends":17.88},"fixed":{"delay_s":26.75,"p95_s":60.75,"ns_s":27.77,"ew_s":25.08,"slow_side_s":31.2,"over60":0.0673,"green_ends":10},"passage":{"delay_s":11.81,"p95_s":27.1,"ns_s":12.15,"ew_s":11.53,"slow_side_s":12.73,"over60":0,"green_ends":13.85}},"changes":{"clear":{"delay_s":{"delta":-6.7,"low":-7.13,"high":-6.26,"wins":494,"ties":0}},"fixed":{"delay_s":{"delta":-14.94,"low":-15.36,"high":-14.52}}}},"light":{"arms":{"clear":{"delay_s":9.04,"p95_s":23.97,"ns_s":9.42,"ew_s":8.83,"slow_side_s":9.99,"over60":0,"green_ends":13.03},"debounce":{"delay_s":9.04,"p95_s":23.97,"ns_s":9.42,"ew_s":8.83,"slow_side_s":9.99,"over60":0,"green_ends":13.03},"fixed":{"delay_s":13.18,"p95_s":35.55,"ns_s":13.8,"ew_s":12.55,"slow_side_s":14.7,"over60":0,"green_ends":10},"passage":{"delay_s":9.14,"p95_s":24.27,"ns_s":9.6,"ew_s":8.85,"slow_side_s":10.16,"over60":0,"green_ends":12.82}},"changes":{"clear":{"delay_s":{"delta":0.09,"low":0.06,"high":0.13,"wins":116,"ties":21}},"fixed":{"delay_s":{"delta":-4.05,"low":-4.22,"high":-3.88}}}},"balanced":{"arms":{"clear":{"delay_s":13.15,"p95_s":27.58,"ns_s":13.29,"ew_s":12.87,"slow_side_s":14.52,"over60":0.0003,"green_ends":20.06},"debounce":{"delay_s":13.11,"p95_s":27.42,"ns_s":13.25,"ew_s":12.85,"slow_side_s":14.42,"over60":0.0003,"green_ends":20.04},"fixed":{"delay_s":16.8,"p95_s":37.65,"ns_s":17.24,"ew_s":16.23,"slow_side_s":18.2,"over60":0.0001,"green_ends":10},"passage":{"delay_s":11.42,"p95_s":25.11,"ns_s":11.77,"ew_s":11.14,"slow_side_s":12.33,"over60":0,"green_ends":16.11}},"changes":{"clear":{"delay_s":{"delta":-1.73,"low":-1.92,"high":-1.56,"wins":422,"ties":0}},"fixed":{"delay_s":{"delta":-5.39,"low":-5.54,"high":-5.23}}}},"uneven":{"arms":{"clear":{"delay_s":13.49,"p95_s":29.61,"ns_s":13.54,"ew_s":13.45,"slow_side_s":15.74,"over60":0.001,"green_ends":13.91},"debounce":{"delay_s":13.4,"p95_s":29.37,"ns_s":13.42,"ew_s":13.5,"slow_side_s":15.62,"over60":0.0008,"green_ends":13.89},"fixed":{"delay_s":47.89,"p95_s":95.39,"ns_s":53.76,"ew_s":11.81,"slow_side_s":53.76,"over60":0.3257,"green_ends":10},"passage":{"delay_s":10.33,"p95_s":23.25,"ns_s":9.18,"ew_s":17.28,"slow_side_s":17.28,"over60":0,"green_ends":12.51}},"changes":{"clear":{"delay_s":{"delta":-3.17,"low":-3.51,"high":-2.85,"wins":426,"ties":0}},"fixed":{"delay_s":{"delta":-37.56,"low":-38.83,"high":-36.27}}}},"platoons":{"arms":{"clear":{"delay_s":17.19,"p95_s":32.51,"ns_s":16.93,"ew_s":17.34,"slow_side_s":18.2,"over60":0.0021,"green_ends":17.97},"debounce":{"delay_s":17.15,"p95_s":32.37,"ns_s":16.88,"ew_s":17.3,"slow_side_s":18.1,"over60":0.0016,"green_ends":17.93},"fixed":{"delay_s":20.48,"p95_s":44.25,"ns_s":19.69,"ew_s":21,"slow_side_s":22.34,"over60":0.0048,"green_ends":10},"passage":{"delay_s":16.56,"p95_s":25.11,"ns_s":16.48,"ew_s":16.63,"slow_side_s":17.06,"over60":0.0001,"green_ends":16.54}},"changes":{"clear":{"delay_s":{"delta":-0.64,"low":-0.83,"high":-0.47,"wins":241,"ties":0}},"fixed":{"delay_s":{"delta":-3.92,"low":-4.09,"high":-3.76}}}},"overload":{"arms":{"clear":{"delay_s":39.29,"p95_s":67.2,"ns_s":39.44,"ew_s":38.9,"slow_side_s":41.3,"over60":0.1557,"green_ends":19.08},"debounce":{"delay_s":37.5,"p95_s":63.89,"ns_s":37.58,"ew_s":37.27,"slow_side_s":38.93,"over60":0.121,"green_ends":18.41},"fixed":{"delay_s":30.85,"p95_s":62.2,"ns_s":30.34,"ew_s":30.52,"slow_side_s":36.42,"over60":0.0858,"green_ends":10},"passage":{"delay_s":22.63,"p95_s":47.84,"ns_s":23.03,"ew_s":22.23,"slow_side_s":24.79,"over60":0.015300000000000001,"green_ends":10.31}},"changes":{"clear":{"delay_s":{"delta":-16.67,"low":-17,"high":-16.34,"wins":512,"ties":0}},"fixed":{"delay_s":{"delta":-8.22,"low":-8.57,"high":-7.88}}}}};
+const $=id=>document.getElementById(id),fmt=x=>x.toFixed(2),sign=x=>(x>0?'+':'')+fmt(x),time=x=>x.toFixed(1)+' 秒';
+const labels={overload:'高需求',uneven:'主支路不均衡',tidal:'潮汐车流',balanced:'均衡车流',platoons:'交替车队',light:'轻车流'};
+const desc={overload:'两方向平均各 0.30 辆/秒。高需求是实验名称，未标定实际路口容量。',tidal:'两个高峰先后出现在南北和东西方向。',balanced:'两个方向平均各 0.21 辆/秒。',uneven:'南北向平均来车率是东西向的 6 倍。',light:'两个方向平均各 0.10 辆/秒。',platoons:'每 40 秒一个周期，两个方向错开 20 秒集中来车。'};
+function options(id,obj){$(id).innerHTML=Object.entries(obj).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}
+const val=id=>$(id).value;
+options('profile',labels);
+options('longprofile',{uneven:labels.uneven,overload:labels.overload,light:labels.light,tidal:labels.tidal});
+options('condition',extra?{main:'主实验',nominal:'扰动对照',loss:'路侧丢失 50%',miss:'本地漏报 50%',slow:'限速 36 km/h',outage:'本地断线'}:{main:'主实验'});
+options('metric',{delay_s:'每车损失',p95_s:'P95 损失',ns_s:'南北向',ew_s:'东西向',slow_side_s:'较慢方向',over60:'超过 60 秒',green_ends:'绿灯结束次数'});
+const names={fixed:'固定配时',clear:'原排空策略',debounce:'仅计数等两秒',passage:'移动探测'};
+function ci(c){return sign(c.delta)+' 秒，95% 区间 ['+sign(c.low)+', '+sign(c.high)+']'}
+function render(){
+ const p=val('profile'),cond=val('condition'),m=val('metric');
+ const r=cond==='main'?main[p]:cond==='outage'?extra.outage[p]:extra.stress[cond][p],n=cond==='main'?512:cond==='outage'?32:256;
+ $('desc').textContent=desc[p]+' 本组 '+n+' 对。'+(cond==='nominal'?'这组和各项扰动共享种子。':'');
+ const order=cond==='main'?['fixed','clear','debounce','passage']:['fixed','clear','passage'];
+ const hi=Math.max(...order.map(a=>r.arms[a][m]),.00001);
+ const unit=m==='over60'?'%':m==='green_ends'?' 次':' 秒';
+ $('bars').innerHTML=order.map(a=>'<div class="row"><span>'+names[a]+'</span><b>'+fmt(r.arms[a][m]*(m==='over60'?100:1))+unit+'</b></div><div class="track"><div class="'+(a==='passage'?'focus':'')+'" style="width:'+100*r.arms[a][m]/hi+'%"></div></div>').join('');
+ const ch=r.changes.clear.delay_s,f=r.changes.fixed.delay_s;
+ $('difference').innerHTML='<b>平均每车损失的变化</b><br>相比原排空策略，'+ci(ch)+'。'+ch.wins+' 组降低，'+ch.ties+' 组打平。<br>相比固定配时，'+sign(f.delta)+' 秒。';
+ if(extra){
+  $('calibration').hidden=false;const fit=extra.timing.calibration[p],t=extra.timing.results[p];
+  $('tuned').textContent='独立测试，固定 '+fit.green+' 秒时每车损失 '+fmt(t.means.selected)+' 秒。移动探测为 '+fmt(t.means.passage)+' 秒。两者差值 '+ci(t.passage_minus_selected)+'。';
+ }
+}
+function score(){
+ if(!extra)return;
+ const arms=extra.long[val('longprofile')].arms;
+ const q=Number(val('weight'))/100;
+ const cost=k=>(1-q)*arms[k].ns_s+q*arms[k].ew_s;
+ const left=cost('passage'),right=cost('passage25');
+ const label=Math.abs(left-right)<.005?'按两位小数近似相同':left<right?'45 秒上限的加权损失更低':'25 秒上限的加权损失更低';
+ $('score').innerHTML='南北 '+Math.round(100*(1-q))+'% · 东西 '+Math.round(100*q)+'%<br>探测45 为 '+fmt(left)+' 秒<br>探测25 为 '+fmt(right)+' 秒<br><b>'+label+'</b>';
+}
+$('weight').oninput=score;
+function longrun(){
+ score();
+ if(!extra)return;
+ $('longbox').hidden=false;
+ const p=val('longprofile'),r=extra.long[p],a=r.arms;
+ const ln={fixed:'固定',clear:'排空45',matched_gap:'等1秒',passage:'探测45',clear25:'排空25',passage25:'探测25'};
+ $('longrows').innerHTML=Object.entries(ln).map(([k,v])=>'<tr class="'+(k.startsWith('passage')?'bold':'')+'"><td>'+v+'</td>'+['delay_s','ns_s','ew_s','p95_s'].map(m=>'<td>'+fmt(a[k][m])+'</td>').join('')+'</tr>').join('');
+ const t=r.changes['passage25-passage'];
+ $('trade').innerHTML='<b>探测方案的最长绿灯从 45 秒缩到 25 秒</b><br>东西向变化 '+ci(t.ew_s)+'。<br>南北向变化 '+sign(t.ns_s.delta)+' 秒，整体变化 '+sign(t.delay_s.delta)+' 秒。';
+ $('matched').textContent='同样等 1 秒，加入移动探测后，每车平均损失变化 '+ci(r.changes['passage-matched_gap'].delay_s)+'。'
+}
+const first={active:'EW',state:'GREEN',measured:[4,0],presence:true,vehicles:[[[1.001,0],[7.502,0],[14.003,0],[20.518,.027],[27.174,.283],[38.833,5.594]],[[.631,13.89],[35.8,13.89],[77.47,13.89]]]};
+const phase={GREEN:'绿灯',YELLOW:'黄灯',ALL_RED:'全红'},directions={NS:'南北',EW:'东西'};
+function show(i){
+ const t=Math.min(719,Math.max(0,i));$('tick').value=t;$('clock').textContent=time(t*.5);
+ $('tracks').innerHTML=['clear','passage'].map(k=>{
+  const f=extra?extra.replay.traces[k].frames[t]:{...first,end:k==='clear'};
+  const lanes=f.vehicles.map((list,j)=>'<div>'+(j?'东西':'南北')+'　估计停车 '+f.measured[j]+' 辆</div><div class="lane">'+list.map(([x,v])=>'<i class="car '+(v<.1?'stop':'')+'" style="right:'+x*1.25+'%"></i>').join('')+'</div>').join('');
+  return '<div class="road"><h3>'+names[k]+' · '+(f.state==='ALL_RED'?'':directions[f.active])+phase[f.state]+'</h3>'+lanes+'<span>'+(f.end?'本步结束时切黄灯':f.state!=='GREEN'?'正在清空路口':f.presence?'25 米内有移动车辆':'25 米内未检测到移动车辆')+'</span></div>'
+ }).join('');
+ $('moment').textContent=t===117?'此时两边停车计数完全相同。南北向有 4 辆停车，东西向为零。原策略决定换灯，新增探测器看到车还在走，继续保持绿灯。':t<117?'两边尚未做出不同决定。拖动滑块，观察停车车辆怎样启动。':'此时两种控制已经分开运行。观察同一方向的车队位置和灯色如何变化。';
+}
+if(extra){
+ $('scrub').hidden=false;
+ $('version').textContent='每半秒开始时读取状态，走完这一步后执行决定。回放覆盖最初 360 秒。车辆延误统计包含最后的清空阶段。';
+ $('tick').oninput=()=>show(+$('tick').value);
+ $('back').onclick=()=>show(+$('tick').value-1);$('next').onclick=()=>show(+$('tick').value+1);
+ $('jump').onclick=()=>show(117);$('later').onclick=()=>show(124);
+}
+for(const k of ['profile','metric','condition'])$(k).onchange=render;
+$('longprofile').onchange=longrun;
+show(117);render();longrun();
+</script></body></html>
