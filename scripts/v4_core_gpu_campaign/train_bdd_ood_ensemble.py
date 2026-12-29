@@ -11,7 +11,7 @@ on leak-free BDD100K 100k detection crops strictly excluding the sealed ``final`
       3. Unseen Road Categories (genuine real-world OOD hazards)
 
 Produces exact ensemble-mixture Temperature Scaling, Aleatoric/Epistemic MI decomposition,
-OOD AUROC & FPR@95% TPR, Split Conformal finite-sample coverage (alpha=0.10 -> >=90%),
+OOD AUROC & FPR@95% TPR, empirical split conformal coverage (nominal target 90%),
 and an exported ONNX FP32 artifact for edge latency profiling.
 """
 
@@ -39,6 +39,7 @@ if str(REPO_ROOT) not in sys.path:
 from drivesense.datasets.bdd100k import DET_CLASSES, attributes, boxes_for, det_annotation, frames
 from drivesense.datasets.common import digest_file, write_json
 from drivesense.datasets.partitions import load_policy
+from scripts.v4_core_gpu_campaign.resume_guard import fingerprint, guard_run, source_stats
 
 
 ID_CLASSES: tuple[str, ...] = (
@@ -209,7 +210,9 @@ def materialize_crop_cache(
 ) -> np.ndarray:
     """Materialize N x H x W x 3 uint8 crop tensor on disk once for fast multi-member GPU training."""
     n = len(records)
-    if cache_npy_path.is_file():
+    manifest = cache_npy_path.with_suffix(".inputs.json")
+    key = fingerprint([crop_size, records, source_stats(r["image"] for r in records)])
+    if cache_npy_path.is_file() and manifest.is_file() and json.loads(manifest.read_text()) == key:
         arr = np.load(cache_npy_path, mmap_mode="r")
         if arr.shape == (n, crop_size, crop_size, 3) and arr.dtype == np.uint8:
             _log(f"Reusing cached crops {cache_npy_path.name} ({arr.shape})")
@@ -230,7 +233,9 @@ def materialize_crop_cache(
 
     tmp_path = cache_npy_path.with_suffix(".tmp.npy")
     np.save(tmp_path, arr)
+    manifest.unlink(missing_ok=True)
     tmp_path.replace(cache_npy_path)
+    write_json(manifest, key)
     _log(f"Materialized {n} crops ({crop_size}x{crop_size}) -> {cache_npy_path.name} in {time.perf_counter() - t0:.1f}s")
     return arr
 
@@ -321,11 +326,13 @@ def compute_split_conformal(
     *,
     alpha: float = 0.10,
 ) -> dict[str, float]:
-    """Finite-sample distribution-free Split Conformal prediction sets (1 - alpha coverage)."""
+    """Split conformal sets. Marginal validity assumes exchangeable scores."""
+    if not 0 < alpha < 1 or not len(cal_labels) or not len(eval_labels):
+        raise ValueError("Require nonempty calibration/evaluation data and 0 < alpha < 1")
     n_cal = len(cal_labels)
     cal_scores = 1.0 - cal_probs[np.arange(n_cal), cal_labels]
-    level = min(1.0, math.ceil((n_cal + 1) * (1.0 - alpha)) / max(1, n_cal))
-    q_hat = float(np.quantile(cal_scores, level, method="higher"))
+    rank = math.ceil((n_cal + 1) * (1.0 - alpha))
+    q_hat = 1.0 if rank > n_cal else float(np.partition(cal_scores, rank - 1)[rank - 1])
 
     eval_scores_all = 1.0 - eval_probs
     pred_sets = eval_scores_all <= q_hat
@@ -352,11 +359,19 @@ def evaluate_ensemble_predictions(
     test_id_labels: np.ndarray,
     test_id_domains: list[str],
     ood_logits_m: np.ndarray,
+    temperature_count: int | None = None,
     alpha: float = 0.10,
 ) -> dict[str, Any]:
     """Complete post-training statistical evaluation (Single vs Temp-Scaled vs 5-Member Ensemble)."""
-    t_single = fit_ensemble_mixture_temperature(cal_logits_m[:1], cal_labels)
-    t_ens = fit_ensemble_mixture_temperature(cal_logits_m, cal_labels)
+    # Production passes the image-group boundary. Array-only callers supply
+    # independent rows in temperature-then-conformal order.
+    cut = len(cal_labels) // 2 if temperature_count is None else temperature_count
+    if not 0 < cut < len(cal_labels):
+        raise ValueError("Temperature and conformal sets must both be nonempty")
+    temp_z, temp_y = cal_logits_m[:, :cut], cal_labels[:cut]
+    cal_logits_m, cal_labels = cal_logits_m[:, cut:], cal_labels[cut:]
+    t_single = fit_ensemble_mixture_temperature(temp_z[:1], temp_y)
+    t_ens = fit_ensemble_mixture_temperature(temp_z, temp_y)
 
     def _metrics_for_mask(mask: np.ndarray) -> dict[str, Any]:
         if not np.any(mask):
@@ -394,10 +409,8 @@ def evaluate_ensemble_predictions(
     all_mask = np.ones(len(test_id_labels), dtype=bool)
     clear_mask = dom_arr == "clear_daytime"
     adverse_mask = dom_arr == "adverse_weather_night"
-    if not np.any(clear_mask):
-        clear_mask = all_mask
-    if not np.any(adverse_mask):
-        adverse_mask = all_mask
+    if not np.any(clear_mask) or not np.any(adverse_mask):
+        raise ValueError("Both clear and adverse evaluation samples are required for domain comparisons")
 
     # OOD detection (Clear Daytime ID vs Unseen OOD Classes)
     id_z_m = test_id_logits_m[:, clear_mask, :]
@@ -599,6 +612,18 @@ class MemmapCropDataset:
         return img, y
 
 
+def partition_validation(records, seed=31):
+    """Assign entire images to selection, temperature, conformal and evaluation."""
+    groups = {}
+    for record in records:
+        groups.setdefault(record["stem"].casefold(), []).append(record)
+    if len(groups) < 4:
+        raise ValueError("Need at least four distinct validation images")
+    names = sorted(groups)
+    np.random.default_rng(seed).shuffle(names)
+    return tuple([r for name in names[i::4] for r in groups[name]] for i in range(4))
+
+
 def run_bdd_ood_ensemble_training(
     *,
     bdd_root: Path,
@@ -625,24 +650,30 @@ def run_bdd_ood_ensemble_training(
     cache_dir = output_dir / "crop_cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Index leak-free train and val crops (cached to JSON so restarts are instant!)
-    idx_train_p = cache_dir / "train_index.json"
-    idx_val_p = cache_dir / "val_index.json"
-    if idx_train_p.is_file() and idx_val_p.is_file():
-        train_idx = json.loads(idx_train_p.read_text(encoding="utf-8"))
-        val_idx = json.loads(idx_val_p.read_text(encoding="utf-8"))
-    else:
-        _log("Indexing leak-free BDD100K 100k train & val object crops (strictly excluding final split)...")
-        train_idx = index_bdd_crops_leak_free(
-            bdd_root=bdd_root, split_policy=split_policy, split="train",
-            max_per_id_class=max_per_id_class, max_ood_crops=0, seed=19,
-        )
-        val_idx = index_bdd_crops_leak_free(
-            bdd_root=bdd_root, split_policy=split_policy, split="val",
-            max_per_id_class=max_val_per_id_class, max_ood_crops=max_ood_crops, seed=31,
-        )
-        write_json(idx_train_p, train_idx)
-        write_json(idx_val_p, val_idx)
+    guard_run(output_dir, [bdd_root.resolve(), num_members, epochs, batch_size, crop_size,
+                           max_per_id_class, max_val_per_id_class, max_ood_crops, lr],
+              [Path(__file__), split_policy, det_annotation(bdd_root, "train"), det_annotation(bdd_root, "val")],
+              artifacts=("member_*", "crop_cache/*.json", "*.onnx"))
+    # Reindex before resuming: availability of source images can change.
+    train_idx = index_bdd_crops_leak_free(
+        bdd_root=bdd_root, split_policy=split_policy, split="train",
+        max_per_id_class=max_per_id_class, max_ood_crops=0, seed=19,
+    )
+    val_idx = index_bdd_crops_leak_free(
+        bdd_root=bdd_root, split_policy=split_policy, split="val",
+        max_per_id_class=max_val_per_id_class, max_ood_crops=max_ood_crops, seed=31,
+    )
+    selection, temperature, conformal, evaluation = partition_validation(val_idx["id_records"])
+    val_idx["id_records"] = selection + temperature + conformal + evaluation
+    held = {r["stem"].casefold() for r in selection + temperature + conformal}
+    val_idx["ood_records"] = [r for r in val_idx["ood_records"] if r["stem"].casefold() not in held]
+    if not val_idx["ood_records"]:
+        raise ValueError("No independent OOD evaluation images")
+    all_records = train_idx["id_records"] + val_idx["id_records"] + val_idx["ood_records"]
+    guard_run(cache_dir, [all_records, source_stats(r["image"] for r in all_records)], [],
+              artifacts=("*.npy",))
+    write_json(cache_dir / "train_index.json", train_idx)
+    write_json(cache_dir / "val_index.json", val_idx)
 
     train_npy = cache_dir / "train_id_u8.npy"
     val_id_npy = cache_dir / "val_id_u8.npy"
@@ -658,10 +689,12 @@ def run_bdd_ood_ensemble_training(
     materialize_crop_cache(val_idx["ood_records"], cache_npy_path=val_ood_npy, crop_size=crop_size, num_workers=workers)
     n_ood = len(val_idx["ood_records"])
 
-    # Disjoint 50/50 split of val_id into calibration half (Temp Scaling + Split Conformal) & test half
+    # Contiguous slices preserve image-level separation in the memory map.
     n_val = len(y_val_id)
-    n_cal = n_val // 2
-    cal_y = y_val_id[:n_cal]
+    n_select = len(selection)
+    n_cal = n_select + len(temperature) + len(conformal)
+    select_y = y_val_id[:n_select]
+    cal_y = y_val_id[n_select:n_cal]
     test_y = y_val_id[n_cal:]
     test_dom = dom_val_id[n_cal:]
 
@@ -670,7 +703,8 @@ def run_bdd_ood_ensemble_training(
     member_seeds = [19, 31, 47, 61, 73, 89, 101][:num_members]
     dl_workers = min(4, max(0, workers))
 
-    cal_loader = DataLoader(MemmapCropDataset(val_id_npy, 0, n_cal, cal_y, crop_size, False), batch_size=batch_size * 2, shuffle=False, num_workers=dl_workers, pin_memory=use_amp)
+    select_loader = DataLoader(MemmapCropDataset(val_id_npy, 0, n_select, select_y, crop_size, False), batch_size=batch_size * 2, shuffle=False, num_workers=dl_workers, pin_memory=use_amp)
+    cal_loader = DataLoader(MemmapCropDataset(val_id_npy, n_select, n_cal, cal_y, crop_size, False), batch_size=batch_size * 2, shuffle=False, num_workers=dl_workers, pin_memory=use_amp)
     test_loader = DataLoader(MemmapCropDataset(val_id_npy, n_cal, n_val, test_y, crop_size, False), batch_size=batch_size * 2, shuffle=False, num_workers=dl_workers, pin_memory=use_amp)
     ood_loader = DataLoader(MemmapCropDataset(val_ood_npy, 0, n_ood, None, crop_size, False), batch_size=batch_size * 2, shuffle=False, num_workers=dl_workers, pin_memory=use_amp)
 
@@ -765,16 +799,16 @@ def run_bdd_ood_ensemble_training(
                     n_batches += 1
                 scheduler.step()
 
-                cal_z = _infer_logits(model, cal_loader)
-                val_acc = float(np.mean(np.argmax(cal_z, axis=1) == cal_y))
+                cal_z = _infer_logits(model, select_loader)
+                val_acc = float(np.mean(np.argmax(cal_z, axis=1) == select_y))
                 train_loss = loss_sum / max(1, n_batches)
                 ep_log.append({
                     "epoch": ep + 1,
                     "train_loss": round(train_loss, 4),
-                    "cal_acc": round(val_acc, 4),
+                    "selection_acc": round(val_acc, 4),
                     "sec": round(time.perf_counter() - ep_t0, 1),
                 })
-                _log(f"Member {m_idx} Ep {ep + 1:02d}/{epochs} | loss={train_loss:.4f} | cal_acc={val_acc:.4f} | {ep_log[-1]['sec']}s")
+                _log(f"Member {m_idx} Ep {ep + 1:02d}/{epochs} | loss={train_loss:.4f} | selection_acc={val_acc:.4f} | {ep_log[-1]['sec']}s")
                 if val_acc > best_acc:
                     best_acc = val_acc
                     torch.save({"model": model.state_dict(), "epoch": ep, "best_acc": best_acc, "seed": m_seed}, best_pt)
@@ -791,7 +825,7 @@ def run_bdd_ood_ensemble_training(
                 torch.save({"model": model.state_dict(), "epoch": epochs - 1, "best_acc": best_acc, "seed": m_seed}, best_pt)
             state = torch.load(best_pt, map_location=dev, weights_only=False)
             model.load_state_dict(state["model"])
-            m_info = {"member": m_idx, "seed": m_seed, "best_cal_acc": round(best_acc, 4), "epochs": epochs, "history": ep_log}
+            m_info = {"member": m_idx, "seed": m_seed, "best_selection_acc": round(best_acc, 4), "epochs": epochs, "history": ep_log}
             write_json(done_json, m_info)
             member_histories.append(m_info)
 
@@ -826,6 +860,7 @@ def run_bdd_ood_ensemble_training(
     eval_out = evaluate_ensemble_predictions(
         cal_logits_m=cal_logits_m,
         cal_labels=cal_y,
+        temperature_count=len(temperature),
         test_id_logits_m=test_logits_m,
         test_id_labels=test_y,
         test_id_domains=test_dom,
@@ -844,6 +879,9 @@ def run_bdd_ood_ensemble_training(
         "ood_classes": list(OOD_CLASSES),
         "dataset_counts": {
             "train_id_crops": int(len(y_train)),
+            "selection_crops": len(selection),
+            "temperature_crops": len(temperature),
+            "conformal_crops": len(conformal),
             "val_cal_id_crops": int(len(cal_y)),
             "val_test_id_crops": int(len(test_y)),
             "val_unseen_ood_crops": int(n_ood),

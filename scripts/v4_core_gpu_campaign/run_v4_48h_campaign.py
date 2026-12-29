@@ -41,6 +41,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from drivesense.datasets.common import digest_file, read_json, write_json
+from scripts.v4_core_gpu_campaign.resume_guard import guard_run
 from scripts.v3_showcase.run_a6000_suite import (
     _check_gpu_safe,
     _collect_arm_row,
@@ -209,6 +210,25 @@ def _run_cmd(
     return proc.returncode, (proc.stdout + "\n" + proc.stderr)[-4000:]
 
 
+def _recovery_controls(cases):
+    """Hold heuristic association fixed while varying the lost-track IoU gate."""
+    from copy import deepcopy
+
+    controls = {}
+    for source in ("iou_only", "drivesense_ambiguity_selective"):
+        if source not in cases:
+            continue
+        for percent in (55, 45, 35):
+            if source != "iou_only" and percent == 55:
+                continue  # existing selective arm already uses 0.55
+            case = deepcopy(cases[source])
+            case["overrides"]["tracker"].update(association="heuristic", recovery_iou=percent / 100)
+            name = "no_appearance" if source == "iou_only" else "ambiguity"
+            case["label"] = f"Heuristic {name} recovery IoU {percent / 100:.2f}"
+            controls[f"heuristic_{name}_iou{percent}"] = case
+    return controls
+
+
 def _receipt_path(out_dir: Path, stage: str) -> Path:
     return out_dir / "receipts" / f"{stage}.receipt.json"
 
@@ -220,7 +240,24 @@ def _is_done(out_dir: Path, stage: str, *, force: bool = False) -> bool:
     if not rp.is_file():
         return False
     try:
-        return read_json(rp).get("status") == "COMPLETED"
+        receipt = read_json(rp)
+        if receipt.get("status") != "COMPLETED" or receipt.get("skipped") or receipt.get("schema") != 2:
+            return False
+        if stage == ALL_V4_STAGES[3]:
+            outputs = [receipt[k] for k in ("yolo11l_1280", "rtdetr_l_960") if k in receipt]
+            return bool(outputs) and all(Path(row[key]).is_file() for row in outputs
+                                         for key in ("det_ap_json", "mot_cache", "mot_cache_pin"))
+        if stage == ALL_V4_STAGES[6]:
+            summaries = receipt.get("mot_summaries", {})
+            return (bool(summaries) and Path(receipt["edge_profile"]).is_file()
+                    and all(Path(path).is_file() for path in summaries.values()))
+        if stage == ALL_V4_STAGES[7]:
+            return (Path(receipt["compact_handoff"]) / "HANDOFF_SHA256_MANIFEST.json").is_file()
+        if stage in ALL_V4_STAGES[1:3]:
+            return Path(receipt["best_weights"]).is_file()
+        if stage in ALL_V4_STAGES[4:6]:
+            return Path(receipt["summary_path"]).is_file()
+        return True
     except Exception:
         return False
 
@@ -228,7 +265,7 @@ def _is_done(out_dir: Path, stage: str, *, force: bool = False) -> bool:
 def _write_receipt(out_dir: Path, stage: str, status: str, payload: dict[str, Any]) -> Path:
     rp = _receipt_path(out_dir, stage)
     rp.parent.mkdir(parents=True, exist_ok=True)
-    write_json(rp, {"stage": stage, "status": status, "updated_at": _utc_now(), **payload})
+    write_json(rp, {**payload, "schema": 2, "stage": stage, "status": status, "updated_at": _utc_now()})
     return rp
 
 
@@ -313,6 +350,8 @@ def _train_ultralytics_resilient(
     log_file: Path,
 ) -> dict[str, Any]:
     """Train YOLO11l or RT-DETR-L with unstripped-resume guard, OOM batch backoff, and RT-DETR fallback."""
+    guard_run(run_dir.parent / "inputs" / run_dir.name, [kind, resolution, batch, epochs],
+              [pretrained_pt, data_yaml, split_policy])
     _ensure_amp_probe(yolo11n_probe, cwd_dir)
     best_pt = run_dir / "weights/best.pt"
     last_pt = run_dir / "weights/last.pt"
@@ -510,6 +549,15 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
 
     selected = list(ALL_V4_STAGES) if args.stage == "all" else [args.stage]
     assets = discover_v4_assets(args)
+    # Stage selection and scheduling controls do not change training inputs.
+    settings = {k: v for k, v in vars(args).items() if k not in {
+        "stage", "force", "workers", "min_free_mib", "allow_shared_gpu", "auto_download_pretrained",
+        "skip_rtdetr", "skip_yolo11l",
+    }}
+    sources = list(Path(__file__).parent.glob("*.py"))
+    sources.extend(Path(assets[k]) for k in ("split_policy", "dinov2_checkpoint") if assets[k])
+    guard_run(out_dir, [settings, assets["bdd_root"], assets["v3_run_dir"]], sources,
+              artifacts=("det_*/weights/*.pt", "caches/*.jsonl", "mot_*/matrix.json", "*/**/best.pt"))
     write_json(out_dir / "discovered_assets.json", assets)
     gpu_index = int(args.device.split(":")[1]) if ":" in args.device else 0
 
@@ -518,12 +566,45 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
     errors: dict[str, str] = {}
     results: dict[str, Any] = {"output_dir": str(out_dir), "assets": assets, "stages": {}}
 
+    disabled = set()
+    if args.skip_yolo11l:
+        disabled.add(ALL_V4_STAGES[1])
+    if args.skip_rtdetr:
+        disabled.add(ALL_V4_STAGES[2])
+    if args.skip_yolo11l and args.skip_rtdetr:
+        disabled.update((ALL_V4_STAGES[3], ALL_V4_STAGES[6]))
+
     for stage in selected:
-        if _is_done(out_dir, stage, force=args.force):
+        index = ALL_V4_STAGES.index(stage)
+        if stage in disabled and not args.force and _receipt_path(out_dir, stage).is_file():
+            try:
+                previous = read_json(_receipt_path(out_dir, stage))
+            except (OSError, ValueError):
+                previous = {}
+            if previous.get("schema") == 2 and previous.get("status") == "SKIPPED":
+                results["stages"][stage] = previous
+                continue
+        if stage not in disabled and stage in completed:
             _log(f"Stage '{stage}' already COMPLETED (receipt present; use --force to rerun)")
             results["stages"][stage] = "SKIPPED_DONE"
             continue
 
+        # Invalidate dependent receipts before work, including forced retries.
+        downstream = {0: (1, 2, 3, 4, 5, 6, 7), 1: (3, 6, 7), 2: (3, 6, 7),
+                      3: (6, 7), 4: (6, 7), 5: (6, 7), 6: (7,)}
+        for i in (index, *downstream.get(index, ())):
+            dep = ALL_V4_STAGES[i]
+            if dep in completed:
+                completed.remove(dep)
+            _receipt_path(out_dir, dep).unlink(missing_ok=True)
+        if stage in disabled:
+            info = {"skipped": True, "reason": "detector disabled by flag"}
+            _write_receipt(out_dir, stage, "SKIPPED", info)
+            results["stages"][stage] = {"status": "SKIPPED", **info}
+            continue
+        (out_dir / "receipts" / f"{stage}.error.json").unlink(missing_ok=True)
+        if index != 7:  # S7 snapshots the receipts of its inputs.
+            _write_receipt(out_dir, stage, "RUNNING", {})
         _log(f"==================== STAGE: {stage} ====================")
         _update_heartbeat(
             out_dir,
@@ -535,6 +616,16 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
         )
 
         try:
+            if index == 7 and any(
+                _receipt_path(out_dir, st).is_file()
+                and read_json(_receipt_path(out_dir, st)).get("status") in ("FAILED", "RUNNING")
+                for st in ALL_V4_STAGES[:-1]
+            ):
+                raise RuntimeError("Resolve failed or interrupted stages before packaging")
+            if (index == 3 and any(st in errors for st in ALL_V4_STAGES[1:3])) or (
+                index == 6 and ALL_V4_STAGES[3] in errors
+            ) or (index == 7 and errors):
+                raise RuntimeError("Upstream failure: refusing to use stale artifacts")
             # ------------------------------------------------------------------
             # S0: Preflight Hardware, Disk, Packages, Leak-Free YAML & Weights
             # ------------------------------------------------------------------
@@ -612,7 +703,7 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                     if not y11l and not args.skip_yolo11l:
                         blockers.append("Could not find or download yolo11l.pt")
                     if not rtd and not args.skip_rtdetr:
-                        warnings.append("rtdetr-l.pt unavailable (offline/download failed); Stage S2 will skip cleanly")
+                        warnings.append("rtdetr-l.pt unavailable (offline/download failed); use --skip-rtdetr to omit S2")
 
                 rtdetr_infer_prec = "amp"
                 if not blockers and assets.get("rtdetr_l") and not args.skip_rtdetr:
@@ -644,10 +735,6 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
             # S1: Heavy CNN Detector Scaling Law — YOLO11l@1280 (55 epochs)
             # ------------------------------------------------------------------
             elif stage == "S1_train_yolo11l_1280":
-                if args.skip_yolo11l:
-                    _write_receipt(out_dir, stage, "COMPLETED", {"skipped": True, "reason": "skip_yolo11l_flag"})
-                    completed.append(stage)
-                    continue
                 _wait_for_gpu(gpu_index, args.min_free_mib, allow_shared=args.allow_shared_gpu)
                 info = _train_ultralytics_resilient(
                     kind="yolo",
@@ -673,13 +760,8 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
             # ------------------------------------------------------------------
             elif stage == "S2_train_rtdetr_l":
                 rtd_pt = Path(assets["rtdetr_l"]) if assets.get("rtdetr_l") else (out_dir / "weights/rtdetr-l.pt")
-                if args.skip_rtdetr or not rtd_pt.is_file():
-                    msg = "RT-DETR-L skipped cleanly (flag or weight unavailable)"
-                    _log(msg)
-                    warnings.append(msg)
-                    _write_receipt(out_dir, stage, "COMPLETED", {"skipped": True, "reason": msg})
-                    completed.append(stage)
-                    continue
+                if not rtd_pt.is_file():
+                    raise FileNotFoundError(f"Missing {rtd_pt}. Use --skip-rtdetr to omit this detector.")
                 _wait_for_gpu(gpu_index, args.min_free_mib, allow_shared=args.allow_shared_gpu)
                 info = _train_ultralytics_resilient(
                     kind="rtdetr",
@@ -738,14 +820,16 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                 rtd_prec = _read_rtdetr_precision(out_dir)
                 specs = []
                 w_y11l = out_dir / "det_yolo11l_1280/weights/best.pt"
-                if w_y11l.is_file():
+                if not args.skip_yolo11l:
                     specs.append(("yolo11l_1280", w_y11l, "yolo", args.yolo11l_resolution, "fp16"))
                 w_rtd = out_dir / "det_rtdetr_l_960/weights/best.pt"
-                if w_rtd.is_file():
+                if not args.skip_rtdetr:
                     specs.append(("rtdetr_l_960", w_rtd, "rtdetr", args.rtdetr_resolution, rtd_prec))
 
                 cached_out: dict[str, Any] = {}
                 for tag, w_path, kind, res, prec in specs:
+                    guard_run(cache_dir / tag, [kind, res, prec, bdd.resolve(), args.device],
+                              [policy, w_path, det_subset / "det_val_dev_only.json"])
                     # A. Official DET AP (conf=0.001)
                     det_cfg_p = det_eval_dir / f"{tag}_det_ap.config.json"
                     det_cache = det_eval_dir / f"{tag}_det_dev.cache.jsonl"
@@ -758,6 +842,7 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                     cfg_det["detector"]["kind"] = kind
                     write_json(det_cfg_p, cfg_det)
                     if not (det_cache.is_file() and det_pin.is_file()):
+                        det_ap_json.unlink(missing_ok=True)
                         det_cache.unlink(missing_ok=True)
                         det_pin.unlink(missing_ok=True)
                         rc, tail = _run_cmd([
@@ -804,6 +889,8 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                         ], log_file=log_dir / f"S3_cache_mot_{tag}.log")
                         if rc != 0:
                             raise RuntimeError(f"MOT cache failed for {tag}: {tail[-500:]}")
+                    if not all(p.is_file() for p in (det_cache, det_pin, det_ap_json, mot_cache, mot_pin)):
+                        raise RuntimeError(f"Incomplete cache outputs for {tag}")
                     cached_out[tag] = {
                         "det_ap_json": str(det_ap_json),
                         "mot_cache": str(mot_cache),
@@ -834,6 +921,7 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                 if rc != 0 or not (ood_dir / "ensemble_ood_summary.json").is_file():
                     raise RuntimeError(f"S4 OOD ensemble failed (rc={rc}): {tail[-800:]}")
                 info = read_json(ood_dir / "ensemble_ood_summary.json")["summary"]
+                info["summary_path"] = str(ood_dir / "ensemble_ood_summary.json")
                 _write_receipt(out_dir, stage, "COMPLETED", info)
                 completed.append(stage)
                 results["stages"][stage] = info
@@ -856,6 +944,7 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                 if rc != 0 or not (soc_dir / "social_traj_summary.json").is_file():
                     raise RuntimeError(f"S5 Social trajectory trainer failed (rc={rc}): {tail[-800:]}")
                 info = read_json(soc_dir / "social_traj_summary.json")["summary"]
+                info["summary_path"] = str(soc_dir / "social_traj_summary.json")
                 _write_receipt(out_dir, stage, "COMPLETED", info)
                 completed.append(stage)
                 results["stages"][stage] = info
@@ -875,11 +964,13 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                     ("yolo11l_1280", "det_yolo11l_1280/weights/best.pt", "yolo", args.yolo11l_resolution, "fp16"),
                     ("rtdetr_l_960", "det_rtdetr_l_960/weights/best.pt", "rtdetr", args.rtdetr_resolution, rtd_prec),
                 ):
+                    if (kind == "yolo" and args.skip_yolo11l) or (kind == "rtdetr" and args.skip_rtdetr):
+                        continue
                     w_path = out_dir / w_rel
                     cache_p = out_dir / f"caches/{tag}_mot_val.cache.jsonl"
                     pin_p = cache_p.with_suffix(".jsonl.pin.json")
                     if not (w_path.is_file() and cache_p.is_file() and pin_p.is_file()):
-                        continue
+                        raise FileNotFoundError(f"Missing S3 inputs for {tag}")
                     base_cfg = build_base_mot_config(
                         detector_weights=w_path, class_space="bdd", resolution=res,
                         device=args.device, precision=prec,
@@ -900,7 +991,11 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                         if k in full_cases
                     ]
                     m_dict = {"version": 1, "cases": {k: full_cases[k] for k in keep_keys}}
+                    if args.recovery_sweep:
+                        m_dict["cases"].update(_recovery_controls(full_cases))
                     work_dir = out_dir / f"mot_{tag}"
+                    guard_run(work_dir, [base_cfg, m_dict], [w_path, policy, pin_p, cache_p],
+                              artifacts=("matrix.json", "*/*.mot.json"))
                     rows = _run_matrix_cases(
                         matrix_dict=m_dict, base_cfg=base_cfg, work_dir=work_dir,
                         bdd_root=bdd, split_policy=policy, cache_path=cache_p, cache_pin=pin_p, log_dir=log_dir,
@@ -917,10 +1012,14 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                                 )["cases"]["drivesense_random_matched"],
                             },
                         }
+                        guard_run(work_dir / "matched", m_rand, [pin_p])
                         rows.extend(_run_matrix_cases(
-                            matrix_dict=m_rand, base_cfg=base_cfg, work_dir=work_dir,
+                            matrix_dict=m_rand, base_cfg=base_cfg, work_dir=work_dir / "matched",
                             bdd_root=bdd, split_policy=policy, cache_path=cache_p, cache_pin=pin_p, log_dir=log_dir,
                         ))
+                    if not rows or any(r.get(k) is None for r in rows
+                                       for k in ("HUMAN_HOTA", "VEHICLE_HOTA", "P95_ms")):
+                        raise RuntimeError(f"Incomplete MOT results for {tag}")
                     sum_p = work_dir / "v4_mot_summary.json"
                     write_json(sum_p, {"detector": tag, "kind": kind, "arms": rows})
                     mot_summary_paths[tag] = str(sum_p)
@@ -934,9 +1033,9 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                 ]
                 if assets.get("yolo11m_v3") and Path(assets["yolo11m_v3"]).is_file():
                     cmd_edge += ["--yolo11m-weights", str(assets["yolo11m_v3"])]
-                if (out_dir / "det_yolo11l_1280/weights/best.pt").is_file():
+                if not args.skip_yolo11l and (out_dir / "det_yolo11l_1280/weights/best.pt").is_file():
                     cmd_edge += ["--yolo11l-weights", str(out_dir / "det_yolo11l_1280/weights/best.pt")]
-                if (out_dir / "det_rtdetr_l_960/weights/best.pt").is_file():
+                if not args.skip_rtdetr and (out_dir / "det_rtdetr_l_960/weights/best.pt").is_file():
                     cmd_edge += ["--rtdetr-weights", str(out_dir / "det_rtdetr_l_960/weights/best.pt")]
                 if (out_dir / "ood_ensemble/bdd_resnet_se_member0.onnx").is_file():
                     cmd_edge += ["--ood-onnx", str(out_dir / "ood_ensemble/bdd_resnet_se_member0.onnx")]
@@ -944,7 +1043,9 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
                     cmd_edge += ["--social-onnx", str(out_dir / "social_traj/social_attention_transformer.onnx")]
                 rc_e, tail_e = _run_cmd(cmd_edge, log_file=log_dir / "S6_edge_profile.log")
                 if rc_e != 0:
-                    warnings.append(f"Edge profiling partial warning (rc={rc_e}): {tail_e[-200:]}")
+                    raise RuntimeError(f"Edge profiling failed (rc={rc_e}): {tail_e[-200:]}")
+                if not (edge_dir / "v4_edge_profile_summary.json").is_file():
+                    raise RuntimeError("Missing edge profile summary")
 
                 info = {"mot_summaries": mot_summary_paths, "edge_profile": str(edge_dir / "v4_edge_profile_summary.json")}
                 _write_receipt(out_dir, stage, "COMPLETED", info)
@@ -967,6 +1068,7 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
             err_tb = traceback.format_exc()
             _log(f"ERROR in stage '{stage}': {exc}")
             errors[stage] = str(exc)
+            _write_receipt(out_dir, stage, "FAILED", {"error": str(exc)})
             write_json(
                 out_dir / "receipts" / f"{stage}.error.json",
                 {"stage": stage, "failed_at": _utc_now(), "error": str(exc), "traceback": err_tb},
@@ -974,6 +1076,8 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
             results["stages"][stage] = {"status": "FAILED", "error": str(exc)}
             # Fail fast ONLY on S0_preflight (before 48h commit); isolate faults on independent stages!
             if stage == "S0_preflight":
+                results.update(status="FAILED", errors=errors, warnings=warnings)
+                write_json(out_dir / "v4_campaign_status.json", results)
                 _update_heartbeat(
                     out_dir, t_campaign_start=t_campaign_start, current_stage=f"FAILED:{stage}",
                     completed=completed, warnings=warnings, errors=errors,
@@ -986,7 +1090,7 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
     _update_heartbeat(
         out_dir,
         t_campaign_start=t_campaign_start,
-        current_stage="ALL_DONE",
+        current_stage="FAILED" if errors else ("ALL_DONE" if args.stage == "all" else "STAGE_DONE"),
         completed=completed,
         warnings=warnings,
         errors=errors,
@@ -994,6 +1098,7 @@ def execute_v4_campaign(args: argparse.Namespace) -> dict[str, Any]:
     results["elapsed_hours"] = round((time.perf_counter() - t_campaign_start) / 3600.0, 3)
     results["warnings"] = warnings
     results["errors"] = errors
+    results["status"] = "FAILED" if errors else "COMPLETED"
     write_json(out_dir / "v4_campaign_status.json", results)
     _log(f"DriveSense-X V4 48h Campaign finished in {results['elapsed_hours']} h (completed={len(completed)}/{len(ALL_V4_STAGES)}, errors={len(errors)})")
     return results
@@ -1029,7 +1134,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--skip-rtdetr", action="store_true")
     p.add_argument("--auto-download-pretrained", action="store_true", default=True)
     p.add_argument("--no-auto-download-pretrained", dest="auto_download_pretrained", action="store_false")
-    p.add_argument("--force", action="store_true")
+    p.add_argument("--recovery-sweep", action="store_true", help="Add S6 heuristic recovery IoU controls")
+    p.add_argument("--force", action="store_true", help="Revisit stages, retaining compatible checkpoints and caches")
     p.add_argument("--internal-rtdetr-nondet", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--internal-resume", action="store_true", help=argparse.SUPPRESS)
     return p
@@ -1040,8 +1146,7 @@ def main(argv=None) -> int:
     if args.internal_rtdetr_nondet:
         _run_internal_rtdetr_nondet(args)
         return 0
-    execute_v4_campaign(args)
-    return 0
+    return int(bool(execute_v4_campaign(args)["errors"]))
 
 
 if __name__ == "__main__":

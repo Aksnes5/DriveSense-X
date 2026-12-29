@@ -346,8 +346,17 @@ def test_v4_orchestrator_fault_isolation_and_receipt_resume(tmp_path: Path, monk
 
     out_dir = tmp_path / "v4_out"
     # Pre-seed S0..S6 receipts as completed, let S7 run live on mock outputs -> must complete cleanly
-    for st in ALL_V4_STAGES[:-1]:
-        v4mod._write_receipt(out_dir, st, "COMPLETED", {"mocked": True})
+    artifact = out_dir / "mock.json"
+    write_json(artifact, {})
+    path = str(artifact)
+    payloads = [
+        {}, {"best_weights": path}, {"best_weights": path},
+        {"yolo11l_1280": {"det_ap_json": path, "mot_cache": path, "mot_cache_pin": path}},
+        {"summary_path": path}, {"summary_path": path},
+        {"mot_summaries": {"yolo11l_1280": path}, "edge_profile": path},
+    ]
+    for st, payload in zip(ALL_V4_STAGES[:-1], payloads, strict=True):
+        v4mod._write_receipt(out_dir, st, "COMPLETED", payload)
     write_json(out_dir / "ood_ensemble/ensemble_ood_summary.json", {
         "domains": {
             "overall_id": {"single_raw": {"accuracy": 0.85, "ece": 0.08}, "single_temp_scaled": {"accuracy": 0.85, "ece": 0.03}, "deep_ensemble_temp_scaled": {"accuracy": 0.89, "ece": 0.02}},
@@ -370,4 +379,121 @@ def test_v4_orchestrator_fault_isolation_and_receipt_resume(tmp_path: Path, monk
     # Re-run identical command -> S7 must now auto-skip!
     res2 = v4mod.execute_v4_campaign(args)
     assert res2["stages"]["S7_report_and_handoff"] == "SKIPPED_DONE"
+
+
+def test_skip_failure_and_stale_receipts(tmp_path, monkeypatch):
+    import scripts.v4_core_gpu_campaign.run_v4_48h_campaign as campaign
+
+    monkeypatch.setattr(campaign, "_release_gpu_memory", lambda: None)
+    stage = ALL_V4_STAGES[2]
+    argv = ["--stage", stage, "--output-dir", str(tmp_path)]
+    assert campaign.main(argv + ["--skip-rtdetr"]) == 0
+    assert not campaign._is_done(tmp_path, stage)
+    assert campaign.main(argv) == 1
+    assert not campaign._is_done(tmp_path, stage)
+    assert json.loads((tmp_path / "campaign_heartbeat.json").read_text())["current_stage"] == "FAILED"
+    assert json.loads((tmp_path / "v4_campaign_status.json").read_text())["status"] == "FAILED"
+    for st in (ALL_V4_STAGES[3], ALL_V4_STAGES[6]):
+        campaign._write_receipt(tmp_path, st, "COMPLETED", {})
+        assert not campaign._is_done(tmp_path, st)
+
+
+def test_exact_conformal_rank_and_group_separation():
+    from scripts.v4_core_gpu_campaign.train_bdd_ood_ensemble import compute_split_conformal, partition_validation
+
+    records = [{"stem": str(i)} for i in range(12) for _ in range(3)]
+    parts = partition_validation(records)
+    assert len(parts) == 4 and all(len(p) == 9 for p in parts)
+    assert sum(len({r["stem"] for r in part}) for part in parts) == 12
+    assert parts == partition_validation(records[::-1])
+    scores = np.arange(1, 21) / 100
+    probs = np.column_stack([1 - scores, scores])
+    labels = np.zeros(20, dtype=int)
+    assert compute_split_conformal(probs, labels, probs, labels)["q_hat"] == .19
+    assert compute_split_conformal(probs[:2], labels[:2], probs, labels)["q_hat"] == 1
+    with pytest.raises(ValueError):
+        compute_split_conformal(probs, labels, probs, labels, alpha=1)
+
+
+def test_same_shape_cache_reordering_and_changed_policy(tmp_path):
+    from scripts.v4_core_gpu_campaign.resume_guard import guard_run
+
+    records = []
+    for i in (20, 230):
+        path = tmp_path / f"{i}.png"
+        Image.new("RGB", (32, 32), (i, i, i)).save(path)
+        records.append({"image": str(path), "xyxy": [0, 0, 32, 32], "label": i})
+    cache = tmp_path / "test.npy"
+    original = materialize_crop_cache(records, cache_npy_path=cache)
+    reordered = materialize_crop_cache(records[::-1], cache_npy_path=cache)
+    np.testing.assert_array_equal(original[::-1], reordered)
+    policy = tmp_path / "policy.json"
+    write_json(policy, {"final": ["a"]})
+    guard_run(tmp_path, [19], [policy])
+    guard_run(tmp_path, [19], [policy])
+    write_json(policy, {"final": ["b"]})
+    with pytest.raises(ValueError, match="fresh output"):
+        guard_run(tmp_path, [19], [policy])
+
+
+def test_readme_against_sealed_mot_evidence():
+    root = REPO_ROOT / "research_handoff/v2_1_phase0b_20261204"
+    arms = {a["arm"]: a for a in json.loads((root / "exports/ARMS_28.json").read_text())}
+    rows = [line for line in (REPO_ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+            if line.startswith("| `e0")]
+    assert len(rows) >= 8
+    for line in rows:
+        name, *fields = [c.strip() for c in line.split("|")[1:-1]]
+        arm = name.strip("`")
+        a = arms[arm]
+        rt = json.loads((root / "metrics/arms" / arm / f"{arm}.tracks.runtime.json").read_text())
+        p95 = rt["per_frame_excluding_acquisition_latency"]["p95_ms"]
+        assert fields[:5] == [f"{a[k]:.4f}" for k in ("HUMAN_HOTA", "VEHICLE_HOTA", "cls_comb_det_av_HOTA")] + [
+            f"{a['encoded_crops']:,}", f"{p95:.1f}"]
+
+
+def test_stage_failure_isolation_and_reporting(tmp_path, monkeypatch):
+    import scripts.v4_core_gpu_campaign.run_v4_48h_campaign as campaign
+
+    campaign._write_receipt(tmp_path, ALL_V4_STAGES[0], "COMPLETED", {})
+    monkeypatch.setattr(campaign, "_release_gpu_memory", lambda: None)
+    monkeypatch.setattr(campaign, "_wait_for_gpu", lambda *a, **kw: None)
+
+    def run(cmd, **kwargs):
+        if "train_bdd_social_transformer.py" in cmd[1]:
+            write_json(tmp_path / "social_traj/social_traj_summary.json", {"summary": {"ok": True}})
+            return 0, ""
+        return 1, "simulated failure"
+
+    monkeypatch.setattr(campaign, "_run_cmd", run)
+    args = build_parser().parse_args(["--output-dir", str(tmp_path), "--skip-yolo11l", "--skip-rtdetr"])
+    result = campaign.execute_v4_campaign(args)
+    assert result["status"] == "FAILED"
+    assert ALL_V4_STAGES[4] in result["errors"]
+    assert result["stages"][ALL_V4_STAGES[5]]["ok"]
+    assert ALL_V4_STAGES[7] in result["errors"]
+    assert not (tmp_path / "v4_compact_handoff").exists()
+
+
+def test_recovery_sweep_keeps_baseline_and_valid_configs(tmp_path):
+    from drivesense.tracking import TrackerConfig
+    from scripts.v4_core_gpu_campaign.run_v4_48h_campaign import _recovery_controls, build_v3_baselines_matrix
+
+    enc = tmp_path / "encoder.pt"
+    enc.touch()
+    cases = build_v3_baselines_matrix(encoder_checkpoint=enc)["cases"]
+    controls = _recovery_controls(cases)
+    assert len(controls) == 5
+    assert cases["iou_only"]["overrides"]["tracker"]["association"] == "iou"
+    configs = [TrackerConfig(**r["overrides"]["tracker"]) for r in controls.values()]
+    assert {c.recovery_iou for c in configs} == {.35, .45, .55}
+    assert all(c.association == "heuristic" for c in configs)
+
+
+def test_missing_telemetry_does_not_imply_full_evaluation(tmp_path):
+    from drivesense.analytics.bdd_real_evidence_pipeline import _enrich_arm_with_runtime
+
+    assert _enrich_arm_with_runtime({"arm": "a"}, tmp_path)["frames_evaluated"] is None
+    write_json(tmp_path / "metrics/arms/a/a.tracks.runtime.json", {"frame_counts": {"processed": 0}})
+    assert _enrich_arm_with_runtime({"arm": "a"}, tmp_path)["frames_evaluated"] == 0
 

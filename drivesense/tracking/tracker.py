@@ -1,7 +1,7 @@
 """Stateful multi-object tracker with bounded memory and optional crop scheduling."""
 
 from collections import deque
-from copy import copy
+from copy import copy, deepcopy
 from dataclasses import asdict, dataclass
 from math import exp, isfinite
 
@@ -245,6 +245,9 @@ class AdaptiveTracker:
         if self.config.geometry_recovery and (encoder is not None or embeddings):
             raise ValueError("Geometry recovery requires zero appearance")
         self._check_dimensions(embeddings)
+        random_state = None
+        if self.config.scheduler == "random_rate":
+            random_state = deepcopy(self._random_rng.bit_generator.state), self._random_rate_acc[0]
         previous_tracks = self._tracks
         previous_debug = self.last_debug
         previous_candidates = self.last_candidates
@@ -260,6 +263,8 @@ class AdaptiveTracker:
             self._tracks = self._predict(timestamp, camera_shift)
             step = self._associate_frame(detections, embeddings, timestamp, frame, encoder, feature_budget, refresh_features)
         except Exception:
+            if random_state is not None:
+                self._random_rng.bit_generator.state, self._random_rate_acc[0] = random_state
             self._tracks = previous_tracks
             self.last_debug = previous_debug
             self.last_candidates = previous_candidates

@@ -35,6 +35,7 @@ if str(REPO_ROOT) not in sys.path:
 from drivesense.datasets.bdd100k import TRACK_CLASSES, boxes_for, frames, track_annotations
 from drivesense.datasets.common import digest_file, write_json
 from drivesense.datasets.partitions import load_policy
+from scripts.v4_core_gpu_campaign.resume_guard import guard_run
 
 
 VRU_CLASSES = {"pedestrian", "rider"}
@@ -356,6 +357,10 @@ def run_bdd_social_trajectory_training(
     cache_p = output_dir / "traj_cache" / "bdd_mot_windows.npz"
     cache_p.parent.mkdir(parents=True, exist_ok=True)
 
+    annotations = [p for split in ("train", "val") for p in track_annotations(bdd_root, split).values()]
+    guard_run(output_dir, [bdd_root.resolve(), epochs, batch_size, seeds, max_train_windows,
+                           max_dev_windows, lr], [Path(__file__), split_policy, *annotations],
+              artifacts=("traj_cache/*.npz", "*_s*", "*.onnx"))
     if cache_p.is_file():
         _log(f"Reusing cached BDD100K MOT trajectory windows -> {cache_p.name}")
         z = np.load(cache_p)
@@ -371,11 +376,13 @@ def run_bdd_social_trajectory_training(
             bdd_root=bdd_root, split_policy=split_policy, split="val", role="development",
             max_windows=max_dev_windows, seed=31,
         )
+        tmp = cache_p.with_suffix(".tmp.npz")
         np.savez_compressed(
-            cache_p,
+            tmp,
             **{f"tr_{k}": v for k, v in tr.items()},
             **{f"dv_{k}": v for k, v in dv.items()},
         )
+        tmp.replace(cache_p)
         _log(f"Extracted train={len(tr['hist'])}, dev={len(dv['hist'])} multi-agent windows.")
 
     cv_metrics = evaluate_linear_cv_baseline(dv["hist"], dv["fut"], dv["is_vru"])

@@ -82,6 +82,35 @@ class MemoryTests(unittest.TestCase):
 
 
 class TrackerTests(unittest.TestCase):
+    def test_random_retry_preserves_draw_and_fractional_budget(self):
+        tracker = AdaptiveTracker(TrackerConfig(scheduler="random_rate", random_crop_rate=.5))
+        objects = [detection(50 * i) for i in range(9)]
+        calls = []
+
+        def encode(frame, boxes):
+            calls.append(boxes.copy())
+            if len(calls) == 1:
+                raise RuntimeError("encoder unavailable")
+            return np.ones((len(boxes), 4), dtype=np.float32)
+
+        frame = np.zeros((60, 480, 3), dtype=np.uint8)
+        with self.assertRaises(RuntimeError):
+            tracker.update(objects, 0, frame, encode)
+        tracker.update(objects, 0, frame, encode)
+        np.testing.assert_array_equal(calls[0], calls[1])
+        self.assertEqual(tracker._random_rate_acc[0], .5)
+
+    def test_recovery_threshold_ablation(self):
+        # One missed frame, then IoU 26/54. Keep the published default unchanged.
+        for mode, threshold, expected in (("iou", .55, 1), ("heuristic", .55, 2),
+                                          ("heuristic", .45, 1), ("heuristic", .35, 1)):
+            with self.subTest(mode=mode, threshold=threshold):
+                tracker = AdaptiveTracker(TrackerConfig(association=mode, recovery_iou=threshold))
+                tracker.update([detection()], 0)
+                tracker.update([], .2)
+                result = tracker.update([detection(14)], .4)
+                self.assertEqual(result[0].track_id, expected)
+
     def test_multiple_classes_weak_detections_empty_reset(self):
         tracker = AdaptiveTracker()
         self.assertEqual(tracker.update([], 0), [])

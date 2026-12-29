@@ -133,7 +133,8 @@ def _enrich_arm_with_runtime(arm: dict[str, Any], handoff_root: Path) -> dict[st
         pf = rt.get("per_frame_excluding_acquisition_latency") or {}
         tr = rt.get("tracking_latency") or {}
         fc = rt.get("frame_counts") or {}
-        out["frames_evaluated"] = int(pf.get("count") or fc.get("processed") or 20030)
+        count = pf.get("count") if pf.get("count") is not None else fc.get("processed")
+        out["frames_evaluated"] = int(count) if count is not None else None
         out["mean_ms"] = round(float(pf["mean_ms"]), 3) if pf.get("mean_ms") is not None else None
         out["p50_ms"] = round(float(pf["p50_ms"]), 3) if pf.get("p50_ms") is not None else None
         out["p95_ms"] = round(float(pf["p95_ms"]), 3) if pf.get("p95_ms") is not None else None
@@ -143,7 +144,7 @@ def _enrich_arm_with_runtime(arm: dict[str, Any], handoff_root: Path) -> dict[st
         out["backbone_forwards"] = int(rt.get("appearance_backbone_forwards") or 0)
         out["effective_fps"] = round(1000.0 / float(pf["mean_ms"]), 2) if pf.get("mean_ms") else None
     else:
-        out["frames_evaluated"] = 20030
+        out["frames_evaluated"] = None
         out["mean_ms"] = None
         out["p50_ms"] = None
         out["p95_ms"] = None

@@ -195,16 +195,21 @@ def generate_v4_campaign_assets(
             xm = np.arange(len(mot_tags))
             def _arm_val(arms: list[dict[str, Any]], key: str, metric: str) -> float:
                 row = next((a for a in arms if a.get("arm") == key), None)
-                return float((row or {}).get(metric) or 0.0) * 100.0
+                value = (row or {}).get(metric)
+                return float(value) * 100.0 if value is not None else float("nan")
             bt = [_arm_val(mot_map[t], "native_bytetrack", "HUMAN_HOTA") for t in mot_tags]
             ds = [_arm_val(mot_map[t], "drivesense_uncertainty_selective", "HUMAN_HOTA") for t in mot_tags]
             fu = [_arm_val(mot_map[t], "drivesense_full_dinov2", "HUMAN_HOTA") for t in mot_tags]
             ax.bar(xm - 0.25, bt, 0.24, color="#64748B", label="ByteTrack (0 crops)", zorder=3)
             ax.bar(xm, ds, 0.24, color="#0D9488", label="DriveSense-X Uncert. Selective", zorder=3)
             ax.bar(xm + 0.25, fu, 0.24, color="#1E3A8A", label="DriveSense-X Full DINOv2", zorder=3)
+            for offset, values in ((-0.25, bt), (0, ds), (0.25, fu)):
+                for x0, value in zip(xm + offset, values):
+                    if np.isnan(value):
+                        ax.text(x0, 1, "N/A", ha="center", fontsize=7)
             ax.set_xticks(xm)
             ax.set_xticklabels(mot_tags, fontsize=8.8, fontweight="bold")
-            ax.set_ylim(0, max(60.0, max(bt + ds + fu + [30.0]) * 1.25))
+            ax.set_ylim(0, max(60.0, np.nanmax(bt + ds + fu + [30.0]) * 1.25))
             ax.set_ylabel("BDD100K Dev HUMAN HOTA (%)", fontsize=9.2)
             ax.set_title("(b) Cross-Architecture MOT Generalization (Identical Caches)", fontsize=9.8, fontweight="bold")
             ax.legend(frameon=True, fontsize=8.0, loc="upper left")
