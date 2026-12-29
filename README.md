@@ -23,11 +23,15 @@ All 28 real tracking arms, official TrackEval summaries, standard BDD DET AP eva
 
 **Timing scope.** These p95 values measure cache replay excluding acquisition and live detection. The selective tracker fits a 33.3 ms frame budget in replay. End-to-end 30 Hz requires a separate live benchmark. HUMAN HOTA changes from 0.184304 to 0.184246 (about −0.00006). IoU alone scores highest here, but changes both the gate and the cost. Compare against the no-appearance heuristic to isolate the effect of adding appearance under the same association mode.
 
-### [A moving queue can look empty · SUMO experiment](docs/PASSAGE_RESULTS.md)
+## [A moving queue can look empty · SUMO experiment](docs/PASSAGE_RESULTS.md)
+
+[中文手机导读](docs/PASSAGE_LAB_CN.md) · [Offline replay ZIP](https://github.com/Aksnes5/DriveSense-X/actions/runs/52631598705/artifacts/18190832856) · [Rebuild and data](docs/PASSAGE_REBUILD.md)
 
 A vehicle can start moving before it passes the stop line. We tested a local presence signal for the last 25 m before the stop line on the green approach, alongside the fused stopped counts. On 512 paired high-demand seeds, trip loss averaged 39.29 s without the extension, 30.85 s with fixed timing and 22.63 s with the extra sensor. Light demand lost 0.09 s. With unequal flows, the quieter approach lost 3.83 s despite a lower overall mean.
 
 See the [frozen comparison plan](docs/PASSAGE_PROTOCOL.md), [six-profile tables](docs/PASSAGE_VALIDATION.md) and [30-minute follow-up design](docs/PASSAGE_ENDURANCE_PLAN.md). This isolated simulation uses generated sensor inputs and makes no field-performance claim.
+
+A [separate calibrated timing comparison](docs/PASSAGE_TIMING.md) favored the detector under heavy demand and a short fixed cycle under light demand. In the [30-minute runs](docs/PASSAGE_ENDURANCE.md), both directions improved on all 256 high-demand seeds against no extension. With unequal demand, [255 of 256](docs/PASSAGE_SENSITIVITY.md) runs improved overall while one approach lost time. [Local missed detections](docs/PASSAGE_RELIABILITY.md) could reverse the advantage over 30 s fixed timing.
 
 ### [Why more accurate queue estimates can increase delay](docs/SIGNAL_REPRODUCTION.md)
 
