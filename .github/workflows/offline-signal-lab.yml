@@ -36,7 +36,7 @@ jobs:
           python-version: '3.12'
       - name: Install simulator and CPU dependencies
         run: |
-          python -m pip install numpy==2.3.5 scipy==1.17.0 pytest==9.2.0 eclipse-sumo==1.27.1 libsumo==1.27.1 sumo-data==1.29.0.1 traci==1.29.0 sumolib==1.29.0
+          python -m pip install Pillow matplotlib numpy==2.3.5 scipy==1.17.0 pytest==9.2.0 eclipse-sumo==1.27.1 libsumo==1.27.1 sumo-data==1.29.0.1 traci==1.29.0 sumolib==1.29.0
           echo "SUMO_HOME=$(python -c 'import pathlib, sumo; print(pathlib.Path(sumo.__file__).parent)')" >> "$GITHUB_ENV"
           netconvert --version
       - name: Check sensor, traffic and reporting boundaries

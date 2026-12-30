@@ -609,6 +609,16 @@ def run_ctra_ekf_sensor_fusion_benchmark(
     m_gated["mean_step_us"] = round(float(np.mean(gated_step_us)), 1)
 
     m_ukf = _summarize(est_ukf[:, :2], est_ukf[:, 2], est_ukf[:, 3], ukf_gated.nis_history["lidar"])
+    # Evaluate the nominal noise model on labelled, non-injected
+    # measurements. Keep genuine false rejections in this denominator.
+    # Labels are available to the synthetic benchmark only after filtering.
+    clean = np.array([not injected for _, injected in lidar_meas], dtype=bool)
+    for metrics, tracker in ((m_gated, ekf_gated), (m_ukf, ukf_gated)):
+        innovations = np.asarray(tracker.nis_history["lidar"])
+        metrics["lidar_nis_count"] = len(innovations)
+        metrics["lidar_inlier_count"] = int(clean.sum())
+        coverage = np.mean(innovations[clean] <= CHI2_CONSISTENCY_95[2])
+        metrics["lidar_inlier_nis_within_95_pct"] = round(float(coverage * 100), 1)
     m_ukf["outlier_recall_pct"] = round((ukf_tp_rej / max(1, total_outliers)) * 100.0, 1)
     m_ukf["false_rejection_count"] = int(ukf_gated.rejected_outliers - ukf_tp_rej)
     m_ukf["mean_step_us"] = round(float(np.mean(ukf_step_us)), 1)

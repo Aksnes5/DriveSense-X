@@ -229,8 +229,16 @@ def test_nonlinear_ctra_ekf_analytical_jacobians_joseph_psd_and_chi2_gating():
     assert m_ukf["pos_rmse_m"] < 0.25
     assert m_our["outlier_recall_pct"] >= 90.0
     assert m_ukf["outlier_recall_pct"] >= 90.0
-    assert m_our["lidar_nis_within_95_pct"] >= 88.0
-    assert m_ukf["lidar_nis_within_95_pct"] >= 88.0
+    # The chi-square consistency bound describes nominal sensor noise.
+    # Count every innovation, then separate the injected multipath faults.
+    for metrics in (m_our, m_ukf):
+        assert metrics["lidar_nis_count"] == res["n_steps"]
+        assert 0 < metrics["lidar_inlier_count"] < res["n_steps"]
+        assert metrics["lidar_inlier_nis_within_95_pct"] >= 88.0
+        assert metrics["lidar_nis_within_95_pct"] < metrics["lidar_inlier_nis_within_95_pct"]
+    all_lidar = np.asarray(res["series"]["gated_lidar_nis"])
+    assert len(all_lidar) == res["n_steps"]
+    assert m_our["lidar_nis_within_95_pct"] == round(float(np.mean(all_lidar <= 5.991) * 100), 1)
 
 
 def test_monocular_pinhole_ipm_and_ransac_quadratic_lane_fitting():
