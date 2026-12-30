@@ -152,3 +152,11 @@ def test_smtr_benchmark_runner_generates_json_and_all_figures(tmp_path: Path):
     ):
         assert Path(res["figures"][fig_key]["png"]).is_file()
         assert Path(res["figures"][fig_key]["pdf"]).is_file()
+
+
+def test_benchmark_fails_early_on_missing_tracks_and_invalid_seeds(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        run_smtr_all(tmp_path, tracks_jsonl=tmp_path / "missing.jsonl")
+    for seeds in [(), (19, 19)]:
+        with pytest.raises(ValueError):
+            run_smtr_all(tmp_path, seeds=seeds)

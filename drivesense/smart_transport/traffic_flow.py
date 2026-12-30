@@ -436,7 +436,9 @@ def project_tracks_jsonl_to_traffic_state(
 
     flows = [v["flow_vph"] for v in per_sequence.values()]
     densities = [v["density_vpkm"] for v in per_sequence.values()]
-    speeds = [v["space_mean_speed_kmh"] for v in per_sequence.values() if v["space_mean_speed_kmh"] > 0]
+    # A stationary queue is a valid zero-speed observation. Only windows
+    # without any vehicle-time have undefined space-mean speed.
+    speeds = [v["space_mean_speed_kmh"] for v in per_sequence.values() if v["density_vpkm"] > 0]
     return {
         "source_tracks_jsonl": str(Path(tracks_jsonl).resolve()),
         "sequences_evaluated": len(per_sequence),

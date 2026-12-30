@@ -24,6 +24,12 @@ python -m scripts.smart_transport.rebuild_passage_lab --evidence runs/evidence -
 
 Open `runs/release/DriveSenseX.html` in a browser. It needs no server. The two approaches are drawn horizontally for comparison. Each strip represents the last 80 m of a different incoming lane. The first 720 ticks are interactive. Waiting and loss statistics still include clearance. The smaller `compact.html` shows the first decision and short-study summaries without the complete replay.
 
+### What happens if a check fails?
+
+The builder verifies the source inventory, each raw timing trial, the selected green durations, the held-out summary and the generated timing report. It stages the release beside the requested output directory. A failed check removes the staging area. After restoring the affected evidence, retry with the same unused output path. Existing releases remain untouched.
+
+The read-only path recognizes the source inventories of the [passage experiment](https://github.com/Aksnes5/DriveSense-X/actions/runs/52627019371) and [fixed timing experiment](https://github.com/Aksnes5/DriveSense-X/actions/runs/52627369184) at the reviewed code revision. The archive keeps its original checksums. Mixing source versions across studies fails validation. For a new simulation after a source change, use a fresh evidence directory. Resume requires an exact matching protocol.
+
 ## Regenerate when artifacts are unavailable
 
 With the same environment, inspect the plan, then launch the six-profile study. This is a substantial CPU workload. The runner completes one stage at a time and reuses checksummed trials after interruption. The last step requires a fresh release directory, even when the evidence directory already contains resumable data.

@@ -26,6 +26,7 @@ matplotlib.use("Agg")
 import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.stats import t as student_t
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -302,15 +303,20 @@ def _aggregate_multi_seed(rows_by_seed: list[list[dict[str, Any]]], key_fields: 
     for k, items in grouped.items():
         base = {f: v for f, v in zip(key_fields, k)}
         base["n_seeds"] = len(items)
+        critical = float(student_t.ppf(.975, len(items)-1)) if len(items) > 1 else None
         for nk in numeric_keys:
             vals = np.array([float(it[nk]) for it in items], dtype=np.float64)
             mean = float(np.mean(vals))
             std = float(np.std(vals, ddof=1)) if len(vals) > 1 else 0.0
-            ci95 = float(1.96 * std / np.sqrt(len(vals))) if len(vals) > 1 else 0.0
+            ci95 = float(critical * std / np.sqrt(len(vals))) if critical is not None else None
             base[nk] = mean
             base[f"{nk}_ci95"] = ci95
         out.append(base)
     return out
+
+
+def _interval_label(n):
+    return f"{n}-Seed Mean ± 95% CI" if n > 1 else "Single Seed"
 
 
 def _plot_fig2(bw_rows: list[dict[str, Any]], fig_dir: Path) -> dict[str, str]:
@@ -331,7 +337,7 @@ def _plot_fig2(bw_rows: list[dict[str, Any]], fig_dir: Path) -> dict[str, str]:
         sub = sorted((r for r in bw_rows if r["policy"] == pol), key=lambda r: r["bandwidth_budget_kbps"])
         xs = np.array([r["bandwidth_budget_kbps"] for r in sub])
         ys = np.array([r["occluded_vru_recall"] * 100.0 for r in sub])
-        ci = np.array([r.get("occluded_vru_recall_ci95", 0.0) * 100.0 for r in sub])
+        ci = np.array([(r.get("occluded_vru_recall_ci95") or 0.) * 100.0 for r in sub])
         ax.plot(xs, ys, marker=marker, linewidth=2.2, markersize=6.5, color=color, label=label)
         if np.any(ci > 0):
             ax.fill_between(xs, np.clip(ys - ci, 0, 100), np.clip(ys + ci, 0, 100), color=color, alpha=0.14)
@@ -341,7 +347,7 @@ def _plot_fig2(bw_rows: list[dict[str, Any]], fig_dir: Path) -> dict[str, str]:
     ax.set_xlabel("V2X Channel Bandwidth Budget (KB/s)")
     ax.set_ylabel("Ego-Occluded VRU Recall (%)")
     ax.set_ylim(-4, 108)
-    ax.set_title("(a) Blind-Spot VRU Detection Under V2X Cap (5-Seed Mean ± 95% CI)")
+    ax.set_title(f"(a) Blind-Spot VRU Detection Under V2X Cap ({_interval_label(ego['n_seeds'])})")
     ax.legend(loc="lower right", fontsize=8.0)
 
     # Right: Macroscopic Edie Density Error vs Bandwidth
@@ -352,7 +358,7 @@ def _plot_fig2(bw_rows: list[dict[str, Any]], fig_dir: Path) -> dict[str, str]:
         sub = sorted((r for r in bw_rows if r["policy"] == pol), key=lambda r: r["bandwidth_budget_kbps"])
         xs = np.array([r["bandwidth_budget_kbps"] for r in sub])
         ys = np.array([abs(r["edie_density_rel_error"]) * 100.0 for r in sub])
-        ci = np.array([r.get("edie_density_rel_error_ci95", 0.0) * 100.0 for r in sub])
+        ci = np.array([(r.get("edie_density_rel_error_ci95") or 0.) * 100.0 for r in sub])
         ax2.plot(xs, ys, marker=marker, linewidth=2.2, markersize=6.5, color=color, label=label)
         if np.any(ci > 0):
             ax2.fill_between(xs, np.maximum(0.0, ys - ci), ys + ci, color=color, alpha=0.14)
@@ -382,13 +388,13 @@ def _plot_fig3(lat_rows: list[dict[str, Any]], sim: dict[str, Any], fig_dir: Pat
     ):
         xs = np.array([r["latency_ms"] for r in series])
         ys = np.array([r["mean_pos_rmse_m"] for r in series])
-        ci = np.array([r.get("mean_pos_rmse_m_ci95", 0.0) for r in series])
+        ci = np.array([(r.get("mean_pos_rmse_m_ci95") or 0.) for r in series])
         ax.plot(xs, ys, marker=marker, linewidth=2.2, color=color, label=label)
         if np.any(ci > 0):
             ax.fill_between(xs, np.maximum(0.0, ys - ci), ys + ci, color=color, alpha=0.14)
     ax.set_xlabel("One-Way C-V2X Communication Latency (ms)")
     ax.set_ylabel("Fused Object Position RMSE (m)")
-    ax.set_title("(a) Wireless Latency Sensitivity (5-Seed Mean ± 95% CI)")
+    ax.set_title(f"(a) Wireless Latency Sensitivity ({_interval_label(comp[0]['n_seeds'])})")
     ax.legend(loc="upper left", fontsize=8.3)
 
     # Right: Bird's-Eye Urban Corridor Occlusion Geometry at a peak VRU conflict snapshot
@@ -423,11 +429,11 @@ def _plot_fig3(lat_rows: list[dict[str, Any]], sim: dict[str, Any], fig_dir: Pat
         vis_ego = snap["ego_visible"][ag.agent_id]
         if ag.class_id in (0, 1):
             c = COLORS["red"] if not vis_ego else COLORS["purple"]
-            lbl = "Ego-Occluded VRU (RSU Visible)" if (not vis_ego and "occ_vru" not in drawn_labels) else None
+            lbl = "Ego-Occluded VRU" if (not vis_ego and "occ_vru" not in drawn_labels) else None
             if lbl:
                 drawn_labels.add("occ_vru")
             ax2.scatter([ag.x], [ag.y], s=85, color=c, marker="*", edgecolor="black", zorder=6, label=lbl)
-            if not vis_ego:
+            if not vis_ego and snap["rsu_visible"][ag.agent_id]:
                 ax2.plot([rsu[0], ag.x], [rsu[1], ag.y], color=COLORS["green"], linestyle="--", linewidth=1.3, alpha=0.85, zorder=3)
         else:
             fc = COLORS["orange"] if ag.class_id in (3, 4) else "#9CA3AF"
@@ -456,7 +462,7 @@ def _plot_fig3(lat_rows: list[dict[str, Any]], sim: dict[str, Any], fig_dir: Pat
     ax2.set_ylim(-8.5, 7.8)
     ax2.set_xlabel("Corridor Longitudinal Coordinate $x$ (m)")
     ax2.set_ylabel("Lateral Position $y$ (m)")
-    ax2.set_title(f"(b) Bird's-Eye Occlusion & RSU Recovery (t={snap['timestamp']:.1f}s)")
+    ax2.set_title(f"(b) Bird's-Eye Occlusion & RSU Visibility (t={snap['timestamp']:.1f}s)")
     ax2.legend(loc="lower left", fontsize=7.2, ncol=2)
 
     fig.tight_layout()
@@ -480,39 +486,38 @@ def _plot_fig4(sim: dict[str, Any], fig_dir: Path) -> dict[str, str]:
     xs_ego = [f["ego"].x for f in timeline]
     ax.plot(ts_ego, xs_ego, color=COLORS["blue"], linewidth=2.6, label="Ego Vehicle Trajectory", zorder=4)
 
-    # Group vehicle & VRU trajectories separating ego-visible vs ego-occluded (RSU-recovered) segments
-    by_agent: dict[int, list[tuple[float, float, bool, int]]] = {}
-    for f in timeline:
-        t = f["timestamp"]
-        for ag in f["agents"]:
-            by_agent.setdefault(ag.agent_id, []).append((t, ag.x, f["ego_visible"][ag.agent_id], ag.class_id))
+    # A hidden target is not necessarily received. Highlight only
+    # successful, current-frame recoveries under the reported tight link.
+    study = evaluate_v2i_policy(sim, "uncertainty_selective_v2i",
+                                ChannelProfile(bandwidth_kbps=2.), record_recoveries=True)
+    recovered = set(study["recoveries"])
+    by_agent = {}
+    for step, frame in enumerate(timeline):
+        for ag in frame["agents"]:
+            by_agent.setdefault(ag.agent_id, []).append(
+                (frame["timestamp"], ag.x, ag.class_id, (step, ag.agent_id) in recovered)
+            )
 
-    labeled_vis = labeled_occ = labeled_vru = False
-    for aid, pts in sorted(by_agent.items()):
-        cls_id = pts[0][3]
+    labels = set()
+    for pts in by_agent.values():
+        vru = pts[0][2] in (0, 1)
         ts = np.array([p[0] for p in pts])
         xs = np.array([p[1] for p in pts])
-        vis = np.array([p[2] for p in pts], dtype=bool)
-        if cls_id in (0, 1):
-            ax.scatter(
-                ts[~vis], xs[~vis], color=COLORS["red"], marker="x", s=34, zorder=6,
-                label="Occluded VRU (Recovered by V2I)" if not labeled_vru else None,
-            )
-            labeled_vru = True
-            continue
-        ax.plot(ts, xs, color="#9CA3AF", linewidth=1.2, alpha=0.75,
-                label="Ego-Visible Vehicle Trajectories" if not labeled_vis else None, zorder=2)
-        labeled_vis = True
-        if (~vis).any():
-            ax.scatter(
-                ts[~vis], xs[~vis], color=COLORS["orange"], s=14, alpha=0.85, zorder=3,
-                label="Ego-Occluded Vehicle States (RSU-Filled)" if not labeled_occ else None,
-            )
-            labeled_occ = True
+        mask = np.array([p[3] for p in pts])
+        if not vru:
+            ax.plot(ts, xs, color="#9CA3AF", linewidth=1.2, alpha=0.75, zorder=2,
+                    label="Simulated vehicle paths" if "paths" not in labels else None)
+            labels.add("paths")
+        if mask.any():
+            label = "VRU recovered by V2I" if vru else "Vehicle recovered by V2I"
+            ax.scatter(ts[mask], xs[mask], color=COLORS["red" if vru else "orange"],
+                       marker="x" if vru else "o", s=34 if vru else 14, zorder=6,
+                       label=label if label not in labels else None)
+            labels.add(label)
 
     ax.set_xlabel("Time $t$ (s)")
     ax.set_ylabel("Corridor Longitudinal Position $x$ (m)")
-    ax.set_title("Time–Space Traffic Diagram: Signalized Queue Shockwave & V2I Blind-Spot Recovery")
+    ax.set_title("Time–Space Traffic Diagram: Queue Wave & Selective V2I Recovery (2 KB/s, 50 ms, 5% loss)")
     ax.set_xlim(0, cfg["duration_s"])
     ax.set_ylim(0, 165)
     ax.legend(loc="lower right", fontsize=8.2, ncol=2)
@@ -521,6 +526,10 @@ def _plot_fig4(sim: dict[str, Any], fig_dir: Path) -> dict[str, str]:
 
 
 def run_all(output_dir: Path, *, tracks_jsonl: Path | None = None, seeds: tuple[int, ...] = (19, 31, 47, 73, 101)) -> dict[str, Any]:
+    if not seeds or len(set(seeds)) != len(seeds):
+        raise ValueError("Supply at least one seed and avoid repeated seeds")
+    if tracks_jsonl is not None and not tracks_jsonl.is_file():
+        raise FileNotFoundError(tracks_jsonl)
     _setup_style()
     output_dir = Path(output_dir).resolve()
     fig_dir = output_dir / "figures"
@@ -561,7 +570,10 @@ def run_all(output_dir: Path, *, tracks_jsonl: Path | None = None, seeds: tuple[
         real_tracks_traffic = project_tracks_jsonl_to_traffic_state(tracks_jsonl)
 
     payload = {
-        "protocol": "drivesense-its-cooperative-benchmark-v2",
+        "protocol": "drivesense-its-cooperative-benchmark-v3",
+        "bandwidth_unit": "decimal KB/s",
+        "interval": "95% Student t half-width across seeds, null for one seed",
+        "recovery_figure_seed": seeds[0],
         "seeds": list(seeds),
         "exp_s1_traffic_flow": exp1,
         "exp_s2_v2i_bandwidth_sweep": bw_rows,

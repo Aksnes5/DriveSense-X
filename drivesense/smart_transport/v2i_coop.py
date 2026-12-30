@@ -12,7 +12,7 @@ Implements:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from math import atan2, hypot, isfinite, pi
+from math import atan2, floor, hypot, isfinite, pi
 from typing import Any
 
 import numpy as np
@@ -24,6 +24,13 @@ from .traffic_flow import TrajectorySample, edie_traffic_state, summarize_percep
 COMPACT_STATE_BYTES = 48       # id, class, (x, y, vx, vy), compact 2x2 cov (ETSI CPM-like)
 REID_EMBEDDING_BYTES = 512     # 256-d fp16 appearance descriptor for cross-camera disambiguation
 FULL_PACKET_BYTES = COMPACT_STATE_BYTES + REID_EMBEDDING_BYTES
+
+
+def _check_clock(dt: float, duration: float) -> None:
+    if not isfinite(dt) or not isfinite(duration) or dt <= 0 or duration < dt:
+        raise ValueError("A positive finite simulation step and duration are required")
+    if abs(round(duration / dt) * dt - duration) > 1e-9:
+        raise ValueError("Duration must be a whole number of frames")
 
 
 @dataclass(frozen=True)
@@ -43,6 +50,9 @@ class CorridorSceneConfig:
     ego_range_m: float = 85.0
     seed: int = 19
 
+    def __post_init__(self):
+        _check_clock(self.dt_s, self.duration_s)
+
 
 @dataclass(frozen=True)
 class ChannelProfile:
@@ -52,6 +62,15 @@ class ChannelProfile:
     latency_ms: float = 50.0         # one-way RSU -> ego delivery latency
     packet_drop_rate: float = 0.05   # independent packet drop probability
     compensate_latency: bool = True  # whether receiver propagates delayed RSU state & covariance
+
+
+    def __post_init__(self):
+        if not isfinite(self.bandwidth_kbps) or self.bandwidth_kbps < 0:
+            raise ValueError("Bandwidth must be finite and nonnegative (decimal KB/s)")
+        if not isfinite(self.latency_ms) or self.latency_ms < 0:
+            raise ValueError("Latency must be finite and nonnegative")
+        if not 0 <= self.packet_drop_rate <= 1:
+            raise ValueError("Packet loss probability must be in [0, 1]")
 
 
 @dataclass(frozen=True)
@@ -176,25 +195,32 @@ def covariance_intersection_2d(
 
     Guarantees consistent covariance even when ego and RSU share correlated process noise.
     """
-    inv_a = np.linalg.inv(np.asarray(cov_a, dtype=np.float64))
-    inv_b = np.linalg.inv(np.asarray(cov_b, dtype=np.float64))
-    ma = np.asarray(mean_a, dtype=np.float64)
-    mb = np.asarray(mean_b, dtype=np.float64)
+    ma, mb = np.asarray(mean_a, dtype=float), np.asarray(mean_b, dtype=float)
+    ca, cb = np.asarray(cov_a, dtype=float), np.asarray(cov_b, dtype=float)
+    for m, c in ((ma, ca), (mb, cb)):
+        if m.shape != (2,) or not np.isfinite(m).all():
+            raise ValueError("Expected a finite 2D mean")
+        if c.shape != (2, 2) or not np.isfinite(c).all() or abs(c[0, 1] - c[1, 0]) > 1e-12:
+            raise ValueError("Expected a finite symmetric 2x2 covariance")
+        if c[0, 0] <= 0 or c[1, 1] <= 0 or c[0, 0] * c[1, 1] <= c[0, 1] * c[1, 0]:
+            raise ValueError("Covariance must be positive definite")
 
-    best_w = 0.5
-    best_det = float("inf")
-    best_cov = None
-    best_inv = None
-    for w in np.linspace(0.0, 1.0, 21):
-        info = w * inv_a + (1.0 - w) * inv_b
-        cov = np.linalg.inv(info)
-        det = float(np.linalg.det(cov))
-        if det < best_det:
-            best_det = det
-            best_w = float(w)
-            best_cov = cov
-            best_inv = info
-    assert best_cov is not None and best_inv is not None
+    # For isotropic inputs the minimum is at the smaller-variance
+    # endpoint. This is the common case in the corridor simulator.
+    if all(c[0, 1] == c[1, 0] == 0 and c[0, 0] == c[1, 1] for c in (ca, cb)):
+        if ca[0, 0] < cb[0, 0]:
+            return ma.copy(), ca.copy(), 1.
+        return mb.copy(), cb.copy(), 0.
+
+    # Maximizing det(information) over the original grid avoids twenty
+    # unnecessary inversions per measurement.
+    inv_a, inv_b = np.linalg.inv(ca), np.linalg.inv(cb)
+    weights = np.linspace(0., 1., 21)
+    w = weights[:, None, None]
+    info = w * inv_a + (1 - w) * inv_b
+    index = np.argmax(np.linalg.slogdet(info)[1])
+    best_w = float(weights[index])
+    best_cov = np.linalg.inv(info[index])
     fused_mean = best_cov @ (best_w * (inv_a @ ma) + (1.0 - best_w) * (inv_b @ mb))
     return fused_mean, best_cov, best_w
 
@@ -243,7 +269,7 @@ def simulate_signalized_corridor(config: CorridorSceneConfig = CorridorSceneConf
 
     timeline: list[dict[str, Any]] = []
     for step in range(steps):
-        t = round(step * config.dt_s, 4)
+        t = step * config.dt_s
         is_red = t < config.red_duration_s
 
         # Snapshot current positions before stepping physics
@@ -327,18 +353,33 @@ def evaluate_v2i_policy(
     policy: str,
     channel: ChannelProfile = ChannelProfile(),
     *,
-    seed: int = 19,
+    seed: int | None = None,
+    record_recoveries: bool = False,
 ) -> dict[str, Any]:
     """Evaluate a V2I communication & fusion policy on a simulated signalized urban corridor."""
     if policy not in ("ego_only", "full_rsu_broadcast", "random_rsu_subset", "uncertainty_selective_v2i"):
         raise ValueError(f"Unknown V2I policy: {policy!r}")
 
-    rng = np.random.default_rng(seed)
     cfg = simulation["config"]
+    # Policies within one scene share the same draws, while independent
+    # scene seeds also vary observation noise and packet loss.
+    if seed is None:
+        seed = cfg.get("seed", 19)
+    rng = np.random.default_rng(seed)
+    recoveries = []
     timeline = simulation["timeline"]
     dt = float(cfg["dt_s"])
-    latency_s = max(0.0, float(channel.latency_ms) / 1000.0)
-    frame_byte_budget = int(round(channel.bandwidth_kbps * 1000.0 * dt))
+    t_end = float(cfg["duration_s"])
+    _check_clock(dt, t_end)
+    if len(timeline) != round(t_end / dt) or any(
+        not isfinite(f["timestamp"]) or abs(f["timestamp"] - i * dt) > 1e-9
+        for i, f in enumerate(timeline)
+    ):
+        raise ValueError("Timeline must match the simulation clock, starting at t=0")
+    latency_s = channel.latency_ms / 1000.
+    frame_byte_budget = floor(channel.bandwidth_kbps * 1000.0 * dt + 1e-10)
+    # Discrete measurements are available only at or before send time.
+    lag_steps = int(np.ceil(latency_s / dt - 1e-12))
 
     total_gt_objs = 0
     total_detected = 0
@@ -369,7 +410,8 @@ def evaluate_v2i_policy(
             meas_pos = np.array([ag.x, ag.y]) + rng.normal(0.0, sigma, size=2)
             meas_vel = np.array([ag.vx, ag.vy]) + rng.normal(0.0, 0.25, size=2)
             rsu_map[ag.agent_id] = {
-                "agent": ag,
+                "id": ag.agent_id,
+                "class_id": ag.class_id,
                 "pos": meas_pos,
                 "vel": meas_vel,
                 "cov": np.eye(2) * (sigma ** 2),
@@ -397,21 +439,17 @@ def evaluate_v2i_policy(
 
         # 2. RSU packet selection at exact send time (t - latency_s) using continuous sub-frame lag
         rsu_received: dict[int, tuple[np.ndarray, np.ndarray]] = {}
-        t_send = t - latency_s
-        if policy != "ego_only" and t_send >= 0.0 and frame_byte_budget > 0:
-            send_idx = min(len(timeline) - 1, max(0, int(np.floor(t_send / dt + 1e-9))))
-            sub_lag_s = max(0.0, t - float(timeline[send_idx]["timestamp"]))
+        send_idx = step_idx - lag_steps
+        if policy != "ego_only" and send_idx >= 0 and frame_byte_budget > 0:
             src_frame = timeline[send_idx]
             src_ego: AgentSnapshot = src_frame["ego"]
-            # Evaluate the true delayed state at exact t_send = t - latency_s
-            back_shift_s = max(0.0, float(src_frame["timestamp"]) - t_send)
             candidates = list(rsu_history[send_idx].values())
             bytes_used = 0
             selected: list[tuple[dict[str, Any], int]] = []
 
             if policy == "full_rsu_broadcast":
                 # Broadcast full state + ReID embedding for every object in ID order until channel saturates
-                candidates.sort(key=lambda item: item["agent"].agent_id)
+                candidates.sort(key=lambda item: item["id"])
                 for item in candidates:
                     if bytes_used + FULL_PACKET_BYTES <= frame_byte_budget:
                         selected.append((item, FULL_PACKET_BYTES))
@@ -428,9 +466,11 @@ def evaluate_v2i_policy(
                 # DriveSense-X V2I: rank by causal safety + occlusion information gain; compact packets by default
                 scored = []
                 for item in candidates:
-                    ag = item["agent"]
-                    ttc, _ = compute_ttc((src_ego.x, src_ego.y), (src_ego.vx, src_ego.vy), (ag.x, ag.y), (ag.vx, ag.vy))
-                    is_vru = ag.class_id in (0, 1)
+                    # The occlusion flag and object identity are assumed
+                    # known in this simulation. Target kinematics are noisy.
+                    ttc, _ = compute_ttc((src_ego.x, src_ego.y), (src_ego.vx, src_ego.vy),
+                                         item["pos"], item["vel"])
+                    is_vru = item["class_id"] in (0, 1)
                     ttc_urg = max(0.0, 1.0 - ttc / 6.0) if isfinite(ttc) else 0.0
                     unc = float(np.sqrt(np.trace(item["cov"])))
                     utility = (
@@ -440,7 +480,7 @@ def evaluate_v2i_policy(
                         + 0.5 * unc
                     )
                     pkt_bytes = COMPACT_STATE_BYTES
-                    scored.append((utility, ag.agent_id, item, pkt_bytes))
+                    scored.append((utility, item["id"], item, pkt_bytes))
                 scored.sort(key=lambda row: (-row[0], row[1]))
                 for _, _, item, pkt_bytes in scored:
                     if bytes_used + pkt_bytes <= frame_byte_budget:
@@ -450,19 +490,17 @@ def evaluate_v2i_policy(
             total_bytes_sent += bytes_used
             # Paired Common-Random-Numbers (CRN) wireless packet-drop channel & latency compensation
             for item, _ in selected:
-                if drop_draws[step_idx].get(item["agent"].agent_id, 1.0) < channel.packet_drop_rate:
+                if drop_draws[send_idx].get(item["id"], 1.0) < channel.packet_drop_rate:
                     continue
-                # True measurement at exact send time t_send = t - latency_s
-                delta_from_frame = t_send - float(src_frame["timestamp"])
-                pos = item["pos"].copy() + np.array([item["agent"].vx, item["agent"].vy]) * delta_from_frame
-                cov = item["cov"].copy()
-                if channel.compensate_latency and latency_s > 0.0:
-                    pos = pos + item["vel"] * latency_s
-                    cov = cov + np.eye(2) * ((0.35 * latency_s) ** 2 + (0.5 * 1.5 * latency_s ** 2) ** 2)
-                elif not channel.compensate_latency and latency_s > 0.0:
-                    # Naive receiver ignores transmission delay (uses stale position at t_send)
-                    pass
-                rsu_received[item["agent"].agent_id] = (pos, cov)
+                # Use measured velocity for both the sub-frame interval
+                # before transmission and optional receiver compensation.
+                age = lag_steps * dt
+                horizon = age if channel.compensate_latency else max(0., age - latency_s)
+                pos = item["pos"] + item["vel"] * horizon
+                cov = item["cov"] + np.eye(2) * (
+                    (0.35 * horizon) ** 2 + (0.5 * 1.5 * horizon ** 2) ** 2
+                )
+                rsu_received[item["id"]] = (pos, cov)
 
         # 3. Fuse Ego + RSU via Covariance Intersection & score safety + traffic flow
         for ag in agents:
@@ -494,6 +532,8 @@ def evaluate_v2i_policy(
                 total_detected += 1
                 if ego_occ:
                     total_occ_detected += 1
+                    if record_recoveries:
+                        recoveries.append((step_idx, ag.agent_id))
                     if is_vru:
                         total_occ_vru_detected += 1
                 err = float(np.linalg.norm(fused_pos - gt_pos))
@@ -518,7 +558,6 @@ def evaluate_v2i_policy(
                 ))
 
     safety = evaluate_vru_conflicts(conflict_events, critical_ttc_s=3.5)
-    t_end = float(cfg["duration_s"])
     gt_edie = edie_traffic_state(gt_samples, x_min_m=20.0, x_max_m=140.0, t_min_s=0.0, t_max_s=t_end)
     obs_edie = edie_traffic_state(obs_samples, x_min_m=20.0, x_max_m=140.0, t_min_s=0.0, t_max_s=t_end)
     bias = summarize_perception_bias(gt_edie, obs_edie)
@@ -546,6 +585,7 @@ def evaluate_v2i_policy(
         safety_utility_per_kb=float(util_per_kb),
     )
     return {
+        **({"recoveries": recoveries} if record_recoveries else {}),
         "summary": summary.to_dict(),
         "safety_details": safety,
         "gt_edie": asdict(gt_edie),

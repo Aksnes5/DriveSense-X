@@ -11,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 from scripts.smart_transport.passage_endurance import PROFILES
 from scripts.smart_transport.signal_study import SCENARIOS
@@ -56,6 +57,21 @@ def rebuild(evidence, output, workers, simulate, dry_run):
         raise FileExistsError("Choose an unused output directory")
     if not simulate and not dry_run and not (evidence / "check-overload" / "replay.json").is_file():
         raise FileNotFoundError("Point --evidence at the directory containing check-overload")
+    if dry_run:
+        _build(evidence, output, workers, simulate, dry_run, root)
+        return
+    # Publish only after the reports, sensitivity checks and bundled
+    # assets all succeed. Preserve resumable evidence on failure.
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent, prefix=".lab-") as tmp:
+        stage = Path(tmp) / "release"
+        _build(evidence, stage, workers, simulate, dry_run, root)
+        if output.exists():
+            raise FileExistsError("Output appeared during build")
+        stage.rename(output)
+
+
+def _build(evidence, output, workers, simulate, dry_run, root):
     env = dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
     for name, *args in commands(evidence, output, workers, simulate):
         cmd = [sys.executable, "-m", "scripts.smart_transport."+name, *args]
@@ -64,7 +80,6 @@ def rebuild(evidence, output, workers, simulate, dry_run):
             subprocess.run(cmd, cwd=root, env=env, check=True)
     if dry_run:
         return
-    shutil.copyfile(evidence / "fixed-timing-control" / "TIMING.md", output / "timing.md")
     for source, target in [
         ("PASSAGE_PROTOCOL.md", "PASSAGE_PROTOCOL.md"),
         ("PASSAGE_ENDURANCE_PLAN.md", "PASSAGE_ENDURANCE_PLAN.md"),

@@ -16,8 +16,9 @@ V2I perception quality levels.
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import asdict, dataclass
-from math import isfinite
+from math import ceil, isfinite
 from typing import Any, Callable
 
 import numpy as np
@@ -40,6 +41,21 @@ class IntersectionConfig:
     vru_crossing_time_s: float = 9.0
     vru_occlusion_fraction: float = 0.35    # fraction of VRUs occluded from onboard-only sensor
     seed: int = 19
+
+    def __post_init__(self):
+        positive = (self.duration_s, self.dt_s, self.saturation_flow_vps, self.yellow_s,
+                    self.base_all_red_s, self.min_green_s, self.max_green_s, self.fixed_green_s,
+                    self.vru_crossing_time_s)
+        if not all(isfinite(x) and x > 0 for x in positive):
+            raise ValueError("Signal durations and saturation rate must be finite and positive")
+        first_allowed = ceil(self.min_green_s / self.dt_s - 1e-10) * self.dt_s
+        if first_allowed > self.max_green_s + 1e-9:
+            raise ValueError("No whole number of ticks meets both green bounds")
+        if (self.max_green_s < self.min_green_s or self.dt_s > self.max_green_s
+                or not all(isfinite(x) and x >= 0 for x in
+                           (self.max_all_red_extension_s, self.vru_arrival_rate_ps))
+                or not 0 <= self.vru_occlusion_fraction <= 1):
+            raise ValueError("Invalid green limits, extension or VRU parameters")
 
 
 @dataclass(frozen=True)
@@ -109,10 +125,11 @@ def _generate_intersection_demand(cfg: IntersectionConfig) -> dict[str, Any]:
 def _green_end_reason(controller, cfg, elapsed, current, opposing, account_switch_loss):
     """Choose a reason at the end of a green tick, using only observed counts."""
     if controller == "fixed_time":
-        return "fixed" if elapsed >= cfg.fixed_green_s else None
-    if elapsed >= cfg.max_green_s:
+        return "fixed" if elapsed + 1e-9 >= cfg.fixed_green_s else None
+    # A green cannot be extended by a partial simulation tick.
+    if elapsed + cfg.dt_s > cfg.max_green_s + 1e-9:
         return "limit"
-    if elapsed < cfg.min_green_s:
+    if elapsed + 1e-9 < cfg.min_green_s:
         return None
     if current < 0.8 and opposing >= 2.0:
         return "empty"
@@ -176,15 +193,19 @@ def simulate_signal_control(
     dem = demand if demand is not None else _generate_intersection_demand(cfg)
     rng = np.random.default_rng(cfg.seed + 313)
     n_steps = dem["n_steps"]
-    if not isinstance(n_steps, (int, np.integer)) or n_steps <= 0:
+    if isinstance(n_steps, bool) or not isinstance(n_steps, (int, np.integer)) or n_steps <= 0:
         raise ValueError("Nonempty demand required")
     arr_ns = _validate_arrivals(dem["arrivals_ns"], n_steps)
     arr_ew = _validate_arrivals(dem["arrivals_ew"], n_steps)
     vrus = dem["vru_events"]
+    for v in vrus:
+        if (v["conflicting_phase"] not in ("NS", "EW") or not isfinite(v["start_s"])
+                or not isfinite(v["end_s"]) or v["start_s"] >= v["end_s"]):
+            raise ValueError("A crossing requires a valid phase and finite increasing times")
 
     # Track individual vehicle arrival times for exact delay accounting
-    q_ns: list[float] = []
-    q_ew: list[float] = []
+    q_ns: deque[float] = deque()
+    q_ew: deque[float] = deque()
     delays_served: list[float] = []
     queue_totals: list[int] = []
     ns_trace: list[int] = []
@@ -195,7 +216,7 @@ def simulate_signal_control(
 
     active_phase = "NS"        # "NS" or "EW"
     state = "GREEN"            # "GREEN", "YELLOW", "ALL_RED"
-    state_elapsed = 0.0
+    state_ticks = 0
     all_red_ext_used = 0.0
     next_phase = "EW"
     phase_switches = 0
@@ -232,6 +253,7 @@ def simulate_signal_control(
         if step >= n_steps and not q_ns and not q_ew:
             break
         t = step * cfg.dt_s
+        state_elapsed = state_ticks * cfg.dt_s
         if step < n_steps:
             q_ns.extend([t] * int(arr_ns[step]))
             q_ew.extend([t] * int(arr_ew[step]))
@@ -254,57 +276,62 @@ def simulate_signal_control(
         # Discharge queued vehicles during active GREEN
         if state == "GREEN":
             # Check real safety ground-truth: if conflicting VRU is inside box right after green release
-            if state_elapsed < 2.0:
+            if state_ticks == 0:
                 for v in _active_vrus_for_phase(t, active_phase):
                     # VRU entered before green turned on and was still clearing the crosswalk
-                    if v["start_s"] < t - state_elapsed:
+                    if v["start_s"] < t:
                         vru_violated.add(v["vru_id"])
 
             discharge_carry += cfg.saturation_flow_vps * cfg.dt_s
-            n_discharge = int(discharge_carry)
-            discharge_carry -= n_discharge
+            # Ten 0.1-vehicle increments can sum to 0.9999999999999999.
+            n_discharge = int(discharge_carry + 1e-12)
+            discharge_carry = max(0., discharge_carry - n_discharge)
             q_cur = q_ns if active_phase == "NS" else q_ew
             for _ in range(min(n_discharge, len(q_cur))):
-                arr_t = q_cur.pop(0)
+                arr_t = q_cur.popleft()
                 delays_served.append(t - arr_t)
 
             cur_q, opp_q = (obs_ns, obs_ew) if active_phase == "NS" else (obs_ew, obs_ns)
-            reason = _green_end_reason(controller, cfg, state_elapsed + cfg.dt_s, cur_q, opp_q,
+            reason = _green_end_reason(controller, cfg, (state_ticks + 1) * cfg.dt_s, cur_q, opp_q,
                                        account_switch_loss)
             if reason:
                 green_ends.append({"step": step, "phase": active_phase, "reason": reason,
                                    "current": float(cur_q), "opposing": float(opp_q)})
                 state = "YELLOW"
-                state_elapsed = 0.0
+                state_ticks = 0
                 next_phase = "EW" if active_phase == "NS" else "NS"
                 discharge_carry = 0.0
             else:
-                state_elapsed += cfg.dt_s
+                state_ticks += 1
 
         elif state == "YELLOW":
-            state_elapsed += cfg.dt_s
-            if state_elapsed >= cfg.yellow_s:
+            state_ticks += 1
+            if state_ticks * cfg.dt_s + 1e-9 >= cfg.yellow_s:
                 state = "ALL_RED"
-                state_elapsed = 0.0
+                state_ticks = 0
                 all_red_ext_used = 0.0
 
         elif state == "ALL_RED":
-            state_elapsed += cfg.dt_s
-            if state_elapsed >= cfg.base_all_red_s:
-                # Safety-Aware controller checks perceived VRU conflict probability before releasing green!
-                hold_for_safety = False
-                if controller == "safety_aware_max_pressure":
-                    p_coll = _perceived_vru_risk(t, next_phase)
-                    if p_coll >= 0.25 and all_red_ext_used < cfg.max_all_red_extension_s:
-                        hold_for_safety = True
-                        if all_red_ext_used == 0.0:
-                            safety_extensions += 1
-                        all_red_ext_used += cfg.dt_s
-                        total_ext_s += cfg.dt_s
+            # Charge only extra all-red ticks actually simulated. A hold
+            # requested at the horizon does not add unobserved waiting time.
+            if state_elapsed + 1e-9 >= cfg.base_all_red_s:
+                if all_red_ext_used == 0:
+                    safety_extensions += 1
+                all_red_ext_used += cfg.dt_s
+                total_ext_s += cfg.dt_s
+            state_ticks += 1
+            if state_ticks * cfg.dt_s + 1e-9 >= cfg.base_all_red_s:
+                # The next green would start at the END of this tick. Sample
+                # the simulated crossing state at that boundary, not one tick early.
+                hold_for_safety = (
+                    controller == "safety_aware_max_pressure"
+                    and all_red_ext_used + cfg.dt_s <= cfg.max_all_red_extension_s + 1e-9
+                    and _perceived_vru_risk((step+1) * cfg.dt_s, next_phase) >= 0.25
+                )
                 if not hold_for_safety:
                     active_phase = next_phase
                     state = "GREEN"
-                    state_elapsed = 0.0
+                    state_ticks = 0
                     phase_switches += 1
 
         queue_totals.append(len(q_ns) + len(q_ew))
@@ -324,12 +351,12 @@ def simulate_signal_control(
         mean_delay_s_per_veh=round(float(np.mean(all_delays)) if all_delays else 0.0, 3),
         p95_queue_veh=round(float(np.percentile(queue_totals, 95)) if queue_totals else 0.0, 2),
         max_queue_veh=int(max(queue_totals)) if queue_totals else 0,
-        throughput_vph=round(served * 3600.0 / max(t_end, 1.0), 1),
+        throughput_vph=round(served * 3600.0 / t_end, 1),
         total_vru_crossings=len(vrus),
         vru_clearance_violations=len(vru_violated),
         vru_violation_rate=round(len(vru_violated) / max(1, len(vrus)), 4),
         safety_extensions_triggered=safety_extensions,
-        total_extension_seconds=round(total_ext_s, 1),
+        total_extension_seconds=round(total_ext_s, 9),
         phase_switches=phase_switches,
     )
     return {

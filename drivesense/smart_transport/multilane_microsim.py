@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
-from math import sqrt
+from math import ceil, isfinite, sqrt
 from typing import Any
 
 import numpy as np
@@ -58,7 +58,14 @@ def benchmark_cacc_string_stability(
     Measures per-vehicle speed-perturbation L2 norm ratio Gamma_i = ||dv_i||_2 / ||dv_0||_2
     and minimum inter-vehicle gap. String stability requires Gamma_i <= 1.0 monotonically!
     """
+    if not isinstance(n_vehicles, int) or n_vehicles < 2:
+        raise ValueError("A leader and at least one follower are required")
+    if not 0 < dt_s <= .12 or not isfinite(duration_s) or duration_s <= 0:
+        raise ValueError("Use a finite duration and a step no larger than the shortest actuator time constant (0.12 s)")
     n_steps = int(round(duration_s / dt_s))
+    if abs(duration_s - n_steps * dt_s) > 1e-8:
+        raise ValueError("Duration must be a whole number of steps")
+    mid = (n_vehicles - 1) // 2
     v_nom = 22.0
     veh_len = 4.5
     modes = ("human_idm_delayed", "radar_acc_only", "v2v_cacc_feedforward")
@@ -68,19 +75,31 @@ def benchmark_cacc_string_stability(
     for mode in modes:
         if mode == "human_idm_delayed":
             h_gap_s = 1.35
-            delay_steps = int(round(0.65 / dt_s))  # 650 ms human reaction delay
+            delay_s = 0.65  # 650 ms human reaction delay
             s0 = 2.5
         elif mode == "radar_acc_only":
             h_gap_s = 1.15
-            delay_steps = int(round(0.25 / dt_s))  # 250 ms radar filter + actuator lag
+            delay_s = 0.25  # 250 ms radar filter + actuator lag
             s0 = 2.0
         else:
             h_gap_s = 0.65                         # tight cooperative platoon headway!
-            delay_steps = int(round(0.05 / dt_s))  # 50 ms 5.9 GHz V2V CAM latency
+            delay_s = 0.05  # 50 ms 5.9 GHz V2V CAM latency
             s0 = 2.0
 
+        delay_steps = ceil(delay_s / dt_s)
+        fraction = delay_steps - delay_s / dt_s
+
+        def delayed(history):
+            # Linear interpolation preserves e.g. 50 ms latency with 100 ms steps.
+            return history[0] + fraction * (history[1] - history[0])
+
+        idm_p = IDMParams(v0_mps=25.0, time_headway_s=h_gap_s, min_gap_m=s0,
+                          max_accel_mps2=1.9, comfort_decel_mps2=2.2)
         # Equilibrium initial spacing along x-axis (veh 0 is leader at front)
         init_gap = s0 + h_gap_s * v_nom
+        if mode == "human_idm_delayed":
+            # Solve IDM acceleration = 0 at the cruise speed, including free-road drag.
+            init_gap /= sqrt(1 - (v_nom / idm_p.v0_mps) ** idm_p.delta_exp)
         x = np.array([(n_vehicles - 1 - i) * (init_gap + veh_len) for i in range(n_vehicles)], dtype=np.float64)
         v = np.full(n_vehicles, v_nom, dtype=np.float64)
         a = np.zeros(n_vehicles, dtype=np.float64)
@@ -92,7 +111,6 @@ def benchmark_cacc_string_stability(
 
         v_log = np.zeros((n_steps, n_vehicles), dtype=np.float64)
         min_gap_seen = float("inf")
-        idm_p = IDMParams(v0_mps=25.0, time_headway_s=h_gap_s, min_gap_m=s0, max_accel_mps2=1.9, comfort_decel_mps2=2.2)
 
         for k in range(n_steps):
             t = k * dt_s
@@ -111,12 +129,13 @@ def benchmark_cacc_string_stability(
 
             for i in range(1, n_vehicles):
                 # Perceived preceding vehicle state delayed by sensor/human/V2V lag
-                x_lead_d = hist_x[i - 1][0]
-                v_lead_d = hist_v[i - 1][0]
-                a_lead_d = hist_a[i - 1][0]
+                x_lead_d = delayed(hist_x[i - 1])
+                v_lead_d = delayed(hist_v[i - 1])
+                a_lead_d = delayed(hist_a[i - 1])
                 gap_true = x[i - 1] - x[i] - veh_len
                 min_gap_seen = min(min_gap_seen, float(gap_true))
-                gap_perc = x_lead_d - x[i] - veh_len
+                # Both ends of a delayed range measurement share a timestamp.
+                gap_perc = x_lead_d - delayed(hist_x[i]) - veh_len
 
                 if mode == "human_idm_delayed":
                     # Human driver uses delayed lead speed & gap
@@ -151,13 +170,16 @@ def benchmark_cacc_string_stability(
 
         # String-stability L2 & peak speed-drop amplification ratios across platoon indices 0..N-1
         dv = v_nom - v_log
-        lead_l2 = max(float(np.linalg.norm(dv[:, 0])), 1e-6)
+        min_gap_seen = min(min_gap_seen, float(np.min(x[:-1] - x[1:] - veh_len)))
+        lead_l2 = float(np.linalg.norm(dv[:, 0]))
+        if lead_l2 == 0:
+            raise ValueError("Duration must include samples after the leader begins braking")
         l2_gains = [round(float(np.linalg.norm(dv[:, i]) / lead_l2), 4) for i in range(n_vehicles)]
         min_speeds = [round(float(np.min(v_log[:, i])), 2) for i in range(n_vehicles)]
         max_gain = max(l2_gains[1:])
         tail_gain = l2_gains[-1]
-        # Theoretical lane capacity at steady speed v_nom: 3600 / (h_gap + (s0 + L) / v_nom)
-        steady_cap_vph = 3600.0 / (h_gap_s + (s0 + veh_len) / v_nom)
+        # Theoretical lane capacity at steady speed v_nom: use actual equilibrium spacing
+        steady_cap_vph = 3600.0 * v_nom / (init_gap + veh_len)
 
         results.append({
             "controller": mode,
@@ -172,13 +194,13 @@ def benchmark_cacc_string_stability(
         traces[mode] = {
             "t_s": [round(k * dt_s, 2) for k in range(0, n_steps, 4)],
             "v_leader": [round(float(v_log[k, 0]), 2) for k in range(0, n_steps, 4)],
-            "v_mid_veh5": [round(float(v_log[k, 5]), 2) for k in range(0, n_steps, 4)],
-            "v_tail_veh11": [round(float(v_log[k, -1]), 2) for k in range(0, n_steps, 4)],
+            f"v_mid_veh{mid}": [round(float(v_log[k, mid]), 2) for k in range(0, n_steps, 4)],
+            f"v_tail_veh{n_vehicles - 1}": [round(float(v_log[k, -1]), 2) for k in range(0, n_steps, 4)],
             "l2_gains": l2_gains,
         }
 
     return {
-        "protocol": "drivesense-cacc-string-stability-v1",
+        "protocol": "drivesense-cacc-string-stability-v2",
         "n_vehicles": n_vehicles,
         "summary": results,
         "traces": traces,
@@ -198,6 +220,10 @@ def benchmark_multilane_mobil_bottleneck(
     warnings 250 m upstream; HDVs react within 120 m) and CACC headways when following CAVs.
     """
     dt = 0.25
+    if not seeds or not cav_penetrations or any(not 0 <= p <= 1 for p in cav_penetrations):
+        raise ValueError("Supply seeds and CAV fractions in [0, 1]")
+    if not isfinite(duration_s) or duration_s <= 40 or duration_s % dt:
+        raise ValueError("Duration must extend beyond warm-up in 0.25 s steps")
     n_steps = int(round(duration_s / dt))
     road_len = 800.0
     closure_x = 550.0
@@ -212,6 +238,12 @@ def benchmark_multilane_mobil_bottleneck(
             rng = np.random.default_rng(int(sd))
             # Vehicle list: dicts {id, x, v, a, lane, is_cav, t_enter}
             vehs: list[dict[str, Any]] = []
+            # Keep exogenous attempts and vehicle marks paired, regardless
+            # of which attempts are admitted in each treatment.
+            attempts = rng.random((n_steps, 3)) < (1400.0 / 3600.0) * dt
+            marks = rng.random((n_steps, 3))
+            min_gap = min_clearance = float("inf")
+            constrained_steps = 0
             next_id = 1
             exited = 0
             travel_times: list[float] = []
@@ -222,7 +254,7 @@ def benchmark_multilane_mobil_bottleneck(
                 t = step * dt
                 # Spawn incoming demand across 3 lanes (~4200 veh/h total -> exceeds 2-lane HDV capacity!)
                 for lane in range(3):
-                    if rng.random() < (1400.0 / 3600.0) * dt:
+                    if attempts[step, lane]:
                         lane_xs = [u["x"] for u in vehs if u["lane"] == lane]
                         if not lane_xs or min(lane_xs) > 18.0:
                             vehs.append({
@@ -231,12 +263,12 @@ def benchmark_multilane_mobil_bottleneck(
                                 "v": 19.0,
                                 "a": 0.0,
                                 "lane": lane,
-                                "is_cav": bool(rng.random() < pen),
+                                "is_cav": bool(marks[step, lane] < pen),
                                 "t_enter": t,
                             })
                             next_id += 1
 
-                # Sort by lane & position descending for O(N) neighbor lookup
+                # Keep lane lists ordered from rear to front
                 by_lane: list[list[dict[str, Any]]] = [[], [], []]
                 for u in vehs:
                     by_lane[u["lane"]].append(u)
@@ -246,7 +278,7 @@ def benchmark_multilane_mobil_bottleneck(
                 def _lead_gap_dv(u: dict[str, Any], target_lane: int) -> tuple[float, float]:
                     lst = by_lane[target_lane]
                     for cand in lst:
-                        if cand["x"] > u["x"] + 0.1:
+                        if cand is not u and cand["x"] >= u["x"]:
                             return cand["x"] - u["x"] - veh_len, u["v"] - cand["v"]
                     if target_lane == 2 and u["x"] < closure_x:
                         # Closed lane barrier ahead at closure_x
@@ -257,7 +289,7 @@ def benchmark_multilane_mobil_bottleneck(
                     lst = by_lane[target_lane]
                     lag = None
                     for cand in lst:
-                        if cand["x"] < u["x"] - 0.1:
+                        if cand["x"] < u["x"]:
                             lag = cand
                         else:
                             break
@@ -271,17 +303,10 @@ def benchmark_multilane_mobil_bottleneck(
                         cur_gap, cur_dv = _lead_gap_dv(u, ln)
                         a_cur = idm_accel(u["v"], cur_gap, cur_dv, p_u)
                         # Mandatory merge out of lane 2 when approaching work-zone closure
-                        warn_dist = 260.0 if u["is_cav"] else 120.0
+                        warn_dist = 250.0 if u["is_cav"] else 120.0
                         mandatory = (ln == 2 and u["x"] >= closure_x - warn_dist)
-                        cand_lanes = [1] if ln == 2 else ([0, 1] if ln == 0 else [0])
-                        if ln == 0:
-                            cand_lanes = [1]
-                        elif ln == 1:
-                            cand_lanes = [0]
-
-                        for tgt in cand_lanes:
-                            if tgt == 2 and u["x"] >= closure_x - 280.0:
-                                continue
+                        # Only move into lanes that continue past the closure.
+                        for tgt in ([0] if ln == 1 else [1]):
                             new_gap, new_dv = _lead_gap_dv(u, tgt)
                             if new_gap < (4.0 if u["is_cav"] else 6.0):
                                 continue
@@ -303,17 +328,16 @@ def benchmark_multilane_mobil_bottleneck(
                             politeness = 0.25 if u["is_cav"] else 0.35
                             incentive = (a_new - a_cur) + politeness * (a_lag_new - a_lag_old)
                             if (mandatory and a_new > a_cur - 0.5) or incentive > 0.35:
+                                # Reserve the receiving gap immediately so a second
+                                # vehicle cannot take it during this same step.
+                                by_lane[ln].remove(u)
+                                by_lane[tgt].append(u)
+                                by_lane[tgt].sort(key=lambda car: car["x"])
                                 u["lane"] = tgt
                                 lane_changes += 1
                                 break
 
                 # 2. Longitudinal IDM/CACC kinematics update
-                by_lane = [[], [], []]
-                for u in vehs:
-                    by_lane[u["lane"]].append(u)
-                for ln in range(3):
-                    by_lane[ln].sort(key=lambda u: u["x"])
-
                 next_vehs = []
                 for ln in range(3):
                     lst = by_lane[ln]
@@ -334,14 +358,32 @@ def benchmark_multilane_mobil_bottleneck(
                             a_u = idm_accel(u["v"], 200.0, 0.0, p_u)
                         u["a"] = float(np.clip(a_u, -6.5, p_u.max_accel_mps2))
                         v_n = max(0.0, u["v"] + u["a"] * dt)
-                        u["x"] += 0.5 * (u["v"] + v_n) * dt
+                        u["next_x"] = u["x"] + 0.5 * (u["v"] + v_n) * dt
+                        u["next_v"] = v_n
+
+                    # Apply proposed motions front to back. The bounded IDM
+                    # deceleration alone cannot guarantee non-overlap in a jam.
+                    front_limit = closure_x if ln == 2 else float("inf")
+                    for u in reversed(lst):
+                        x_n = min(u["next_x"], front_limit)
+                        v_n = u["next_v"]
+                        if x_n < u["next_x"]:
+                            constrained_steps += 1
+                            v_n = max(0., 2 * (x_n - u["x"]) / dt - u["v"])
+                            u["a"] = (v_n - u["v"]) / dt
+                        if front_limit != float("inf") and not (ln == 2 and front_limit == closure_x):
+                            min_gap = min(min_gap, front_limit - x_n)
+                        if ln == 2:
+                            min_clearance = min(min_clearance, closure_x - x_n)
+                        front_limit = x_n - veh_len
+                        u["x"] = x_n
                         u["v"] = v_n
                         if t >= 40.0:
                             speed_samples.append(v_n * 3.6)
                         if u["x"] >= road_len:
                             if t >= 40.0:
                                 exited += 1
-                                travel_times.append(t - u["t_enter"])
+                                travel_times.append(t + dt - u["t_enter"])
                         else:
                             next_vehs.append(u)
                 vehs = next_vehs
@@ -352,9 +394,19 @@ def benchmark_multilane_mobil_bottleneck(
                 "mean_speed_kmh": float(np.mean(speed_samples)) if speed_samples else 0.0,
                 "mean_travel_time_s": float(np.mean(travel_times)) if travel_times else 0.0,
                 "lane_changes": float(lane_changes),
+                "attempts": int(attempts.sum()),
+                "min_gap": min_gap,
+                "clearance": min_clearance,
+                "constraints": constrained_steps,
             })
 
+        gap = min(r["min_gap"] for r in per_seed)
+        clearance = min(r["clearance"] for r in per_seed)
         rows.append({
+            "min_net_gap_m": None if not isfinite(gap) else round(gap, 4),
+            "min_barrier_clearance_m": None if not isfinite(clearance) else round(clearance, 4),
+            "attempted_entries_mean": float(np.mean([r["attempts"] for r in per_seed])),
+            "constrained_vehicle_steps_mean": float(np.mean([r["constraints"] for r in per_seed])),
             "cav_penetration": pen,
             "n_seeds": len(seeds),
             "throughput_vph_mean": round(float(np.mean([r["throughput_vph"] for r in per_seed])), 1),
@@ -364,6 +416,6 @@ def benchmark_multilane_mobil_bottleneck(
         })
 
     return {
-        "protocol": "drivesense-multilane-mobil-bottleneck-v1",
+        "protocol": "drivesense-multilane-mobil-bottleneck-v2",
         "rows": rows,
     }

@@ -35,8 +35,9 @@ def _sigmoid(x: float) -> float:
 
 
 def _logit(p: float) -> float:
-    pc = min(max(float(p), 1e-6), 1.0 - 1e-6)
-    return math.log(pc / (1.0 - pc))
+    if not 0 < p < 1:
+        raise ValueError("Probability must be strictly between zero and one")
+    return math.log(p) - math.log1p(-p)
 
 
 def compute_prior_shift_curve(
@@ -52,7 +53,9 @@ def compute_prior_shift_curve(
     standard association thresholds (e.g. ``0.50``), causing widespread false rejections.
     Subtracting ``log(w)`` recovers the true posterior logit analytically with zero retraining.
     """
-    w = max(float(pos_weight), 1e-5)
+    w = float(pos_weight)
+    if not math.isfinite(w) or w <= 0:
+        raise ValueError("A finite positive class weight is required")
     log_w = math.log(w)
     ps = np.linspace(0.02, 0.98, max(5, int(n_points)))
     curve: list[dict[str, float]] = []
@@ -162,9 +165,9 @@ def propagate_bdd_perception_to_corridor_flow(
     human_recall: float,
     vehicle_recall: float,
     small_object_recall: float,
-    full_p95_ms: float,
-    selective_p95_ms: float,
-    no_app_p95_ms: float,
+    full_p95_ms: float | None,
+    selective_p95_ms: float | None,
+    no_app_p95_ms: float | None,
     seed: int = 42,
 ) -> dict[str, Any]:
     """Propagate real RTX A6000 BDD100K detection recall & latency into urban corridor flow and safety.
@@ -174,6 +177,12 @@ def propagate_bdd_perception_to_corridor_flow(
     sensing, how low-confidence ByteTrack cascade reduces Edie density bias, and how
     on-demand visual scheduling reduces braking-distance latency margin at 50 km/h.
     """
+    recalls = (overall_recall, high_conf_recall, human_recall, vehicle_recall, small_object_recall)
+    latencies = (full_p95_ms, selective_p95_ms, no_app_p95_ms)
+    if any(not 0 <= value <= 1 for value in recalls):
+        raise ValueError("Recall must be in [0, 1]")
+    if any(v is not None and (not math.isfinite(v) or v < 0) for v in latencies):
+        raise ValueError("Expected finite nonnegative P95 latency or missing telemetry")
     rng = np.random.default_rng(seed)
     dt = 0.2
     horizon_s = 60.0
@@ -214,16 +223,18 @@ def propagate_bdd_perception_to_corridor_flow(
         max_segment_dt_s=0.35,
     )
 
-    def _subsample_by_recall(recall: float, sub_seed: int) -> dict[str, Any]:
-        sub_rng = np.random.default_rng(sub_seed)
-        r = min(max(float(recall), 0.01), 1.0)
-        # Model correlated per-track + per-frame dropout consistent with real roadside/onboard recall
-        track_vis = {vid + 1: (float(sub_rng.random()) < min(1.0, math.sqrt(r))) for vid in range(n_vehicles)}
-        frame_p = min(1.0, math.sqrt(r))
-        obs = [
-            s for s in gt_samples
-            if track_vis.get(s.track_id, False) and float(sub_rng.random()) < frame_p
-        ]
+    # Common random numbers give the same exogenous visibility to each
+    # scenario. Draw for every sample even if its track is hidden, so masks
+    # remain nested as recall increases.
+    sensor_rng = np.random.default_rng(seed + 1)
+    track_draw = sensor_rng.random(n_vehicles)
+    sample_draw = sensor_rng.random(len(gt_samples))
+
+    def _subsample_by_recall(recall: float) -> dict[str, Any]:
+        r = float(recall)
+        threshold = math.sqrt(r)
+        obs = [s for s, u in zip(gt_samples, sample_draw)
+               if track_draw[s.track_id - 1] < threshold and u < threshold]
         est_edie = edie_traffic_state(
             obs,
             x_min_m=0.0,
@@ -246,20 +257,33 @@ def propagate_bdd_perception_to_corridor_flow(
         }
 
     scenarios = {
-        "high_conf_only_yolo11n": _subsample_by_recall(high_conf_recall, seed + 1),
-        "low_conf_cascade_overall": _subsample_by_recall(overall_recall, seed + 2),
-        "vehicle_class_yolo11n": _subsample_by_recall(vehicle_recall, seed + 3),
-        "human_vru_yolo11n": _subsample_by_recall(human_recall, seed + 4),
-        "small_distant_objects": _subsample_by_recall(small_object_recall, seed + 5),
-        "upgraded_detector_target_85pct": _subsample_by_recall(0.85, seed + 6),
+        "high_conf_only_yolo11n": _subsample_by_recall(high_conf_recall),
+        "low_conf_cascade_overall": _subsample_by_recall(overall_recall),
+        "vehicle_class_yolo11n": _subsample_by_recall(vehicle_recall),
+        "human_vru_yolo11n": _subsample_by_recall(human_recall),
+        "small_distant_objects": _subsample_by_recall(small_object_recall),
+        "upgraded_detector_target_85pct": _subsample_by_recall(0.85),
     }
 
-    # Braking-distance safety margin impact from real A6000 P95 perception latency at 50 km/h (13.89 m/s)
-    urban_speed_mps = 50.0 / 3.6
-    base_reaction_s = 0.25
-    d_full = braking_stopping_distance(urban_speed_mps, reaction_time_s=base_reaction_s + full_p95_ms / 1000.0)
-    d_sel = braking_stopping_distance(urban_speed_mps, reaction_time_s=base_reaction_s + selective_p95_ms / 1000.0)
-    d_iou = braking_stopping_distance(urban_speed_mps, reaction_time_s=base_reaction_s + no_app_p95_ms / 1000.0)
+    # Missing hardware telemetry cannot be replaced by a nominal latency.
+    margin = None
+    if None not in latencies:
+        # Braking-distance safety margin impact from real A6000 P95 perception latency at 50 km/h (13.89 m/s)
+        urban_speed_mps = 50.0 / 3.6
+        base_reaction_s = 0.25
+        d_full = braking_stopping_distance(urban_speed_mps, reaction_time_s=base_reaction_s + full_p95_ms / 1000.0)
+        d_sel = braking_stopping_distance(urban_speed_mps, reaction_time_s=base_reaction_s + selective_p95_ms / 1000.0)
+        d_iou = braking_stopping_distance(urban_speed_mps, reaction_time_s=base_reaction_s + no_app_p95_ms / 1000.0)
+        margin = {
+            "urban_speed_kmh": 50.0,
+            "full_appearance_p95_ms": round(float(full_p95_ms), 2),
+            "selective_p95_ms": round(float(selective_p95_ms), 2),
+            "no_appearance_p95_ms": round(float(no_app_p95_ms), 2),
+            "stopping_dist_full_m": round(float(d_full), 3),
+            "stopping_dist_selective_m": round(float(d_sel), 3),
+            "stopping_dist_no_app_m": round(float(d_iou), 3),
+            "saved_stopping_margin_selective_vs_full_cm": round(float(d_full - d_sel) * 100.0, 1),
+        }
 
     return {
         "corridor_length_m": length_m,
@@ -276,16 +300,9 @@ def propagate_bdd_perception_to_corridor_flow(
             - abs(scenarios["low_conf_cascade_overall"]["density_rel_error_pct"]),
             2,
         ),
-        "latency_braking_margin_50kmh": {
-            "urban_speed_kmh": 50.0,
-            "full_appearance_p95_ms": round(float(full_p95_ms), 2),
-            "selective_p95_ms": round(float(selective_p95_ms), 2),
-            "no_appearance_p95_ms": round(float(no_app_p95_ms), 2),
-            "stopping_dist_full_m": round(float(d_full), 3),
-            "stopping_dist_selective_m": round(float(d_sel), 3),
-            "stopping_dist_no_app_m": round(float(d_iou), 3),
-            "saved_stopping_margin_selective_vs_full_cm": round(float(d_full - d_sel) * 100.0, 1),
-        },
+        "latency_braking_margin_50kmh": margin,
+        "simulation_seed": seed,
+        "interpretation": "Synthetic corridor using measured recalls and paired visibility draws.",
     }
 
 
@@ -299,6 +316,9 @@ def run_bdd_real_evidence_audit(repo_root: str | Path = ".") -> dict[str, Any]:
     raw_arms = json.loads((handoff / "exports/ARMS_28.json").read_text(encoding="utf-8"))
     arms = [_enrich_arm_with_runtime(a, handoff) for a in raw_arms]
     by_name = {a["arm"]: a for a in arms}
+
+    if len(arms) != 28 or len(by_name) != len(arms):
+        raise ValueError("Expected 28 distinct Phase 0B arms")
 
     adj = json.loads((handoff / "audits/e08_scientific_adjudication.json").read_text(encoding="utf-8"))
     det = json.loads((handoff / "audits/e07_bdd_det_ap.json").read_text(encoding="utf-8"))
@@ -326,7 +346,11 @@ def run_bdd_real_evidence_audit(repo_root: str | Path = ".") -> dict[str, Any]:
         ab = paired_ab.get(pair_id, {})
         boot_h = ab.get("HOTA_HUMAN_bootstrap") or {}
         boot_a = ab.get("AssA_HUMAN_bootstrap") or {}
-        sc = sidecars.get(sc_key, {})
+        if sc_key not in sidecars:
+            raise ValueError(f"Missing calibration sidecar: {sc_key}")
+        weight = float(sidecars[sc_key]["positive_weight"])
+        if not math.isfinite(weight) or weight <= 0:
+            raise ValueError(f"Invalid calibration weight: {sc_key}")
         raw_crops = int(r_arm.get("encoded_crops") or 0)
         corr_crops = int(c_arm.get("encoded_crops") or 0)
         crop_red = (1.0 - corr_crops / raw_crops) * 100.0 if raw_crops > 0 else 0.0
@@ -336,8 +360,8 @@ def run_bdd_real_evidence_audit(repo_root: str | Path = ".") -> dict[str, Any]:
                 "label": label,
                 "raw_arm": raw_k,
                 "corrected_arm": corr_k,
-                "pos_weight": round(float(sc.get("positive_weight", 0.0)), 6),
-                "logit_shift": round(-math.log(max(float(sc.get("positive_weight", 1.0)), 1e-6)), 4),
+                "pos_weight": round(weight, 6),
+                "logit_shift": round(-math.log(weight), 4),
                 "raw_human_hota": round(float(r_arm["HUMAN_HOTA"]), 4),
                 "corrected_human_hota": round(float(c_arm["HUMAN_HOTA"]), 4),
                 "delta_human_hota": round(float(c_arm["HUMAN_HOTA"]) - float(r_arm["HUMAN_HOTA"]), 4),
@@ -399,8 +423,8 @@ def run_bdd_real_evidence_audit(repo_root: str | Path = ".") -> dict[str, Any]:
             md = json.loads(mp.read_text(encoding="utf-8"))
             s = md.get("summary") or {}
             oracle_arms[stem] = {
-                "HUMAN_HOTA": round(float(s.get("HOTA_HUMAN") or md["metrics"]["HUMAN"]["HOTA"]), 4),
-                "VEHICLE_HOTA": round(float(s.get("HOTA_VEHICLE") or md["metrics"]["VEHICLE"]["HOTA"]), 4),
+                "HUMAN_HOTA": round(float(s["HOTA_HUMAN"] if s.get("HOTA_HUMAN") is not None else md["metrics"]["HUMAN"]["HOTA"]), 4),
+                "VEHICLE_HOTA": round(float(s["HOTA_VEHICLE"] if s.get("HOTA_VEHICLE") is not None else md["metrics"]["VEHICLE"]["HOTA"]), 4),
                 "DET_WEIGHTED_HOTA": round(float(s.get("HOTA_DETECTION_WEIGHTED") or 0.0), 4),
                 "HUMAN_DetA": round(float(s.get("DetA_HUMAN") or 0.0), 4),
                 "HUMAN_AssA": round(float(s.get("AssA_HUMAN") or 0.0), 4),
@@ -416,7 +440,7 @@ def run_bdd_real_evidence_audit(repo_root: str | Path = ".") -> dict[str, Any]:
     det_car = det["per_class"].get("car", {}).get("all", {})
 
     detector_ceiling = {
-        "frames_audited": int(ca.get("frames_audited", 20030)),
+        "frames_audited": int(ca["frames_audited"]),
         "gt_boxes_total": int(ca_overall["gt_count"]),
         "overall_recall_at_iou": round(float(ca_overall["standard_detector_recall_at_iou"]), 4),
         "high_conf_recall": round(float(ca_overall["high_conf_true_recall"]), 4),
@@ -429,8 +453,8 @@ def run_bdd_real_evidence_audit(repo_root: str | Path = ".") -> dict[str, Any]:
         "bdd_det_map50_95": round(float(det_overall["mAP50_95"]), 4),
         "bdd_det_ap_small": round(float(det_overall["AP_small"]), 4),
         "bdd_det_ap_large": round(float(det_overall["AP_large"]), 4),
-        "pedestrian_ap50": round(float(det_ped.get("AP50", 0.0)), 4),
-        "car_ap50": round(float(det_car.get("AP50", 0.0)), 4),
+        "pedestrian_ap50": round(float(det_ped["AP50"]), 4) if det_ped.get("AP50") is not None else None,
+        "car_ap50": round(float(det_car["AP50"]), 4) if det_car.get("AP50") is not None else None,
         "oracle_decomposition": oracle_arms,
     }
 
@@ -453,9 +477,9 @@ def run_bdd_real_evidence_audit(repo_root: str | Path = ".") -> dict[str, Any]:
         human_recall=detector_ceiling["human_recall"],
         vehicle_recall=detector_ceiling["vehicle_recall"],
         small_object_recall=detector_ceiling["small_object_recall"],
-        full_p95_ms=float(full_arm["p95_ms"] or 41.23),
-        selective_p95_ms=float(sel_arm["p95_ms"] or 24.0),
-        no_app_p95_ms=float(noapp_arm["p95_ms"] or 12.0),
+        full_p95_ms=full_arm["p95_ms"],
+        selective_p95_ms=sel_arm["p95_ms"],
+        no_app_p95_ms=noapp_arm["p95_ms"],
     )
 
     gate_verdicts = {
@@ -468,7 +492,7 @@ def run_bdd_real_evidence_audit(repo_root: str | Path = ".") -> dict[str, Any]:
     }
 
     return {
-        "protocol": "drivesense-bdd100k-real-evidence-v1",
+        "protocol": "drivesense-bdd100k-real-evidence-v2",
         "source_handoff": str(DEFAULT_HANDOFF_REL.as_posix()),
         "dataset": "BDD100K MOT dev (100 sequences, 20,030 frames, NVIDIA RTX A6000)",
         "arms_count": len(arms),
@@ -487,7 +511,7 @@ def run_bdd_real_evidence_audit(repo_root: str | Path = ".") -> dict[str, Any]:
             "historical_value_crops": int(hist_val_arm["encoded_crops"]),
             "historical_value_dominated_by_ambiguity": bool(
                 float(sel_arm["encoded_crops"]) < float(hist_val_arm["encoded_crops"])
-                and abs(float(sel_arm["HUMAN_HOTA"]) - float(hist_val_arm["HUMAN_HOTA"])) < 5e-4
+                and float(sel_arm["HUMAN_HOTA"]) >= float(hist_val_arm["HUMAN_HOTA"])
             ),
             "no_appearance_iou_human_hota": round(float(noapp_arm["HUMAN_HOTA"]), 4),
             "no_appearance_iou_vehicle_hota": round(float(noapp_arm["VEHICLE_HOTA"]), 4),

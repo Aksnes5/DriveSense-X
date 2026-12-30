@@ -37,45 +37,50 @@ def _wrap_angle(rad: float) -> float:
     return float((rad + math.pi) % (2.0 * math.pi) - math.pi)
 
 
+def _vector(value, size):
+    vector = np.asarray(value, dtype=np.float64)
+    if vector.shape != (size,) or not np.isfinite(vector).all():
+        raise ValueError(f"Expected {size} finite components")
+    return vector
+
+
+def _covariance(value, size, *, initial=False):
+    matrix = np.asarray(value, dtype=np.float64)
+    if (matrix.shape != (size, size) or not np.isfinite(matrix).all()
+            or not np.allclose(matrix, matrix.T, rtol=0, atol=1e-10)):
+        raise ValueError(f"Expected a finite symmetric {size}x{size} covariance")
+    matrix = (matrix + matrix.T) / 2
+    smallest = np.linalg.eigvalsh(matrix)[0]
+    if smallest < 0 or (not initial and smallest == 0):
+        raise ValueError("Invalid state or measurement covariance")
+    return matrix
+
+
 def ctra_predict_state_and_jacobian(x: np.ndarray, dt: float) -> tuple[np.ndarray, np.ndarray]:
     """Exact singularity-free 5-state CTRV/CTRA motion transition and analytical Jacobian ``F = df/dx``."""
-    px, py, v, psi, omega = [float(val) for val in x]
-    F = np.eye(5, dtype=np.float64)
-
-    if abs(omega) > 1e-4:
-        psi1 = psi + omega * dt
-        s0, c0 = math.sin(psi), math.cos(psi)
-        s1, c1 = math.sin(psi1), math.cos(psi1)
-        inv_w = 1.0 / omega
-        inv_w2 = inv_w * inv_w
-
-        px_n = px + v * inv_w * (s1 - s0)
-        py_n = py + v * inv_w * (-c1 + c0)
-        psi_n = _wrap_angle(psi1)
-
-        F[0, 2] = inv_w * (s1 - s0)
-        F[0, 3] = v * inv_w * (c1 - c0)
-        F[0, 4] = v * inv_w * c1 * dt - v * inv_w2 * (s1 - s0)
-
-        F[1, 2] = inv_w * (-c1 + c0)
-        F[1, 3] = v * inv_w * (s1 - s0)
-        F[1, 4] = v * inv_w * s1 * dt - v * inv_w2 * (-c1 + c0)
-        F[3, 4] = dt
+    px, py, v, psi, omega = _vector(x, 5)
+    if not math.isfinite(dt) or dt < 0:
+        raise ValueError("Expected a finite nonnegative time interval")
+    # Express the arc as a chord at the midpoint heading. Using the
+    # dimensionless half-angle keeps both position and its yaw-rate
+    # derivative continuous as the turn rate approaches zero.
+    half = omega * dt / 2
+    if abs(half) < 1e-3:
+        sinc = 1 - half**2 / 6 + half**4 / 120
+        slope = -half / 3 + half**3 / 30 - half**5 / 840
     else:
-        s0, c0 = math.sin(psi), math.cos(psi)
-        # Exact 2nd-order Taylor limit as omega -> 0 (ensures C^1 continuity of f and exact F at omega = 0)
-        px_n = px + v * c0 * dt - 0.5 * v * s0 * omega * dt * dt
-        py_n = py + v * s0 * dt + 0.5 * v * c0 * omega * dt * dt
-        psi_n = _wrap_angle(psi + omega * dt)
-
-        F[0, 2] = c0 * dt - 0.5 * s0 * omega * dt * dt
-        F[0, 3] = -v * s0 * dt - 0.5 * v * c0 * omega * dt * dt
-        F[0, 4] = -0.5 * v * s0 * dt * dt
-
-        F[1, 2] = s0 * dt + 0.5 * c0 * omega * dt * dt
-        F[1, 3] = v * c0 * dt - 0.5 * v * s0 * omega * dt * dt
-        F[1, 4] = 0.5 * v * c0 * dt * dt
-        F[3, 4] = dt
+        sinc = math.sin(half) / half
+        slope = (math.cos(half) - sinc) / half
+    c, s = math.cos(psi + half), math.sin(psi + half)
+    chord = v * dt * sinc
+    px_n, py_n = px + chord * c, py + chord * s
+    psi_n = _wrap_angle(psi + 2 * half)
+    F = np.eye(5)
+    F[0, 2], F[1, 2] = dt * sinc * c, dt * sinc * s
+    F[0, 3], F[1, 3] = -chord * s, chord * c
+    F[0, 4] = v * dt**2 / 2 * (slope * c - sinc * s)
+    F[1, 4] = v * dt**2 / 2 * (slope * s + sinc * c)
+    F[3, 4] = dt
 
     x_pred = np.array([px_n, py_n, v, psi_n, omega], dtype=np.float64)
     return x_pred, F
@@ -121,19 +126,27 @@ class CTRAEKFConfig:
     use_chi2_gating: bool = True
     gate_scale: float = 1.0
 
+    def __post_init__(self):
+        if (not math.isfinite(self.gate_scale) or self.gate_scale <= 0
+                or any(not math.isfinite(s) or s < 0
+                       for s in (self.sigma_accel_mps2, self.sigma_yaw_accel_rad_s2))):
+            raise ValueError("Invalid gate scale or process noise")
+
 
 class CTRAExtendedKalmanFilter:
     """5-State Nonlinear CTRA EKF with Joseph-form update, polar Doppler radar & chi-square gating."""
 
     def __init__(self, x0: np.ndarray, P0: np.ndarray, cfg: CTRAEKFConfig | None = None):
-        self.x = np.asarray(x0, dtype=np.float64).copy()
-        self.P = np.asarray(P0, dtype=np.float64).copy()
+        self.x = _vector(x0, 5).copy()
+        self.P = _covariance(P0, 5, initial=True)
         self.cfg = cfg or CTRAEKFConfig()
         self.nis_history: dict[str, list[float]] = {"lidar": [], "radar": [], "camera": []}
         self.accepted_updates = 0
         self.rejected_outliers = 0
 
     def predict(self, dt: float) -> None:
+        if dt == 0:
+            return
         psi = float(self.x[3])
         x_pred, F = ctra_predict_state_and_jacobian(self.x, dt)
         G = np.array(
@@ -159,17 +172,23 @@ class CTRAExtendedKalmanFilter:
         H: np.ndarray,
         R: np.ndarray,
     ) -> tuple[bool, float]:
+        y_innov = _vector(y_innov, H.shape[0])
+        R = _covariance(R, H.shape[0])
         S = H @ self.P @ H.T + R
-        S_inv = np.linalg.inv(S)
-        nis = float(y_innov.T @ S_inv @ y_innov)
+        nis = float(y_innov @ np.linalg.solve(S, y_innov))
         dof = len(y_innov)
         gate = CHI2_GATE_99[dof] * self.cfg.gate_scale
 
+        if not math.isfinite(nis):
+            raise ValueError("Nonfinite normalized innovation")
+        # NIS is a pre-gate diagnostic. Accepted samples alone are a
+        # truncated distribution and overstate apparent consistency.
+        self.nis_history[sensor_name].append(nis)
         if self.cfg.use_chi2_gating and nis > gate:
             self.rejected_outliers += 1
             return False, nis
 
-        K = self.P @ H.T @ S_inv
+        K = np.linalg.solve(S, H @ self.P).T
         self.x = self.x + K @ y_innov
         self.x[3] = _wrap_angle(float(self.x[3]))
         self.x[2] = max(0.0, float(self.x[2]))
@@ -179,12 +198,11 @@ class CTRAExtendedKalmanFilter:
         self.P = IKH @ self.P @ IKH.T + K @ R @ K.T
         self.P = 0.5 * (self.P + self.P.T)
         self.accepted_updates += 1
-        self.nis_history[sensor_name].append(nis)
         return True, nis
 
     def update_lidar(self, z_xy: np.ndarray, R_lidar: np.ndarray) -> tuple[bool, float]:
         H = np.array([[1.0, 0.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0, 0.0]], dtype=np.float64)
-        y = np.asarray(z_xy, dtype=np.float64) - H @ self.x
+        y = _vector(z_xy, 2) - H @ self.x
         return self._joseph_update("lidar", y, H, R_lidar)
 
     def update_radar(
@@ -194,7 +212,7 @@ class CTRAExtendedKalmanFilter:
         radar_origin_xy: tuple[float, float] = (0.0, 0.0),
     ) -> tuple[bool, float]:
         h, H = radar_measurement_and_jacobian(self.x, radar_origin_xy=radar_origin_xy)
-        y = np.asarray(z_polar, dtype=np.float64) - h
+        y = _vector(z_polar, 3) - h
         y[1] = _wrap_angle(float(y[1]))
         return self._joseph_update("radar", y, H, R_radar)
 
@@ -263,11 +281,15 @@ class CTRAUnscentedKalmanFilter:
         beta: float = 2.0,
         kappa: float = 0.0,
     ):
-        self.x = np.asarray(x0, dtype=np.float64).copy()
-        self.P = np.asarray(P0, dtype=np.float64).copy()
+        self.x = _vector(x0, 5).copy()
+        self.P = _covariance(P0, 5, initial=True)
         self.cfg = cfg or CTRAEKFConfig()
         self.n = 5
+        if not all(map(math.isfinite, (alpha, beta, kappa))) or alpha <= 0 or kappa <= -self.n:
+            raise ValueError("Invalid sigma point scaling")
         lam = alpha * alpha * (self.n + kappa) - self.n
+        if self.n + lam <= 0 or not math.isfinite(lam):
+            raise ValueError("Degenerate sigma points")
         self.gamma = math.sqrt(self.n + lam)
         self.wm = np.full(2 * self.n + 1, 0.5 / (self.n + lam), dtype=np.float64)
         self.wc = self.wm.copy()
@@ -304,6 +326,8 @@ class CTRAUnscentedKalmanFilter:
         return mean
 
     def predict(self, dt: float) -> None:
+        if dt == 0:
+            return
         sigmas = self._sigma_points()
         prop = np.zeros_like(sigmas)
         for i in range(len(sigmas)):
@@ -348,7 +372,8 @@ class CTRAUnscentedKalmanFilter:
             )
 
         m = len(z_pred)
-        S = R.copy()
+        z = _vector(z, m)
+        S = _covariance(R, m)
         T_xz = np.zeros((self.n, m), dtype=np.float64)
         for i in range(len(sigmas)):
             dz = z_sig[i] - z_pred
@@ -360,17 +385,21 @@ class CTRAUnscentedKalmanFilter:
             T_xz += self.wc[i] * np.outer(dx, dz)
 
         S = 0.5 * (S + S.T)
-        S_inv = np.linalg.inv(S)
-        y_innov = np.asarray(z, dtype=np.float64) - z_pred
+        y_innov = _vector(z - z_pred, m)
         for a_idx in angle_indices:
             y_innov[a_idx] = _wrap_angle(float(y_innov[a_idx]))
-        nis = float(y_innov.T @ S_inv @ y_innov)
+        nis = float(y_innov @ np.linalg.solve(S, y_innov))
         gate = CHI2_GATE_99[m] * self.cfg.gate_scale
+        if not math.isfinite(nis):
+            raise ValueError("Nonfinite normalized innovation")
+        # NIS is a pre-gate diagnostic. Accepted samples alone are a
+        # truncated distribution and overstate apparent consistency.
+        self.nis_history[sensor_name].append(nis)
         if self.cfg.use_chi2_gating and nis > gate:
             self.rejected_outliers += 1
             return False, nis
 
-        K = T_xz @ S_inv
+        K = np.linalg.solve(S, T_xz.T).T
         self.x = self.x + K @ y_innov
         self.x[3] = _wrap_angle(float(self.x[3]))
         self.x[2] = max(0.0, float(self.x[2]))
@@ -381,7 +410,6 @@ class CTRAUnscentedKalmanFilter:
         if float(np.min(vals)) < 1e-8:
             self.P = vecs @ np.diag(np.maximum(vals, 1e-8)) @ vecs.T
         self.accepted_updates += 1
-        self.nis_history[sensor_name].append(nis)
         return True, nis
 
     def update_lidar(self, z_xy: np.ndarray, R_lidar: np.ndarray) -> tuple[bool, float]:
@@ -413,6 +441,9 @@ def run_ctra_ekf_sensor_fusion_benchmark(
     seed: int = 42,
 ) -> dict[str, Any]:
     """Benchmark Linear CV KF vs Ungated CTRA EKF vs Chi-Square Gated Multi-Sensor CTRA EKF."""
+    if (not isinstance(n_steps, int) or n_steps <= 0 or not math.isfinite(dt_s)
+            or dt_s <= 0 or not 0 <= outlier_rate <= 1):
+        raise ValueError("Invalid sensor simulation length, time step or outlier probability")
     t0 = time.perf_counter()
     rng = np.random.default_rng(seed)
     radar_origin = (0.0, -4.0)
@@ -500,7 +531,6 @@ def run_ctra_ekf_sensor_fusion_benchmark(
 
     cv_nis: list[float] = []
     gated_tp_rej = 0
-    gated_fp_rej = 0
     gated_step_us: list[float] = []
     ukf_tp_rej = 0
     ukf_step_us: list[float] = []
@@ -525,18 +555,12 @@ def run_ctra_ekf_sensor_fusion_benchmark(
         if k > 0:
             ekf_gated.predict(dt_s)
         acc_l, _ = ekf_gated.update_lidar(z_l, R_lidar)
-        if not acc_l:
-            if is_out_l:
-                gated_tp_rej += 1
-            else:
-                gated_fp_rej += 1
+        if not acc_l and is_out_l:
+            gated_tp_rej += 1
         if z_r is not None:
             acc_r, _ = ekf_gated.update_radar(z_r, R_radar, radar_origin)
-            if not acc_r:
-                if is_out_r:
-                    gated_tp_rej += 1
-                else:
-                    gated_fp_rej += 1
+            if not acc_r and is_out_r:
+                gated_tp_rej += 1
         if z_c is not None:
             ekf_gated.update_camera_yaw(z_c, R_cam)
         gated_step_us.append((time.perf_counter() - ts) * 1e6)
@@ -581,15 +605,16 @@ def run_ctra_ekf_sensor_fusion_benchmark(
     m_raw = _summarize(est_raw[:, :2], est_raw[:, 2], est_raw[:, 3], ekf_raw.nis_history["lidar"])
     m_gated = _summarize(est_gated[:, :2], est_gated[:, 2], est_gated[:, 3], ekf_gated.nis_history["lidar"])
     m_gated["outlier_recall_pct"] = round((gated_tp_rej / max(1, total_outliers)) * 100.0, 1)
-    m_gated["false_rejection_count"] = int(gated_fp_rej)
+    m_gated["false_rejection_count"] = int(ekf_gated.rejected_outliers - gated_tp_rej)
     m_gated["mean_step_us"] = round(float(np.mean(gated_step_us)), 1)
 
     m_ukf = _summarize(est_ukf[:, :2], est_ukf[:, 2], est_ukf[:, 3], ukf_gated.nis_history["lidar"])
     m_ukf["outlier_recall_pct"] = round((ukf_tp_rej / max(1, total_outliers)) * 100.0, 1)
+    m_ukf["false_rejection_count"] = int(ukf_gated.rejected_outliers - ukf_tp_rej)
     m_ukf["mean_step_us"] = round(float(np.mean(ukf_step_us)), 1)
 
     return {
-        "protocol": "drivesense-ctra-ekf-sensor-fusion-v1",
+        "protocol": "drivesense-ctra-ekf-sensor-fusion-v2",
         "n_steps": n_steps,
         "dt_s": dt_s,
         "total_injected_outliers": int(total_outliers),

@@ -25,3 +25,11 @@ def test_selected_control_is_paired_with_passage():
     assert result["vehicles"] == 4
     assert result["passage_minus_selected"]["delta"] == -.5
     assert result["selected_minus_fixed"]["delta"] == -2.
+
+
+def test_read_only_evaluation_never_launches_missing_jobs(tmp_path, monkeypatch):
+    from scripts.smart_transport import fixed_timing_control as timing
+    monkeypatch.setattr(timing, "create_network", lambda *_: pytest.fail("must not simulate"))
+    with pytest.raises(FileNotFoundError):
+        timing.stage(tmp_path, "fit", [8000], {"light": timing.GRID}, {}, None)
+    assert not list(tmp_path.iterdir())

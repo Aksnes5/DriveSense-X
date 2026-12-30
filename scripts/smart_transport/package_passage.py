@@ -7,12 +7,12 @@ import argparse
 from copy import deepcopy
 from hashlib import sha256
 import json
-import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from drivesense.datasets.common import write_json
-from scripts.smart_transport.fixed_timing_control import benchmark
+from scripts.smart_transport.fixed_timing_control import evaluate, markdown as timing_markdown, timing_protocol
+from scripts.smart_transport.passage_study import SOURCES, digest
 from scripts.smart_transport.passage_endurance import PROFILES
 from scripts.smart_transport.replay_passage import replay
 from scripts.smart_transport.report_endurance import report as long_report, markdown as long_markdown
@@ -32,14 +32,42 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def check_sources(spec):
-    for name, expected in spec["source"].items():
-        path = (ROOT / name).resolve()
-        if not path.is_relative_to(ROOT) or path.suffix != ".py" or sha256(path.read_bytes()).hexdigest() != expected:
-            raise ValueError(f"Source mismatch for {name}")
+ENDURANCE = "scripts/smart_transport/passage_endurance.py"
+TIMING = "scripts/smart_transport/fixed_timing_control.py"
+
+# Read-only compatibility for the f5b7e22 evidence. Each pair pins the
+# entire source inventory before and after the boundary fixes, including
+# the study-specific driver. Never substitute a new hash into a saved row.
+# Simulation and resume still require an exact live manifest.
+ARCHIVED_PAIRS = {
+    None: (
+        "fac8a807f2196e95d9df3bf6035ca927110b658a1269d68a66892d41b33f228f",
+        "105d25c4702ced121f51beb772a0c1eba11fc5b15ae5b7ef80b894b5a3a7cf3f",
+    ),
+    ENDURANCE: (
+        "2258316aa827732d6e8a68554687fd677c6c1dc191c9a236cc0ed3c444f094f5",
+        "f0137f3b5f59556e459bec861f62f9b010b0069c99e269e9bdd6c9c88f84f90b",
+    ),
+    TIMING: (
+        "348d90d41be24516aa6a1ab7d8b0e33c4ff4f157355874818fd53460ca5ad896",
+        "f3bc73acce4bd37dfbe56e787e8d12666915b3d9658d98b72d9244706adcc4cf",
+    ),
+}
 
 
-def collate(source, output, study):
+def check_sources(spec, driver=None, shared=None):
+    names = (*SOURCES, driver) if driver else SOURCES
+    recorded = spec["source"]
+    if set(recorded) != set(names):
+        raise ValueError("Missing or unexpected source files")
+    if shared is not None and any(recorded[n] != shared[n] for n in SOURCES):
+        raise ValueError("Mixed source versions across studies")
+    current = {n: sha256((ROOT / n).read_bytes()).hexdigest() for n in names}
+    if current != recorded and (digest(recorded), digest(current)) != ARCHIVED_PAIRS[driver]:
+        raise ValueError("Source mismatch for experiment")
+
+
+def collate(source, output, study, shared=None):
     group, first, count, conditions = SPECS[study]
     long = study == "endurance"
     profiles = PROFILES if long else SCENARIOS
@@ -57,7 +85,7 @@ def collate(source, output, study):
         if not long and set(spec["arms"]) != ({"passage", "fixed", "clear", "debounce"}
                                               if study == "check" else {"passage", "fixed", "clear"}):
             raise ValueError("Unexpected short-study controls")
-        check_sources(spec)
+        check_sources(spec, ENDURANCE if long else None, shared)
         normalized = dict(spec, profiles=list(profiles))
         if reference is not None and reference != normalized:
             raise ValueError("Protocol changed across profiles")
@@ -87,28 +115,40 @@ def collate(source, output, study):
     return combined
 
 
+def verify_timing(timing, output, shared):
+    spec = read(timing / "protocol.json")
+    check_sources(spec, TIMING, shared)
+    expected = timing_protocol(SCENARIOS, range(8000, 8064), range(9000, 9128))
+    if dict(expected, source=spec["source"]) != spec:
+        raise ValueError("Unexpected fixed timing protocol")
+    _, selected, scores = evaluate(timing, spec)
+    # Disk JSON is sorted. Preserve the generator's field order in the
+    # offline payload while retaining every archived value and digest.
+    ordered = dict(expected)
+    ordered["source"] = {k: spec["source"][k] for k in expected["source"]}
+    fit = json.loads(json.dumps(dict(protocol=ordered, calibration=selected, results=scores), allow_nan=False))
+    if (fit != read(timing / "timing_summary.json")
+            or fit["calibration"] != read(timing / "selection.json")):
+        raise ValueError("Timing calibration or held-out results differ")
+    # Publish the report derived from the checked raw records only.
+    doc = timing_markdown(spec, selected, scores)
+    if doc != (timing / "TIMING.md").read_text(encoding="utf-8"):
+        raise ValueError("Timing report differs from verified data")
+    (output / "timing.md").write_text(doc, encoding="utf-8")
+    return fit
+
+
 def assemble(source, output):
     output.mkdir(parents=True, exist_ok=True)
-    studies = {name: collate(source, output, name) for name in SPECS}
+    shared = read(source / "check-overload" / "check" / "protocol.json")["source"]
+    check_sources({"source": shared})
+    studies = {name: collate(source, output, name, shared) for name in SPECS}
     single = source / "check-overload"
     trace = replay(single / "check", "overload", 4000)
     if trace != read(single / "replay.json") or trace["first_difference"] != 117:
         raise ValueError("Unexpected decision replay")
     timing = source / "fixed-timing-control"
-    original = read(timing / "timing_summary.json")
-    # Fail on missing data instead of filling gaps during packaging.
-    for phase, seeds in (("fit", range(8000, 8064)), ("test", range(9000, 9128))):
-        for profile in SCENARIOS:
-            if not all((timing / phase / profile / f"{s}.json").is_file() for s in seeds):
-                raise ValueError("Incomplete timing study")
-    # The timing routine refreshes its summary files. Keep the evidence read-only.
-    with TemporaryDirectory() as tmp:
-        scratch = Path(tmp) / "timing"
-        shutil.copytree(timing, scratch)
-        spec, selected, scores = benchmark(scratch, SCENARIOS, 1, range(8000, 8064), range(9000, 9128))
-    fit = json.loads(json.dumps(dict(protocol=spec, calibration=selected, results=scores)))
-    if fit != original:
-        raise ValueError("Timing calibration or held-out results differ")
+    fit = verify_timing(timing, output, shared)
     frames = deepcopy(trace)
     for arm in frames["traces"].values():
         arm["frames"] = arm["frames"][:720]

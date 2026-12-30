@@ -3,10 +3,10 @@
 Models a 4-intersection (1.2 km) signalized urban arterial corridor with:
   - Robertson's (1969) TRANSYT platoon dispersion model along inter-signal links
   - Finite link storage capacity (modeling upstream spillback / blocking)
-  - Bidirectional main-street platoon progression + 4 cross-street approaches
+  - One-way main-street progression and one cross approach per intersection
   - Time-varying cross-street tidal surge at intersection I2
 
-Compares three network-level traffic signal coordination architectures under paired CRN:
+Compares four network-level traffic signal coordination architectures under paired CRN:
   1. ``uncoordinated_fixed``: independent fixed-cycle timing with poor inter-signal offsets
   2. ``green_wave_coordinated``: fixed cycles synchronized via progression offsets
      phi_i = (i * L / v_prog) mod C (Morgan-Little green-band progression)
@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import asdict, dataclass
+from math import isclose, isfinite
+from itertools import islice
 from typing import Any
 
 import numpy as np
@@ -25,7 +27,7 @@ import numpy as np
 
 @dataclass(frozen=True)
 class ArterialNetworkConfig:
-    """Physical topology and signal timing parameters for a 4-intersection corridor."""
+    """Physical topology and signal timing (default: four intersections)."""
 
     num_intersections: int = 4
     link_length_m: float = 300.0
@@ -43,10 +45,20 @@ class ArterialNetworkConfig:
     seed: int = 19
 
     def __post_init__(self):
-        if self.num_intersections < 2 or self.link_length_m <= 0 or self.cruise_speed_mps <= 0:
-            raise ValueError("Arterial network requires >= 2 intersections with positive geometry")
-        if self.cycle_s <= 2.0 * self.yellow_all_red_s + 10.0:
-            raise ValueError("Cycle length too short for phase clearances")
+        if not isinstance(self.num_intersections, int) or self.num_intersections < 2:
+            raise ValueError("At least two intersections required")
+        positive = (self.duration_s, self.dt_s, self.link_length_m, self.cruise_speed_mps,
+                    self.max_link_storage_veh, self.cycle_s, self.main_green_s,
+                    self.yellow_all_red_s, self.sat_flow_main_vps, self.sat_flow_cross_vps)
+        if any(not isfinite(v) or v <= 0 for v in positive):
+            raise ValueError("Lengths, durations, storage and rates must be finite and positive")
+        if not isfinite(self.robertson_alpha) or self.robertson_alpha < 0 or not 0 < self.robertson_beta <= 1:
+            raise ValueError("Invalid Robertson dispersion parameters")
+        steps = self.duration_s / self.dt_s
+        if steps < 1 or not isclose(steps, round(steps), rel_tol=0, abs_tol=1e-8):
+            raise ValueError("Duration must contain a whole number of steps")
+        if self.cycle_s <= 2.0 * self.yellow_all_red_s + max(10., self.main_green_s):
+            raise ValueError("Cycle length too short for green phases and clearances")
 
 
 def _generate_arterial_demands(cfg: ArterialNetworkConfig) -> dict[str, np.ndarray]:
@@ -58,11 +70,11 @@ def _generate_arterial_demands(cfg: ArterialNetworkConfig) -> dict[str, np.ndarr
 
     for t in range(n_steps):
         # Main arterial arrival surge (platooned upstream entry)
-        lam_main = 0.28 + 0.08 * np.sin(2.0 * np.pi * t / 240.0)
+        lam_main = 0.28 + 0.08 * np.sin(2.0 * np.pi * t * cfg.dt_s / 240.0)
         entry_main[t] = float(rng.poisson(lam_main * cfg.dt_s))
         for i in range(cfg.num_intersections):
             # Cross-street tidal demand surge at intersection I2 during [180..420s]
-            if i == 2 and 180 <= t < 420:
+            if i == 2 and 180 <= t * cfg.dt_s < 420:
                 lam_c = 0.24
             else:
                 lam_c = 0.11
@@ -89,16 +101,25 @@ def simulate_arterial_coordination(
     dem = demands if demands is not None else _generate_arterial_demands(cfg)
     n_int = cfg.num_intersections
     n_steps = int(round(cfg.duration_s / cfg.dt_s))
+    for key, shape in (("entry_main", (n_steps,)), ("cross_arr", (n_int, n_steps))):
+        values = np.asarray(dem.get(key), dtype=float)
+        if values.shape != shape or not np.isfinite(values).all() or (values < 0).any():
+            raise ValueError(f"{key} must be finite nonnegative arrivals with shape {shape}")
     cross_green_s = cfg.cycle_s - cfg.main_green_s - 2.0 * cfg.yellow_all_red_s
 
     # Robertson (1969) platoon dispersion parameters between adjacent intersections
     t_bar = cfg.link_length_m / cfg.cruise_speed_mps
     t_min_steps = max(1, int(round(cfg.robertson_beta * t_bar / cfg.dt_s)))
-    robertson_f = 1.0 / (1.0 + cfg.robertson_alpha * cfg.robertson_beta * t_bar)
+    robertson_f = 1.0 / (1.0 + cfg.robertson_alpha * cfg.robertson_beta * t_bar / cfg.dt_s)
 
     # Link transit delay pipes (length t_min_steps) + dispersed flow state per internal link
     transit_pipes: list[deque[float]] = [deque([0.0] * t_min_steps, maxlen=t_min_steps) for _ in range(n_int - 1)]
     dispersed_rate = np.zeros(n_int - 1, dtype=np.float64)
+
+    # This includes vehicles beyond the minimum travel time still held
+    # in the geometric tail of the filter, not just the explicit pipes.
+    in_transit = np.zeros(n_int - 1)
+    peak_occupancy = np.zeros(n_int - 1)
 
     # Queues at each intersection: main approach and cross approach (continuous fluid/discrete vehs)
     q_main = np.zeros(n_int, dtype=np.float64)
@@ -107,7 +128,7 @@ def simulate_arterial_coordination(
     # Offsets for fixed-time strategies
     if strategy == "uncoordinated_fixed":
         # Deliberately poor / uncoordinated phase offsets (anti-progression)
-        offsets = [0.0, 48.0, 36.0, 24.0][:n_int]
+        offsets = [(-i * cfg.cycle_s / 5) % cfg.cycle_s for i in range(n_int)]
     else:
         # Exact Morgan-Little green-wave offset: downstream green opens right as platoon arrives!
         offsets = [(i * t_bar) % cfg.cycle_s for i in range(n_int)]
@@ -142,6 +163,8 @@ def simulate_arterial_coordination(
         for link_idx in range(n_int - 1):
             delayed_dep = transit_pipes[link_idx][0]
             dispersed_rate[link_idx] = robertson_f * delayed_dep + (1.0 - robertson_f) * dispersed_rate[link_idx]
+            dispersed_rate[link_idx] = min(dispersed_rate[link_idx], in_transit[link_idx])
+            in_transit[link_idx] -= dispersed_rate[link_idx]
             q_main[link_idx + 1] += dispersed_rate[link_idx]
 
         # 3. Determine active signal state at each intersection
@@ -164,23 +187,24 @@ def simulate_arterial_coordination(
                         is_cross_green[i] = True
 
                     # Backpressure on main: upstream queue minus weighted downstream congestion
-                    down_q = q_main[i + 1] if i < n_int - 1 else 0.0
+                    down_q = q_main[i + 1] + in_transit[i] if i < n_int - 1 else 0.0
                     spill_penalty = 0.65 * down_q if down_q > 0.6 * cfg.max_link_storage_veh else 0.20 * down_q
                     # V2I upstream platoon lookahead: intersection i observes vehicles already discharged
                     # from upstream I_{i-1} approaching within the next ~8s to hold/open green waves!
                     platoon_lookahead = 0.0
                     if strategy == "v2i_platoon_max_pressure" and i > 0:
                         pipe = transit_pipes[i - 1]
-                        # Front half of transit pipe is arriving at intersection i within 1..8 seconds
-                        look_n = min(8, len(pipe))
-                        platoon_lookahead = 1.6 * sum(list(pipe)[:look_n]) + 2.5 * dispersed_rate[i - 1]
+                        # Index zero was already fed to the dispersion filter this tick.
+                        look_n = int(8.0 / cfg.dt_s)
+                        upcoming = sum(islice(pipe, 1, look_n + 1))
+                        platoon_lookahead = 1.6 * upcoming + 2.5 * dispersed_rate[i - 1] / cfg.dt_s
                     p_main = max(0.0, q_main[i] + platoon_lookahead - spill_penalty) * cfg.sat_flow_main_vps
                     p_cross = q_cross[i] * cfg.sat_flow_cross_vps
 
                     want_switch = False
-                    if mp_elapsed[i] + cfg.dt_s >= 44.0:
+                    if mp_elapsed[i] + cfg.dt_s + 1e-9 >= 44.0:
                         want_switch = True
-                    elif mp_elapsed[i] + cfg.dt_s >= 10.0:
+                    elif mp_elapsed[i] + cfg.dt_s + 1e-9 >= 10.0:
                         if mp_phase[i] == "MAIN" and (p_cross > p_main + 0.8 or (q_main[i] + platoon_lookahead < 0.6 and q_cross[i] >= 1.5)):
                             want_switch = True
                         elif mp_phase[i] == "CROSS" and (p_main > p_cross + 0.8 or (q_cross[i] < 0.6 and q_main[i] + platoon_lookahead >= 1.5)):
@@ -194,7 +218,7 @@ def simulate_arterial_coordination(
                         mp_elapsed[i] += cfg.dt_s
                 else:
                     mp_elapsed[i] += cfg.dt_s
-                    if mp_elapsed[i] >= cfg.yellow_all_red_s:
+                    if mp_elapsed[i] + 1e-9 >= cfg.yellow_all_red_s:
                         mp_phase[i] = mp_next[i]
                         mp_state[i] = "GREEN"
                         mp_elapsed[i] = 0.0
@@ -202,14 +226,18 @@ def simulate_arterial_coordination(
             green_log[i, step] = 1 if is_main_green[i] else 0
 
         # 4. Execute discharges respecting finite downstream link storage (spillback physics!)
+        blocked = False
         for i in range(n_int):
             if is_main_green[i]:
                 # Downstream remaining storage caps discharge if next link is jammed
                 if i < n_int - 1:
-                    rem_storage = max(0.0, cfg.max_link_storage_veh - q_main[i + 1])
-                    if rem_storage < 1.0 and q_main[i] > 1.0:
-                        spillback_steps += 1
-                    disch = min(q_main[i], cfg.sat_flow_main_vps * cfg.dt_s, rem_storage)
+                    occupied = q_main[i + 1] + in_transit[i]
+                    available = max(0., cfg.max_link_storage_veh - occupied)
+                    requested = min(q_main[i], cfg.sat_flow_main_vps * cfg.dt_s)
+                    disch = min(requested, available)
+                    blocked |= bool(requested - disch > 1e-9)
+                    in_transit[i] += disch
+                    peak_occupancy[i] = max(peak_occupancy[i], occupied + disch)
                     q_main[i] -= disch
                     transit_pipes[i].append(disch)
                 else:
@@ -228,18 +256,20 @@ def simulate_arterial_coordination(
                 q_cross[i] -= disch_c
                 total_cross_exits += disch_c
 
+        # Count a blocked second once, even with multiple saturated links.
+        spillback_steps += int(blocked)
         # 5. Accumulate total queued vehicle-seconds (exact Little's Law network delay integral!)
         total_veh_time_main += float(np.sum(q_main)) * cfg.dt_s
         total_veh_time_cross += float(np.sum(q_cross)) * cfg.dt_s
         queue_trace[step] = float(np.sum(q_main) + np.sum(q_cross))
 
     total_cross_arrivals = float(np.sum(dem["cross_arr"]))
-    total_arrivals = max(1.0, total_main_arrivals + total_cross_arrivals)
-    mean_main_delay = total_veh_time_main / max(1.0, total_main_arrivals)
+    total_arrivals = (total_main_arrivals + total_cross_arrivals) or 1.0
+    mean_main_delay = total_veh_time_main / (total_main_arrivals or 1.0)
     mean_network_delay = (total_veh_time_main + total_veh_time_cross) / total_arrivals
     free_flow_corridor_tt = (n_int - 1) * t_bar
     mean_arterial_tt = free_flow_corridor_tt + mean_main_delay
-    stops_per_main_veh = total_stops_main / max(1.0, total_main_arrivals)
+    stops_per_main_veh = total_stops_main / (total_main_arrivals or 1.0)
     network_throughput_vph = (total_main_exits + total_cross_exits) * 3600.0 / cfg.duration_s
 
     return {
@@ -251,7 +281,15 @@ def simulate_arterial_coordination(
             "stops_per_arterial_veh": round(stops_per_main_veh, 3),
             "network_throughput_vph": round(network_throughput_vph, 1),
             "max_total_network_queue_veh": round(float(np.max(queue_trace)), 1),
-            "spillback_seconds": int(spillback_steps),
+            "spillback_seconds": spillback_steps * cfg.dt_s,
+        },
+        "accounting": {
+            "main_queued": float(q_main.sum()),
+            "main_in_transit": float(in_transit.sum()),
+            "main_exits": float(total_main_exits),
+            "cross_queued": float(q_cross.sum()),
+            "cross_exits": float(total_cross_exits),
+            "peak_link_occupancy": peak_occupancy.tolist(),
         },
         "green_bands": green_log.tolist(),
         "total_queue_trace": [round(float(v), 2) for v in queue_trace],
@@ -263,6 +301,8 @@ def benchmark_arterial_coordination(
     seeds: tuple[int, ...] = (19, 31, 47, 73, 101),
 ) -> dict[str, Any]:
     """5-seed paired CRN comparison across 4-intersection urban arterial control strategies."""
+    if not seeds:
+        raise ValueError("At least one seed required")
     strategies = (
         "uncoordinated_fixed",
         "green_wave_coordinated",
@@ -300,7 +340,7 @@ def benchmark_arterial_coordination(
         summary.append(row)
 
     return {
-        "protocol": "drivesense-arterial-network-coordination-v1",
+        "protocol": "drivesense-arterial-network-coordination-v2",
         "seeds": list(seeds),
         "config": asdict(ArterialNetworkConfig()),
         "summary": summary,

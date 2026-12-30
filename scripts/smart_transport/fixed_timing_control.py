@@ -61,18 +61,21 @@ def _job(job):
 
 def stage(root, phase, seeds, plans, spec, workers):
     signature = digest(dict(spec=spec, phase=phase, plans=plans))
-    with TemporaryDirectory() as tmp:
-        net = create_network(Path(tmp))
-        jobs = []
-        for seed in seeds:
-            for profile, timings in plans.items():
-                path = root / phase / profile / f"{seed}.json"
-                if not path.exists():
-                    jobs.append((net, path, phase, profile, seed, timings, signature))
-        with ProcessPoolExecutor(max_workers=workers) as pool:
-            for i, _ in enumerate(pool.map(_job, jobs), 1):
-                if i % 10 == 0 or i == len(jobs):
-                    print(f"{phase} {i}/{len(jobs)}", flush=True)
+    # None means verify an existing archive. Never generate a missing
+    # realization or refresh metadata while auditing saved evidence.
+    if workers is not None:
+        with TemporaryDirectory() as tmp:
+            net = create_network(Path(tmp))
+            jobs = []
+            for seed in seeds:
+                for profile, timings in plans.items():
+                    path = root / phase / profile / f"{seed}.json"
+                    if not path.exists():
+                        jobs.append((net, path, phase, profile, seed, timings, signature))
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                for i, _ in enumerate(pool.map(_job, jobs), 1):
+                    if i % 10 == 0 or i == len(jobs):
+                        print(f"{phase} {i}/{len(jobs)}", flush=True)
     result = {}
     for profile, timings in plans.items():
         rows = []
@@ -105,24 +108,37 @@ def benchmark(root, profiles, workers, fit, test):
             or len(set(fit)) != len(fit) or len(set(test)) != len(test) or min(*fit, *test) < 0
             or not profiles or not set(profiles) <= set(SCENARIOS) or len(set(profiles)) != len(profiles)):
         raise ValueError("Require disjoint seeds and distinct known profiles")
-    spec = manifest(profiles, test, ["fixed", "passage"], ["nominal"])
-    spec["fit_seeds"] = list(fit)
-    spec["grid"] = list(GREENS)
-    spec["source"]["scripts/smart_transport/fixed_timing_control.py"] = sha256(Path(__file__).read_bytes()).hexdigest()
+    spec = timing_protocol(profiles, fit, test)
     meta = root / "protocol.json"
     if meta.exists() and json.loads(meta.read_text()) != spec:
         raise ValueError("Incompatible fixed timing experiment")
     write_json(meta, spec)
+    return evaluate(root, spec, workers)
+
+
+def timing_protocol(profiles, fit, test):
+    spec = manifest(profiles, test, ["fixed", "passage"], ["nominal"])
+    spec["fit_seeds"] = list(fit)
+    spec["grid"] = list(GREENS)
+    spec["source"]["scripts/smart_transport/fixed_timing_control.py"] = sha256(Path(__file__).read_bytes()).hexdigest()
+    return spec
+
+
+def evaluate(root, spec, workers=None):
+    """Recompute calibration and held-out metrics, read-only by default."""
+    profiles, fit, test = spec["profiles"], spec["fit_seeds"], spec["seeds"]
     calibration = stage(root, "fit", fit, {p: GRID for p in profiles}, spec, workers)
     chosen = {}
     for p, rows in calibration.items():
         green, losses = select_green(rows)
         chosen[p] = dict(green=green, losses=losses)
-    write_json(root / "selection.json", chosen)
+    if workers is not None:
+        write_json(root / "selection.json", chosen)
     plans = {p: dict(fixed=30, selected=chosen[p]["green"], passage=None) for p in profiles}
     evaluation = stage(root, "test", test, plans, spec, workers)
     results = {p: summarize(rows, p) for p, rows in evaluation.items()}
-    write_json(root / "timing_summary.json", dict(protocol=spec, calibration=chosen, results=results))
+    if workers is not None:
+        write_json(root / "timing_summary.json", dict(protocol=spec, calibration=chosen, results=results))
     return spec, chosen, results
 
 
