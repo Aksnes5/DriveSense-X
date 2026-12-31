@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 import csv
+import hashlib
+import json
 from datetime import datetime, timezone
 from math import hypot
 from pathlib import Path
@@ -49,7 +51,8 @@ CREATE TABLE IF NOT EXISTS runs (
     run_id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_label TEXT NOT NULL,
     source_path TEXT NOT NULL,
-    source_sha256 TEXT NOT NULL UNIQUE,
+    source_sha256 TEXT NOT NULL,
+    ingestion_key TEXT NOT NULL UNIQUE,
     projector TEXT NOT NULL,
     ingested_at_utc TEXT NOT NULL,
     frames_count INTEGER NOT NULL,
@@ -129,11 +132,46 @@ class TelemetryStore:
         self._write_seq = 0
         self._conn = sqlite3.connect(str(self.db_path), timeout=15.0, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
-        with self._lock:
-            self._conn.execute("PRAGMA busy_timeout = 10000;")
-            self._conn.execute("PRAGMA journal_mode = WAL;")
-            self._conn.execute("PRAGMA synchronous = NORMAL;")
-            self._conn.executescript(SCHEMA_SQL)
+        try:
+            self._initialize()
+        except Exception:
+            self._conn.close()
+            raise
+
+    def _initialize(self) -> None:
+        self._conn.execute("PRAGMA busy_timeout = 10000;")
+        # Simultaneous first opens can race the journal-mode transition.
+        # SQLite can return SQLITE_BUSY here without invoking busy_timeout.
+        deadline = time.monotonic() + 10.
+        delay = 0.005
+        while True:
+            try:
+                self._conn.execute("PRAGMA journal_mode = WAL;").fetchone()
+                break
+            except sqlite3.OperationalError as exc:
+                code = getattr(exc, "sqlite_errorcode", None)
+                busy = code == sqlite3.SQLITE_BUSY if code is not None else str(exc) == "database is locked"
+                if not busy or time.monotonic() >= deadline:
+                    raise
+                time.sleep(delay)
+                delay = min(delay * 2, 0.1)
+        self._conn.execute("PRAGMA synchronous = NORMAL;")
+        self._conn.executescript(SCHEMA_SQL)
+        if "ingestion_key" in {row["name"] for row in self._conn.execute("PRAGMA table_info(runs)")}:
+            return
+        # Reuse the old UNIQUE index without rebuilding runs or its child tables.
+        # Legacy calibrated runs lack a matrix fingerprint, so keep them distinct.
+        with self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(runs)")}
+            if "ingestion_key" not in columns:
+                self._conn.execute("ALTER TABLE runs RENAME COLUMN source_sha256 TO ingestion_key")
+                self._conn.execute("ALTER TABLE runs ADD COLUMN source_sha256 TEXT")
+                self._conn.execute("UPDATE runs SET source_sha256 = ingestion_key")
+                self._conn.execute(
+                    "UPDATE runs SET ingestion_key = 'legacy:' || source_sha256 "
+                    "WHERE projector LIKE 'HomographyGroundProjector(%'"
+                )
 
     def close(self) -> None:
         with self._lock:
@@ -145,17 +183,17 @@ class TelemetryStore:
     def __exit__(self, exc_type, exc, tb) -> None:
         self.close()
 
-    def _existing_run(self, file_sha: str) -> dict[str, Any] | None:
+    def _existing_run(self, ingestion_key: str) -> dict[str, Any] | None:
         row = self._conn.execute(
-            "SELECT run_id, run_label, frames_count FROM runs WHERE source_sha256 = ?",
-            (file_sha,),
+            "SELECT run_id, run_label, frames_count, source_sha256 FROM runs WHERE ingestion_key = ?",
+            (ingestion_key,),
         ).fetchone()
         if row is None:
             return None
         return {
             "run_id": int(row["run_id"]),
             "run_label": str(row["run_label"]),
-            "source_sha256": file_sha,
+            "source_sha256": row["source_sha256"],
             "frames_count": int(row["frames_count"]),
             "already_ingested": True,
         }
@@ -173,17 +211,20 @@ class TelemetryStore:
             raise FileNotFoundError(f"Tracks JSONL not found: {src}")
 
         file_sha = digest_file(src)["sha256"]
-        with self._lock:
-            existing = self._existing_run(file_sha)
-        if existing is not None:
-            return existing
-
+        ingestion_key = file_sha
         if homography_path is not None:
             proj = HomographyGroundProjector.load(Path(homography_path))
+            calibration = json.dumps(proj.to_dict(), sort_keys=True, allow_nan=False)
+            ingestion_key += ":" + hashlib.sha256(calibration.encode("utf-8")).hexdigest()
             proj_kind = f"HomographyGroundProjector({proj.camera_id})"
         else:
             proj = BirdEyeProjector()
             proj_kind = "BirdEyeProjector"
+
+        with self._lock:
+            existing = self._existing_run(ingestion_key)
+        if existing is not None:
+            return existing
 
         its_base = analyze_tracks_jsonl_its(src, projector=proj)
         tf = its_base.get("traffic_flow") or {}
@@ -239,11 +280,14 @@ class TelemetryStore:
                     tid = int(tr["track_id"])
                     cid = int(tr["class_id"])
                     conf = float(tr.get("confidence", 0.9))
-                    sx, sy, svx, svy = smoother.update(tid, t, pt[0], pt[1])
+                    sx, sy, svx, svy = smoother.update(tid, t, pt[0], pt[1], metric="x_m" in tr and "y_m" in tr)
                     spd = hypot(svx, svy)
                     unique_track_keys.add((seq, tid))
                     point_rows.append((seq, t, tid, cid, sx, sy, spd, conf))
-                    objs.append({"track_id": tid, "class_id": cid, "x_m": sx, "y_m": sy, "speed_mps": spd})
+                    objs.append({
+                        "track_id": tid, "class_id": cid, "x_m": sx, "y_m": sy,
+                        "speed_mps": spd, "vx_mps": svx, "vy_mps": svy,
+                    })
                     trajectories[(seq, tid)].append((t, (sx, sy)))
                 sensors.update(t, objs, sequence=seq)
                 anomalies.update(seq, t, objs)
@@ -252,6 +296,8 @@ class TelemetryStore:
 
         imm_eval = backtest_trajectories(trajectories)
 
+        if digest_file(src)["sha256"] != file_sha:
+            raise ValueError("Tracks changed during ingestion")
         label = str(run_label or src.stem)
         now_utc = datetime.now(timezone.utc).isoformat()
         anom_events = anomalies.summary()["events"]
@@ -264,14 +310,14 @@ class TelemetryStore:
                 cur = self._conn.execute(
                     """
                     INSERT INTO runs (
-                        run_label, source_path, source_sha256, projector, ingested_at_utc,
+                        run_label, source_path, source_sha256, ingestion_key, projector, ingested_at_utc,
                         frames_count, unique_tracks, edie_flow_vph, edie_speed_kmh, edie_density_vpkm,
                         total_encoded_crops, mean_compute_ms, imm_ade_m, imm_cov90
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(source_sha256) DO NOTHING
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(ingestion_key) DO NOTHING
                     """,
                     (
-                        label, str(src), file_sha, proj_kind, now_utc,
+                        label, str(src), file_sha, ingestion_key, proj_kind, now_utc,
                         len(frame_rows), len(unique_track_keys),
                         float(tf.get("mean_flow_vph", 0.0)),
                         float(tf.get("mean_space_speed_kmh", 0.0)),
@@ -283,7 +329,7 @@ class TelemetryStore:
                     ),
                 )
                 if cur.rowcount == 0:
-                    existing = self._existing_run(file_sha)
+                    existing = self._existing_run(ingestion_key)
                     if existing is None:
                         raise RuntimeError("Conflicting telemetry run not found")
                     return existing
@@ -344,7 +390,6 @@ class TelemetryStore:
         projector: str = "closed_loop_metric_bev",
     ) -> int:
         """Persist live closed-loop co-simulation frames & metric track points atomically into SQLite WAL."""
-        import hashlib
 
         now_utc = datetime.now(timezone.utc).isoformat()
         unique_tids = {p[1] for p in point_rows}
@@ -359,13 +404,13 @@ class TelemetryStore:
                 cur = self._conn.execute(
                     """
                     INSERT INTO runs (
-                        run_label, source_path, source_sha256, projector, ingested_at_utc,
+                        run_label, source_path, source_sha256, ingestion_key, projector, ingested_at_utc,
                         frames_count, unique_tracks, edie_flow_vph, edie_speed_kmh, edie_density_vpkm,
                         total_encoded_crops, mean_compute_ms, imm_ade_m, imm_cov90
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        run_label, f"cosim://{run_label}", sig, projector, now_utc,
+                        run_label, f"cosim://{run_label}", sig, sig, projector, now_utc,
                         len(frame_rows), len(unique_tids), 0.0, 0.0, 0.0,
                         total_crops, mean_ms, None, None,
                     ),

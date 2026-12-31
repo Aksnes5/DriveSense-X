@@ -426,3 +426,82 @@ def test_recovery_reweights_only_competing_appearances():
     assert fusion_cost(lost, evidence, "heuristic", recovery_choice=True) < baseline
     for mode in ("fixed", "iou"):
         assert fusion_cost(lost, evidence, mode, recovery_choice=True) == fusion_cost(visible, evidence, mode)
+
+
+@pytest.mark.parametrize("fps", [5, 10, 20, 24, 25, 30, 50, 60, 120])
+def test_anomaly_episodes_survive_high_frame_rates(fps):
+    monitor = TrafficAnomalyMonitor()
+    for i in range(6 * fps):
+        t = i / fps
+        monitor.update("test", t, [
+            dict(track_id=1, class_id=2, x_m=10., y_m=0.),
+            dict(track_id=2, class_id=2, x_m=10. + 10. * min(t, 2.), y_m=3.),
+        ])
+    braking = [e for e in monitor.events if e.kind == "SUDDEN_HARD_BRAKING"]
+    assert len(braking) == 1 and braking[0].involved_track_ids == (2,)
+    assert any(e.kind == "STOPPED_VEHICLE_IN_LANE" and e.involved_track_ids == (1,)
+               for e in monitor.events)
+
+
+def test_sensor_interpolates_crossings_and_dwell_at_boundaries():
+    sensor = VirtualTrafficSensorArray((VirtualZone("line", 0., 20., -2., 2., 10.),))
+    sensor.update(0., [dict(track_id=1, class_id=2, x_m=8., y_m=-12.)])
+    sensor.update(1., [dict(track_id=1, class_id=2, x_m=20., y_m=0.)])
+    row = sensor.summary()["line"]
+    assert row["screenline_crossings_fwd"] == 0
+    assert row["mean_vehicle_dwell_s"] == pytest.approx(1 / 6)
+    sensor.update(2., [dict(track_id=1, class_id=2, x_m=0., y_m=3.)])
+    row = sensor.summary()["line"]
+    assert row["screenline_crossings_rev"] == 1
+    assert row["mean_vehicle_dwell_s"] == pytest.approx(5 / 6)
+
+
+def test_proximity_trigger_reports_metres_when_ttc_outside_threshold():
+    from drivesense.analytics.road_intelligence import TrafficAnomalyMonitor
+    monitor = TrafficAnomalyMonitor()
+    # At t=1 separation is 3.5m and relative speed is 0.3 m/s.
+    # Contact in 5s is outside the 2.5s gate. Only proximity triggered.
+    for t in [0., 1.]:
+        monitor.update("a", t, [
+            dict(track_id=1, class_id=2, x_m=3. * t, y_m=0.),
+            dict(track_id=2, class_id=0, x_m=3.8 + 2.7 * t, y_m=0.),
+        ])
+    assert [(e.unit, e.peak_value) for e in monitor.events] == [("m", 3.5)]
+
+
+def test_exact_screenline_corner_counts_in_both_directions():
+    sensor = VirtualTrafficSensorArray((VirtualZone("r", -3., 4., -2., 5., 0.),))
+    for t, (x, y) in enumerate([(-15., -25.), (43., 91.), (-15., -25.)]):
+        sensor.update(t, [dict(track_id=1, class_id=2, x_m=x, y_m=y)])
+    row = sensor.summary()["r"]
+    assert row["screenline_crossings_fwd"] == row["screenline_crossings_rev"] == 1
+
+
+def test_event_cleanup_cannot_reopen_another_sequence():
+    m = TrafficAnomalyMonitor()
+    pair = [dict(track_id=1, class_id=2, x_m=2., y_m=0.),
+            dict(track_id=2, class_id=0, x_m=2., y_m=1.)]
+    m.update("a", 0., pair)
+    m.update("b", .1, [])
+    m.expire_before(-1.)
+    m.update("b", .2, pair)
+    assert [(e.event_id, e.sequence) for e in m.events] == [(1, "a"), (2, "b")]
+
+
+def test_churn_window_is_independent_of_motion_cleanup():
+    def frame(ids):
+        return [dict(track_id=i, class_id=2, x_m=10., y_m=0.) for i in ids]
+
+    batch, live = TrafficAnomalyMonitor(), TrafficAnomalyMonitor()
+    for monitor in (batch, live):
+        for i in range(10):
+            monitor.update("a", i * .1, frame([1]))
+    live.expire_before(2.)
+    for monitor in (batch, live):
+        monitor.update("a", 4., frame(range(1, 10)))
+        assert monitor.events[-1].peak_value == 8.
+        for i in range(25):
+            monitor.update("a", 5. + i, [])
+        monitor.update("a", 30., frame(range(1, 10)))
+        assert monitor.events[-1].peak_value == 9.
+    assert live.events == batch.events

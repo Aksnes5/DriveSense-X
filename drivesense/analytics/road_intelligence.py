@@ -44,6 +44,21 @@ class VirtualZone:
     def contains(self, x_m: float, y_m: float) -> bool:
         return self.x_min_m <= x_m <= self.x_max_m and self.y_min_m <= y_m <= self.y_max_m
 
+    def dwell_fraction(self, x0: float, y0: float, x1: float, y1: float) -> float:
+        """Fraction of a straight segment inside the rectangular zone."""
+        enter, leave = 0., 1.
+        for start, delta, lower, upper in (
+            (x0, x1 - x0, self.x_min_m, self.x_max_m),
+            (y0, y1 - y0, self.y_min_m, self.y_max_m),
+        ):
+            if delta == 0.:
+                if not lower <= start <= upper:
+                    return 0.
+                continue
+            a, b = sorted(((lower - start) / delta, (upper - start) / delta))
+            enter, leave = max(enter, a), min(leave, b)
+        return max(0., leave - enter)
+
 
 @dataclass(frozen=True)
 class AnomalyEvent:
@@ -87,17 +102,23 @@ class GroundTrackSmoother:
     def reset_sequence(self) -> None:
         self._filters.clear()
 
-    def update(self, track_id: int, timestamp: float, x_m: float, y_m: float) -> tuple[float, float, float, float]:
+    def expire_before(self, cutoff: float) -> None:
+        """Discard inactive track filters on long-running camera streams."""
+        self._filters = {key: row for key, row in self._filters.items() if row[0] >= cutoff}
+
+    def update(self, track_id: int, timestamp: float, x_m: float, y_m: float, *, metric: bool = False) -> tuple[float, float, float, float]:
         """Return filtered ``(x_m, y_m, vx_mps, vy_mps)`` for track_id at timestamp."""
         z = np.array([float(x_m), float(y_m)], dtype=np.float64)
         # Monocular range-dependent measurement std: longitudinal grows ~ x^2, lateral grows ~ x
-        r_dist = max(4.0, float(x_m))
+        # A metric track (e.g. SUMO world coordinates) has no monocular
+        # depth error. Its accuracy cannot depend on the choice of origin.
+        r_dist = 4.0 if metric else max(4.0, float(x_m))
         sig_x = 0.20 + 0.0018 * (r_dist ** 2)
         sig_y = 0.14 + 0.009 * r_dist
         r_mat = np.diag([sig_x ** 2, sig_y ** 2])
 
         prev = self._filters.get(track_id)
-        if prev is None or not (0.01 <= timestamp - prev[0] <= 1.5):
+        if prev is None or not (0.0 < timestamp - prev[0] <= 1.5):
             state = np.array([z[0], z[1], 0.0, 0.0], dtype=np.float64)
             cov = np.diag([sig_x ** 2, sig_y ** 2, 16.0, 9.0])
             self._filters[track_id] = (timestamp, state, cov)
@@ -145,7 +166,7 @@ class VirtualTrafficSensorArray:
 
     def reset(self) -> None:
         self._frame_count = 0
-        self._last_pos: dict[int, tuple[float, float, float]] = {}
+        self._last_pos: dict[tuple[str, int], tuple[float, float, float]] = {}
         self._zone_stats: dict[str, dict[str, Any]] = {
             z.name: {
                 "unique_vehicles": set(),
@@ -155,7 +176,7 @@ class VirtualTrafficSensorArray:
                 "occupancy_frames": 0,
                 "max_concurrent_vehicles": 0,
                 "max_queue_vehicles": 0,
-                "queue_samples": [],
+                "queue_total": 0,
                 "screenline_crossings_fwd": 0,
                 "screenline_crossings_rev": 0,
             }
@@ -179,7 +200,7 @@ class VirtualTrafficSensorArray:
             seq_tid = (sequence, tid)
             cid = int(obj["class_id"])
             x_m, y_m = float(obj["x_m"]), float(obj["y_m"])
-            prev = self._last_pos.get(tid)
+            prev = self._last_pos.get(seq_tid)
             dt = (t - prev[0]) if prev is not None and 0.0 < (t - prev[0]) <= 1.5 else 0.0
             speed = obj.get("speed_mps")
             if speed is None:
@@ -195,23 +216,31 @@ class VirtualTrafficSensorArray:
                     if is_veh:
                         st["unique_vehicles"].add(seq_tid)
                         zone_veh_now[z.name] += 1
-                        if dt > 0.0:
-                            st["vehicle_dwell_s"][seq_tid] += dt
                         if speed <= self.queue_speed_mps:
                             zone_queue_now[z.name] += 1
                     elif is_vru:
                         st["unique_vrus"].add(seq_tid)
-                        if dt > 0.0:
-                            st["vru_dwell_s"][seq_tid] += dt
-                # Screenline crossing check
-                if z.screenline_x_m is not None and prev is not None and dt > 0.0 and z.y_min_m <= y_m <= z.y_max_m:
-                    x0, sl = prev[1], z.screenline_x_m
-                    if x0 < sl <= x_m:
-                        st["screenline_crossings_fwd"] += 1
-                    elif x0 > sl >= x_m:
-                        st["screenline_crossings_rev"] += 1
+                if prev is None or dt <= 0.0:
+                    continue
+                x0, y0 = prev[1], prev[2]
+                dwell = dt * z.dwell_fraction(x0, y0, x_m, y_m)
+                if dwell > 0. and (is_veh or is_vru):
+                    key = "vehicle_dwell_s" if is_veh else "vru_dwell_s"
+                    st[key][seq_tid] += dwell
+                    st["unique_vehicles" if is_veh else "unique_vrus"].add(seq_tid)
 
-            self._last_pos[tid] = (t, x_m, y_m)
+                # Interpolate lateral position at the actual crossing.
+                sl = z.screenline_x_m
+                if sl is not None and (x0 < sl <= x_m or x0 > sl >= x_m):
+                    # Use positive interpolation weights without dividing, so a
+                    # crossing exactly at either endpoint stays on the line.
+                    width = abs(x_m - x0)
+                    weighted_y = y0 * abs(x_m - sl) + y_m * abs(sl - x0)
+                    if z.y_min_m * width <= weighted_y <= z.y_max_m * width:
+                        direction = "fwd" if x_m > x0 else "rev"
+                        st[f"screenline_crossings_{direction}"] += 1
+
+            self._last_pos[seq_tid] = (t, x_m, y_m)
 
         for z in self.zones:
             st = self._zone_stats[z.name]
@@ -219,7 +248,7 @@ class VirtualTrafficSensorArray:
                 st["occupancy_frames"] += 1
             st["max_concurrent_vehicles"] = max(st["max_concurrent_vehicles"], zone_veh_now[z.name])
             st["max_queue_vehicles"] = max(st["max_queue_vehicles"], zone_queue_now[z.name])
-            st["queue_samples"].append(zone_queue_now[z.name])
+            st["queue_total"] += zone_queue_now[z.name]
 
     def summary(self) -> dict[str, Any]:
         frames = max(1, self._frame_count)
@@ -233,7 +262,7 @@ class VirtualTrafficSensorArray:
                 "unique_vrus": len(st["unique_vrus"]),
                 "occupancy_ratio": st["occupancy_frames"] / frames,
                 "max_concurrent_vehicles": st["max_concurrent_vehicles"],
-                "mean_queue_vehicles": float(np.mean(st["queue_samples"])) if st["queue_samples"] else 0.0,
+                "mean_queue_vehicles": st["queue_total"] / frames,
                 "max_queue_vehicles": st["max_queue_vehicles"],
                 "mean_vehicle_dwell_s": float(np.mean(veh_dwells)) if veh_dwells else 0.0,
                 "mean_vru_dwell_s": float(np.mean(vru_dwells)) if vru_dwells else 0.0,
@@ -268,15 +297,16 @@ class TrafficAnomalyMonitor:
         self._events: list[AnomalyEvent] = []
         self._next_event_id = 1
         self._track_state: dict[int, dict[str, Any]] = {}
-        self._seen_ids: set[int] = set()
+        self._recent_ids: deque[set[int]] = deque(maxlen=25)
         self._new_id_window: deque[int] = deque(maxlen=25)
         self._speed_window: deque[float] = deque(maxlen=25)
-        self._active_episodes: dict[tuple[str, tuple[int, ...]], int] = {}
+        self._active_episodes: dict[tuple[str, tuple[int, ...], str], int] = {}
+        self._sequence: str | None = None
 
     def reset_sequence(self) -> None:
         """Clear transient per-sequence tracking state at video sequence boundaries."""
         self._track_state.clear()
-        self._seen_ids.clear()
+        self._recent_ids.clear()
         self._new_id_window.clear()
         self._speed_window.clear()
         self._active_episodes.clear()
@@ -293,13 +323,13 @@ class TrafficAnomalyMonitor:
         unit: str,
         summary: str,
     ) -> None:
-        key = (kind, track_ids)
+        key = (kind, track_ids, unit)
         idx = self._active_episodes.get(key)
         if idx is not None:
             prev = self._events[idx]
-            if timestamp - prev.end_time_s <= 1.2:
+            if 0 <= timestamp - prev.end_time_s <= 1.2:
                 # Merge consecutive detections into one clean episode
-                peak = min(prev.peak_value, value) if kind in ("SUDDEN_HARD_BRAKING", "VRU_NEAR_MISS_CONFLICT") else max(prev.peak_value, value)
+                peak = min(prev.peak_value, value) if kind in ("SUDDEN_HARD_BRAKING", "VRU_NEAR_MISS_CONFLICT", "CONGESTION_WAVE_ONSET") else max(prev.peak_value, value)
                 self._events[idx] = AnomalyEvent(
                     event_id=prev.event_id,
                     kind=prev.kind,
@@ -310,7 +340,7 @@ class TrafficAnomalyMonitor:
                     involved_track_ids=prev.involved_track_ids,
                     peak_value=float(peak),
                     unit=prev.unit,
-                    summary=summary,
+                    summary=summary if peak == value else prev.summary,
                 )
                 return
         ev = AnomalyEvent(
@@ -331,7 +361,14 @@ class TrafficAnomalyMonitor:
 
     def update(self, sequence: str, timestamp: float, objects: list[dict[str, Any]]) -> None:
         t = float(timestamp)
-        new_ids_this_frame = 0
+        if self._sequence != sequence:
+            self.reset_sequence()
+            self._sequence = sequence
+        # Compare with the same 25 frames as the churn baseline, independent
+        # of the live kinematics retention period and cleanup cadence.
+        current_ids = {int(obj["track_id"]) for obj in objects}
+        new_ids_this_frame = len(current_ids - set().union(*self._recent_ids))
+        self._recent_ids.append(current_ids)
         veh_kinematics: list[tuple[int, np.ndarray, np.ndarray]] = []
         vru_kinematics: list[tuple[int, np.ndarray, np.ndarray]] = []
         veh_speeds_now: list[float] = []
@@ -340,18 +377,21 @@ class TrafficAnomalyMonitor:
             tid = int(obj["track_id"])
             cid = int(obj["class_id"])
             pos = np.array([float(obj["x_m"]), float(obj["y_m"])], dtype=np.float64)
-            if tid not in self._seen_ids:
-                self._seen_ids.add(tid)
-                new_ids_this_frame += 1
 
             prev = self._track_state.get(tid)
             vel = np.zeros(2, dtype=np.float64)
             speed = 0.0
-            if prev is not None and 0.05 <= (t - prev["t"]) <= 1.2:
+            if prev is not None and 0.0 < (t - prev["t"]) <= 1.2:
                 dt = t - prev["t"]
-                raw_vel = (pos - prev["pos"]) / dt
-                # Exponential velocity smoothing reduces single-frame box jitter
-                vel = 0.45 * raw_vel + 0.55 * prev["vel"] if prev["has_vel"] else raw_vel
+                # Prefer the filter's velocity state. Differentiating filtered
+                # positions again amplifies warm-up transients at high FPS.
+                if "vx_mps" in obj and "vy_mps" in obj:
+                    vel = np.array([float(obj["vx_mps"]), float(obj["vy_mps"])])
+                elif "vx" in obj and "vy" in obj:
+                    vel = np.array([float(obj["vx"]), float(obj["vy"])])
+                else:
+                    raw_vel = (pos - prev["pos"]) / dt
+                    vel = 0.45 * raw_vel + 0.55 * prev["vel"] if prev["has_vel"] else raw_vel
                 speed = float(np.linalg.norm(vel))
                 obs_count = prev["obs_count"] + 1
                 accel_ema = prev["accel_ema"]
@@ -409,19 +449,20 @@ class TrafficAnomalyMonitor:
                 if dist > 25.0:
                     continue
                 ttc, _ = compute_ttc(tuple(v_pos), tuple(v_vel), tuple(u_pos), tuple(u_vel), collision_radius_m=2.0)
-                if (isfinite(ttc) and ttc <= self.vru_ttc_threshold_s) or (
+                imminent = isfinite(ttc) and ttc <= self.vru_ttc_threshold_s
+                if imminent or (
                     dist <= self.vru_close_distance_m and float(np.linalg.norm(v_vel)) >= 2.0
                 ):
-                    metric_val = ttc if isfinite(ttc) else dist
+                    metric_val = ttc if imminent else dist
                     self._record_or_extend(
                         kind="VRU_NEAR_MISS_CONFLICT",
-                        severity="HIGH" if (isfinite(ttc) and ttc <= 1.5) else "MEDIUM",
+                        severity="HIGH" if imminent and ttc <= 1.5 else "MEDIUM",
                         sequence=sequence,
                         timestamp=t,
                         track_ids=(v_id, u_id),
                         value=metric_val,
-                        unit="s" if isfinite(ttc) else "m",
-                        summary=f"Vehicle #{v_id} vs VRU #{u_id} conflict (dist={dist:.1f}m, TTC={ttc:.2f}s)" if isfinite(ttc)
+                        unit="s" if imminent else "m",
+                        summary=f"Vehicle #{v_id} vs VRU #{u_id} conflict (dist={dist:.1f}m, TTC={ttc:.2f}s)" if imminent
                                 else f"Vehicle #{v_id} close proximity to VRU #{u_id} (dist={dist:.1f}m)",
                     )
 
@@ -458,6 +499,30 @@ class TrafficAnomalyMonitor:
                         summary=f"Corridor speed dropped from {base_v*3.6:.1f} to {mean_v*3.6:.1f} km/h ({len(veh_speeds_now)} vehs)",
                     )
             self._speed_window.append(mean_v)
+
+    def expire_before(self, cutoff: float) -> None:
+        """Forget stale live IDs and closed episodes without reusing event IDs."""
+        self._track_state = {tid: row for tid, row in self._track_state.items() if row["t"] >= cutoff}
+        # Remap only active indices. Rebuilding from all retained events
+        # could reopen an older sequence when two videos share track IDs.
+        kept = []
+        active = {}
+        for i, ev in enumerate(self._events):
+            if ev.end_time_s < cutoff:
+                continue
+            key = (ev.kind, ev.involved_track_ids, ev.unit)
+            if self._active_episodes.get(key) == i:
+                active[key] = len(kept)
+            kept.append(ev)
+        self._events = kept
+        self._active_episodes = active
+
+    def events_after(self, event_id: int) -> tuple[AnomalyEvent, ...]:
+        """Return newly opened events even if older entries have been pruned."""
+        index = len(self._events)
+        while index and self._events[index - 1].event_id > event_id:
+            index -= 1
+        return tuple(self._events[index:])
 
     @property
     def events(self) -> tuple[AnomalyEvent, ...]:
@@ -576,10 +641,11 @@ def process_tracks_jsonl_full_analytics(
                 if pt is None:
                     continue
                 tid = int(tr["track_id"])
-                sx, sy, svx, svy = smoother.update(tid, t, pt[0], pt[1])
+                sx, sy, svx, svy = smoother.update(tid, t, pt[0], pt[1], metric="x_m" in tr and "y_m" in tr)
                 objs.append({
                     "track_id": tid, "class_id": int(tr["class_id"]),
                     "x_m": sx, "y_m": sy, "speed_mps": hypot(svx, svy),
+                    "vx_mps": svx, "vy_mps": svy,
                 })
                 trajectories[(seq, tid)].append((t, (sx, sy)))
             sensors.update(t, objs, sequence=seq)

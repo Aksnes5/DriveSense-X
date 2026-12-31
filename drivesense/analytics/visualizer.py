@@ -125,7 +125,7 @@ def render_tracks_bev_gif(
             if pt is None:
                 continue
             tid = int(tr["track_id"])
-            sx, sy, svx, svy = smoother.update(tid, t, pt[0], pt[1])
+            sx, sy, svx, svy = smoother.update(tid, t, pt[0], pt[1], metric="x_m" in tr and "y_m" in tr)
             objs.append({
                 "track_id": tid, "class_id": int(tr["class_id"]),
                 "x_m": sx, "y_m": sy, "vx": svx, "vy": svy, "bbox": tr.get("bbox"),

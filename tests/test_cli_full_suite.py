@@ -309,3 +309,98 @@ def test_wire_rejects_invalid_values_and_overfull_phase_list():
         encode_spat(SPaTMessage(1, 1, (SPaTPhaseGroup(1, "INVALID", 0., 1.),)))
     with pytest.raises(ValueError):
         encode_cpm(CPMMessage(1, 1, float("nan"), 0., 0., ()))
+
+
+def test_sumo_roundtrip_keeps_actor_identity_velocity_and_subsecond_time(tmp_path):
+    import json
+    import xml.etree.ElementTree as ET
+    import pytest
+    from drivesense.datasets.adapters import dsx_jsonl_to_sumo_fcd_xml, sumo_fcd_xml_to_dsx_jsonl
+
+    source = tmp_path / "scene.xml"
+    source.write_text("""<fcd-export>
+    <timestep time="1.00037">
+      <vehicle id="a&amp;b" x="2.312" y="-3.414" speed="4.136" angle="270" type="truck"/>
+      <person id="a&amp;b" x="0" y="4" speed="1.5" angle="180"/>
+      <vehicle id="c" x="10" y="1" speed="0" angle="33" type="passenger"/>
+    </timestep><timestep time="1.00137"/></fcd-export>""")
+    middle, final = tmp_path / "tracks.jsonl", tmp_path / "final.xml"
+    result = sumo_fcd_xml_to_dsx_jsonl(source, middle)
+    assert result["unique_actors"] == 3
+    row = json.loads(middle.read_text().splitlines()[1])
+    assert len({o["track_id"] for o in row["tracks"]}) == 3
+    dsx_jsonl_to_sumo_fcd_xml(middle, final)
+    frames = list(ET.parse(final).getroot())
+    assert [float(f.get("time")) for f in frames] == pytest.approx([1.00037, 1.00137])
+    car, person, parked = frames[0]
+    assert [car.get("id"), person.get("id"), parked.get("id")] == ["a&b", "a&b", "c"]
+    assert float(car.get("x")) == pytest.approx(2.312)
+    assert float(car.get("y")) == pytest.approx(-3.414)
+    assert float(car.get("speed")) == pytest.approx(4.136)
+    assert [float(x.get("angle")) for x in frames[0]] == pytest.approx([270., 180., 33.])
+
+
+def test_sumo_export_infers_heading_and_speed_from_velocity(tmp_path):
+    import json
+    import xml.etree.ElementTree as ET
+    import pytest
+    from drivesense.datasets.adapters import dsx_jsonl_to_sumo_fcd_xml
+
+    source, output = tmp_path / "native.jsonl", tmp_path / "out.xml"
+    source.write_text(json.dumps({"tracks": [
+        dict(track_id=1, class_id=2, x_m=2., y_m=4., vx_mps=-3., vy_mps=4.)
+    ]}) + "\n")
+    dsx_jsonl_to_sumo_fcd_xml(source, output)
+    vehicle = ET.parse(output).find("timestep/vehicle")
+    assert float(vehicle.get("speed")) == 5.
+    assert float(vehicle.get("angle")) == pytest.approx(323.130102, abs=.00001)
+
+
+def test_converters_leave_source_and_existing_destination_intact_on_error(tmp_path):
+    import json
+    import pytest
+    from drivesense.datasets.adapters import (
+        dsx_jsonl_to_motchallenge, dsx_jsonl_to_kitti_tracking, dsx_jsonl_to_sumo_fcd_xml,
+        kitti_tracking_to_dsx_jsonl, motchallenge_to_dsx_jsonl,
+    )
+
+    source, output = tmp_path / "input.jsonl", tmp_path / "output.txt"
+    row = {"tracks": [{"track_id": 1, "bbox": [10, 500, 20, 510]}]}
+    text = json.dumps(row) + "\n"
+    for fn in (dsx_jsonl_to_motchallenge, dsx_jsonl_to_kitti_tracking, dsx_jsonl_to_sumo_fcd_xml):
+        source.write_text(text)
+        with pytest.raises(ValueError):
+            fn(source, source)
+        assert source.read_text() == text
+        source.write_text(text + '{"tracks":[{"track_id": 4}]}\n')
+        output.write_text("previous result")
+        with pytest.raises(ValueError):
+            fn(source, output)
+        assert output.read_text() == "previous result"
+    for fn in (kitti_tracking_to_dsx_jsonl, motchallenge_to_dsx_jsonl):
+        for invalid in (0., -1., float("nan"), float("inf")):
+            with pytest.raises(ValueError):
+                fn(source, output, fps=invalid)
+
+
+def test_importers_reject_partial_or_nonfinite_frames_without_publishing(tmp_path):
+    import pytest
+    from drivesense.datasets.adapters import (
+        kitti_tracking_to_dsx_jsonl, motchallenge_to_dsx_jsonl, sumo_fcd_xml_to_dsx_jsonl,
+    )
+
+    src, dst = tmp_path / "in.txt", tmp_path / "save.jsonl"
+    dst.write_text("keep")
+    for convert, bad in (
+        (motchallenge_to_dsx_jsonl, "1,2,10,20,30,40\n2,3,4"),
+        (motchallenge_to_dsx_jsonl, "1,2,10,20,-1,40"),
+        (motchallenge_to_dsx_jsonl, "1,2,10,20,30,40,nan"),
+        (kitti_tracking_to_dsx_jsonl, "0 1 Car 0 0 0 1 2 3 4\n1 1 Car"),
+        (kitti_tracking_to_dsx_jsonl, "0 1 Car 0 0 0 1 2 inf 4"),
+        (sumo_fcd_xml_to_dsx_jsonl, '<fcd-export><timestep time="nan"/></fcd-export>'),
+        (sumo_fcd_xml_to_dsx_jsonl, '<fcd-export><timestep><vehicle id="a" x="0"/></timestep></fcd-export>'),
+    ):
+        src.write_text(bad)
+        with pytest.raises(ValueError):
+            convert(src, dst)
+        assert dst.read_text() == "keep"

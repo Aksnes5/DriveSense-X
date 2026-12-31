@@ -15,12 +15,12 @@ from __future__ import annotations
 
 import csv
 import json
-from math import cos, radians, sin
+from math import atan2, cos, degrees, hypot, isfinite, radians, sin
 from pathlib import Path
 from typing import Any
 import xml.etree.ElementTree as ET
 
-from ..track_io import read_track_records, track_box
+from ..track_io import read_track_records, track_box, track_output
 
 
 # Canonical DriveSense-X / BDD100K-aligned class IDs
@@ -53,7 +53,7 @@ def _iter_dsx_frames(tracks_jsonl: Path) -> list[dict[str, Any]]:
     return frames
 
 
-def _write_dsx_tracks_jsonl(output_path: Path, frames: list[dict[str, Any]], *, source_format: str) -> dict[str, Any]:
+def _write_dsx_tracks_jsonl(source: Path, output_path: Path, frames: list[dict[str, Any]], *, source_format: str) -> dict[str, Any]:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     header = {
         "type": "tracks",
@@ -62,11 +62,13 @@ def _write_dsx_tracks_jsonl(output_path: Path, frames: list[dict[str, Any]], *, 
         "bbox_format": "xyxy",
     }
     n_tracks = 0
-    with output_path.open("w", encoding="utf-8") as fh:
+    with track_output(source, output_path) as fh:
         fh.write(json.dumps(header, separators=(",", ":")) + "\n")
         for rec in frames:
-            n_tracks += len(rec.get("tracks", ()))
-            fh.write(json.dumps(rec, separators=(",", ":")) + "\n")
+            for tr in rec.get("tracks", ()):
+                track_box(tr)
+                n_tracks += 1
+            fh.write(json.dumps(rec, separators=(",", ":"), allow_nan=False) + "\n")
     return {
         "output_path": str(output_path),
         "frames_written": len(frames),
@@ -85,16 +87,18 @@ def kitti_tracking_to_dsx_jsonl(
 ) -> dict[str, Any]:
     """Convert a KITTI Object Tracking ``label_02/*.txt`` file to DriveSense-X ``tracks.jsonl``."""
     src = Path(kitti_txt).resolve()
+    if not isfinite(fps) or fps <= 0.:
+        raise ValueError("fps must be finite and positive")
     seq = sequence_name or src.stem
     by_frame: dict[int, list[dict[str, Any]]] = {}
 
-    for raw_line in src.read_text(encoding="utf-8").splitlines():
+    for number, raw_line in enumerate(src.read_text(encoding="utf-8").splitlines(), 1):
         line = raw_line.strip()
-        if not line:
+        if not line or line.startswith("#"):
             continue
         parts = line.split()
         if len(parts) < 10:
-            continue
+            raise ValueError(f"Incomplete KITTI record on line {number}")
         frame_idx = int(parts[0])
         tid = int(parts[1])
         cls_name = parts[2]
@@ -121,10 +125,10 @@ def kitti_tracking_to_dsx_jsonl(
     frames = []
     for f_idx in sorted(by_frame.keys()):
         frames.append({
-            "frame": {"sequence": seq, "index": f_idx, "time_seconds": round(f_idx / max(fps, 0.1), 4)},
+            "frame": {"sequence": seq, "index": f_idx, "time_seconds": f_idx / fps},
             "tracks": by_frame[f_idx],
         })
-    res = _write_dsx_tracks_jsonl(Path(output_jsonl).resolve(), frames, source_format="kitti_tracking")
+    res = _write_dsx_tracks_jsonl(src, Path(output_jsonl).resolve(), frames, source_format="kitti_tracking")
     return {"adapter": "kitti_to_dsx", "input_path": str(src), **res}
 
 
@@ -146,11 +150,14 @@ def dsx_jsonl_to_kitti_tracking(tracks_jsonl: str | Path, output_txt: str | Path
             cx = -float(tr["y_m"]) if "y_m" in tr else -1000.0
             cy = 1.65 if "x_m" in tr else -1000.0
             cz = float(tr["x_m"]) if "x_m" in tr else -1000.0
+            if not all(map(isfinite, (cx, cz, conf))):
+                raise ValueError("Invalid KITTI position or confidence")
             lines.append(
                 f"{f_idx} {tid} {cls_name} 0 0 -10 {x1:.2f} {y1:.2f} {x2:.2f} {y2:.2f} "
                 f"-1 -1 -1 {cx:.2f} {cy:.2f} {cz:.2f} -10 {conf:.4f}"
             )
-    out.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    with track_output(src, out) as fh:
+        fh.writelines(line + "\n" for line in lines)
     return {"adapter": "dsx_to_kitti", "input_path": str(src), "output_path": str(out), "rows_written": len(lines)}
 
 
@@ -165,14 +172,21 @@ def motchallenge_to_dsx_jsonl(
 ) -> dict[str, Any]:
     """Convert a MOTChallenge CSV file (1-indexed ``frame,id,x,y,w,h,conf,class,vis``) to DriveSense-X JSONL."""
     src = Path(mot_txt).resolve()
+    if not isfinite(fps) or fps <= 0.:
+        raise ValueError("fps must be finite and positive")
     seq = sequence_name or src.stem
     by_frame: dict[int, list[dict[str, Any]]] = {}
 
     with src.open("r", encoding="utf-8", newline="") as fh:
-        for row in csv.reader(fh):
-            if not row or len(row) < 6:
+        for number, row in enumerate(csv.reader(fh), 1):
+            if not row or (len(row) == 1 and not row[0].strip()) or row[0].lstrip().startswith("#"):
                 continue
-            f_idx = max(0, int(float(row[0])) - 1)  # MOTChallenge is 1-indexed
+            if len(row) < 6:
+                raise ValueError(f"Incomplete MOT record on line {number}")
+            frame_number = float(row[0])
+            if not frame_number.is_integer() or frame_number < 1 or not float(row[1]).is_integer():
+                raise ValueError(f"Invalid MOT frame or track ID on line {number}")
+            f_idx = int(frame_number) - 1  # MOTChallenge is 1-indexed
             tid = int(float(row[1]))
             x, y, w, h = float(row[2]), float(row[3]), float(row[4]), float(row[5])
             conf = float(row[6]) if len(row) >= 7 else 1.0
@@ -188,12 +202,12 @@ def motchallenge_to_dsx_jsonl(
 
     frames = [
         {
-            "frame": {"sequence": seq, "index": f_idx, "time_seconds": round(f_idx / max(fps, 0.1), 4)},
+            "frame": {"sequence": seq, "index": f_idx, "time_seconds": f_idx / fps},
             "tracks": by_frame[f_idx],
         }
         for f_idx in sorted(by_frame.keys())
     ]
-    res = _write_dsx_tracks_jsonl(Path(output_jsonl).resolve(), frames, source_format="motchallenge")
+    res = _write_dsx_tracks_jsonl(src, Path(output_jsonl).resolve(), frames, source_format="motchallenge")
     return {"adapter": "motchallenge_to_dsx", "input_path": str(src), **res}
 
 
@@ -204,7 +218,7 @@ def dsx_jsonl_to_motchallenge(tracks_jsonl: str | Path, output_txt: str | Path) 
     out.parent.mkdir(parents=True, exist_ok=True)
     rows_written = 0
     frames = _iter_dsx_frames(src)
-    with out.open("w", encoding="utf-8", newline="") as fh:
+    with track_output(src, out) as fh:
         writer = csv.writer(fh)
         for idx, rec in enumerate(frames):
             fobj = rec.get("frame") or {}
@@ -213,6 +227,8 @@ def dsx_jsonl_to_motchallenge(tracks_jsonl: str | Path, output_txt: str | Path) 
                 x1, y1, x2, y2 = track_box(tr)
                 conf = float(tr.get("confidence", 0.9))
                 cid = int(tr.get("class_id", 2))
+                if not isfinite(conf):
+                    raise ValueError("Invalid MOT confidence")
                 mot_cls = 1 if cid == 0 else (4 if cid == 1 else 3)
                 writer.writerow([
                     f_idx_1, int(tr["track_id"]),
@@ -240,28 +256,42 @@ def sumo_fcd_xml_to_dsx_jsonl(
     """
     src = Path(fcd_xml).resolve()
     seq = sequence_name or src.stem
-    tree = ET.parse(src)
-    root = tree.getroot()
+    try:
+        root = ET.parse(src).getroot()
+    except ET.ParseError as exc:
+        raise ValueError(f"Invalid SUMO FCD XML: {exc}") from exc
+    if root.tag != "fcd-export":
+        raise ValueError("Expected a SUMO fcd-export document")
 
-    id_table: dict[str, int] = {}
+    id_table: dict[tuple[str, str], int] = {}
     frames: list[dict[str, Any]] = []
 
     for f_idx, ts_el in enumerate(root.findall("timestep")):
         t_s = float(ts_el.attrib.get("time", f_idx * 0.2))
+        if not isfinite(t_s):
+            raise ValueError("Invalid SUMO timestep")
         tracks: list[dict[str, Any]] = []
+        seen = set()
         for elem in list(ts_el):
             tag = elem.tag.lower()
             if tag not in ("vehicle", "person"):
                 continue
-            raw_id = str(elem.attrib.get("id", f"obj_{len(id_table)}"))
-            if raw_id not in id_table:
-                id_table[raw_id] = len(id_table) + 1
-            tid = id_table[raw_id]
-            x_m = float(elem.attrib.get("x", 0.0))
-            y_m = float(elem.attrib.get("y", 0.0))
+            if not elem.get("id") or "x" not in elem.attrib or "y" not in elem.attrib:
+                raise ValueError("Expected SUMO actor ID and position")
+            raw_id = elem.attrib["id"]
+            # Vehicle and person IDs have separate namespaces in FCD.
+            key = (tag, raw_id)
+            if key in seen:
+                raise ValueError(f"Duplicate SUMO actor {key} at time {t_s}")
+            seen.add(key)
+            tid = id_table.setdefault(key, len(id_table) + 1)
+            x_m = float(elem.attrib["x"])
+            y_m = float(elem.attrib["y"])
             spd = float(elem.attrib.get("speed", 0.0))
             # SUMO angle: 0 deg = North (+y), clockwise; convert to standard math rad (0 = +x, CCW)
             angle_deg = float(elem.attrib.get("angle", 90.0))
+            if not all(map(isfinite, (t_s, x_m, y_m, angle_deg, spd))) or spd < 0:
+                raise ValueError("Invalid SUMO time, position or velocity")
             yaw_rad = radians(90.0 - angle_deg)
             vx = spd * cos(yaw_rad)
             vy = spd * sin(yaw_rad)
@@ -281,21 +311,24 @@ def sumo_fcd_xml_to_dsx_jsonl(
             tracks.append({
                 "track_id": tid,
                 "sumo_id": raw_id,
+                "sumo_angle_deg": angle_deg,
+                "sumo_type": elem.attrib.get("type"),
+                "sumo_tag": tag,
                 "class_id": cid,
-                "x_m": round(x_m, 3),
-                "y_m": round(y_m, 3),
-                "vx_mps": round(vx, 3),
-                "vy_mps": round(vy, 3),
-                "speed_mps": round(spd, 3),
+                "x_m": x_m,
+                "y_m": y_m,
+                "vx_mps": vx,
+                "vy_mps": vy,
+                "speed_mps": spd,
                 "confidence": 1.0,
                 "bbox": [600.0, 380.0, 648.0, 416.0],
             })
         frames.append({
-            "frame": {"sequence": seq, "index": f_idx, "time_seconds": round(t_s, 4)},
+            "frame": {"sequence": seq, "index": f_idx, "time_seconds": t_s},
             "tracks": tracks,
         })
 
-    res = _write_dsx_tracks_jsonl(Path(output_jsonl).resolve(), frames, source_format="sumo_fcd_xml")
+    res = _write_dsx_tracks_jsonl(src, Path(output_jsonl).resolve(), frames, source_format="sumo_fcd_xml")
     return {"adapter": "sumo_fcd_to_dsx", "input_path": str(src), "unique_actors": len(id_table), **res}
 
 
@@ -314,7 +347,9 @@ def dsx_jsonl_to_sumo_fcd_xml(tracks_jsonl: str | Path, output_xml: str | Path) 
     for idx, rec in enumerate(_iter_dsx_frames(src)):
         fobj = rec.get("frame") or {}
         t_s = float(fobj.get("time_seconds", rec.get("timestamp", idx * 0.2)))
-        ts_el = ET.SubElement(root, "timestep", {"time": f"{t_s:.2f}"})
+        if not isfinite(t_s):
+            raise ValueError("Invalid SUMO timestep")
+        ts_el = ET.SubElement(root, "timestep", {"time": str(t_s)})
         n_timesteps += 1
         for tr in rec.get("tracks", ()):
             tid = int(tr["track_id"])
@@ -326,21 +361,29 @@ def dsx_jsonl_to_sumo_fcd_xml(tracks_jsonl: str | Path, output_xml: str | Path) 
                 if pt is None:
                     continue
                 xm, ym = float(pt[0]), float(pt[1])
-            spd = float(tr.get("speed_mps", 0.0))
-            tag = "person" if cid == 0 else "vehicle"
+            vx, vy = float(tr.get("vx_mps", 0.)), float(tr.get("vy_mps", 0.))
+            spd = hypot(vx, vy) if "vx_mps" in tr or "vy_mps" in tr else float(tr.get("speed_mps", 0.))
+            # SUMO uses clockwise degrees from north. Retain parked headings.
+            angle = degrees(atan2(vx, vy)) if spd > 0. and (vx or vy) else float(tr.get("sumo_angle_deg", 90.))
+            if not all(map(isfinite, (t_s, xm, ym, spd, angle))) or spd < 0:
+                raise ValueError("Invalid SUMO time, position or velocity")
+            tag = tr.get("sumo_tag", "person" if cid == 0 else "vehicle")
+            if tag not in ("person", "vehicle"):
+                raise ValueError("Invalid SUMO actor tag")
             vtype = {0: "pedestrian", 1: "bicycle", 2: "passenger", 3: "truck", 4: "bus"}.get(cid, "passenger")
             ET.SubElement(ts_el, tag, {
-                "id": f"dsx_{tid}",
-                "x": f"{xm:.2f}",
-                "y": f"{ym:.2f}",
-                "angle": "90.00",
-                "type": vtype,
-                "speed": f"{spd:.2f}",
+                "id": str(tr.get("sumo_id", f"dsx_{tid}")),
+                "x": str(xm),
+                "y": str(ym),
+                "angle": str(round(angle % 360., 8) % 360.),
+                "type": str(tr.get("sumo_type") or vtype),
+                "speed": str(spd),
             })
             n_entities += 1
 
     ET.indent(root, space="  ")
-    ET.ElementTree(root).write(out, encoding="utf-8", xml_declaration=True)
+    with track_output(src, out, binary=True) as fh:
+        ET.ElementTree(root).write(fh, encoding="utf-8", xml_declaration=True)
     return {
         "adapter": "dsx_to_sumo_fcd",
         "input_path": str(src),

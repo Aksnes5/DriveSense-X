@@ -17,18 +17,16 @@ Provides deterministic, zero-dependency binary serialization & deserialization w
 from __future__ import annotations
 
 from binascii import crc_hqx
-from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 import json
 from math import hypot, isfinite
 from pathlib import Path
 import struct
-from tempfile import NamedTemporaryFile
 from typing import Any
 
 import numpy as np
 
-from ..track_io import read_track_records, track_box
+from ..track_io import read_track_records, track_box, track_output
 from ..smart_transport.traffic_flow import BirdEyeProjector
 
 WIRE_MAGIC = b"DSX2"
@@ -332,21 +330,6 @@ def decode_cpm(frame: bytes) -> CPMMessage:
     )
 
 
-@contextmanager
-def _stream_output(src: Path, out: Path):
-    """Keep the previous file intact if any later record fails validation."""
-    if src == out or (out.exists() and src.samefile(out)):
-        raise ValueError("Output must be different from the tracks input")
-    handle = NamedTemporaryFile(mode="wb", dir=out.parent, delete=False)
-    pending = Path(handle.name)
-    try:
-        with handle:
-            yield handle
-        pending.replace(out)
-    finally:
-        pending.unlink(missing_ok=True)
-
-
 def encode_tracks_jsonl_to_cpm_stream(
     tracks_jsonl: str | Path,
     output_bin: str | Path,
@@ -367,7 +350,7 @@ def encode_tracks_jsonl_to_cpm_stream(
     max_pos_quant_err_m = 0.0
     crc_verified_frames = 0
 
-    with _stream_output(src, out) as fh:
+    with track_output(src, out, binary=True) as fh:
         for rec in read_track_records(src):
             if rec.get("type") == "tracks":
                 continue

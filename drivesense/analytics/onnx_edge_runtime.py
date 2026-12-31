@@ -27,10 +27,14 @@ from typing import Any
 
 import numpy as np
 
-try:
-    import onnxruntime as ort
-except ImportError:  # pragma: no cover
-    ort = None  # type: ignore[assignment]
+
+def _runtime():
+    """Only load the optional engine when ONNX execution is requested."""
+    try:
+        import onnxruntime
+    except ImportError as exc:
+        raise RuntimeError("ONNX execution requires onnxruntime") from exc
+    return onnxruntime
 
 
 # ---------------------------------------------------------------------------
@@ -423,8 +427,7 @@ class ReIDONNXEngine:
     """Thin production wrapper around ``onnxruntime.InferenceSession`` for ReID crop projection."""
 
     def __init__(self, onnx_bytes: bytes, *, intra_threads: int = 4, inter_threads: int = 1) -> None:
-        if ort is None:  # pragma: no cover
-            raise RuntimeError("onnxruntime is not installed in this Python environment")
+        ort = _runtime()
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = int(intra_threads)
         opts.inter_op_num_threads = int(inter_threads)
@@ -593,8 +596,7 @@ def run_onnx_edge_runtime_benchmark(
     repeats: int = 35,
 ) -> dict[str, Any]:
     """Run live ONNX Runtime FP32 vs MinMax INT8 vs KL-Divergence INT8 edge deployment benchmark."""
-    if ort is None:  # pragma: no cover
-        raise RuntimeError("onnxruntime is required for run_onnx_edge_runtime_benchmark")
+    ort = _runtime()
 
     dims = (384, 512, 256, 128)
     layers = make_reid_mlp_weights(dims, seed=seed)

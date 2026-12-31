@@ -1,7 +1,9 @@
-"""Normalize track rectangles once at the tracks.jsonl boundary."""
+"""Normalize frame metadata and track rectangles once at the tracks.jsonl boundary."""
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from .tracking.types import Box, validated_box
 
@@ -38,8 +40,41 @@ def read_track_records(path: Path) -> Iterator[dict]:
             if xywh:
                 record["bbox_format"] = "xyxy"
         else:
+            # Offline reports, live replay and SQL ingestion must agree on
+            # sequence boundaries and timestamps for flat tracker packets.
+            frame = record.get("frame")
+            if frame is not None and not isinstance(frame, dict):
+                raise ValueError("Invalid track frame metadata")
+            for name, field in (("sequence", "sequence"), ("frame_index", "index"), ("timestamp", "time_seconds")):
+                if record.get(name) is not None:
+                    if frame is None:
+                        frame = record["frame"] = {}
+                    if frame.get(field) is None:
+                        frame[field] = record[name]
             for tr in record.get("tracks") or ():
                 if (xywh and "bbox" in tr) or "bbox_xywh" in tr:
                     tr["bbox"] = list(track_box(tr, xywh=xywh))
                     tr.pop("bbox_xywh", None)
         yield record
+
+
+def check_track_paths(source: Path, output: Path) -> None:
+    """Reject in-place conversion, including symlinks and hard links."""
+    if source.resolve() == output.resolve() or (output.exists() and source.samefile(output)):
+        raise ValueError("Output must be different from the tracks input")
+
+
+@contextmanager
+def track_output(source: Path, output: Path, *, binary: bool = False):
+    """Publish only complete conversions, keeping existing files on failure."""
+    check_track_paths(source, output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    options = {} if binary else {"encoding": "utf-8", "newline": ""}
+    handle = NamedTemporaryFile(mode="wb" if binary else "w", dir=output.parent, delete=False, **options)
+    pending = Path(handle.name)
+    try:
+        with handle:
+            yield handle
+        pending.replace(output)
+    finally:
+        pending.unlink(missing_ok=True)

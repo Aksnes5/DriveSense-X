@@ -8,12 +8,13 @@ occlusions (0.4 s - 3.5 s) where online causal trackers expire track state:
      constant-velocity kinematic Mahalanobis gating, heading consistency, and optional
      appearance cosine affinity.
   3. Reduces minimum-cost vertex-disjoint path cover on the DAG to an exact Linear Sum
-     Assignment Problem (LSAP) solved via Jonker-Volgenant (``scipy.optimize.linear_sum_assignment``)
-     followed by transitive Union-Find chain contraction.
+     Assignment Problem (LSAP) solved via sparse bipartite matching followed by
+     chain contraction.
 """
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 import json
@@ -23,8 +24,10 @@ from typing import Any
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import min_weight_full_bipartite_matching
 
-from ..track_io import read_track_records, track_box
+from ..track_io import read_track_records, track_box, track_output
 from ..smart_transport.traffic_flow import BirdEyeProjector
 
 
@@ -46,6 +49,15 @@ class TrackletStitchConfig:
     endpoint_fit_frames: int = 5
     max_appearance_cosine_dist: float = 0.42
 
+    def __post_init__(self) -> None:
+        for name, value in asdict(self).items():
+            if not isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and nonnegative")
+        if not isinstance(self.endpoint_fit_frames, int) or self.endpoint_fit_frames < 1:
+            raise ValueError("endpoint_fit_frames must be a positive integer")
+        if self.min_gap_s > self.max_gap_s:
+            raise ValueError("min_gap_s exceeds max_gap_s")
+
 
 @dataclass(frozen=True)
 class TrackletSummary:
@@ -62,6 +74,8 @@ class TrackletSummary:
     pos_end: tuple[float, float]
     vel_end: tuple[float, float]
     embedding: tuple[float, ...] | None = None
+    can_start: bool = True
+    can_end: bool = True
 
 
 def _fit_endpoint_kinematics(times: np.ndarray, coords: np.ndarray, *, from_end: bool, k: int = 5) -> tuple[tuple[float, float], tuple[float, float]]:
@@ -103,6 +117,7 @@ def extract_tracklets_from_records(
 ) -> dict[str, list[TrackletSummary]]:
     """Extract per-sequence tracklet summaries from frame records."""
     proj = projector or BirdEyeProjector()
+    observed: dict[tuple[str, int], tuple[float, float]] = {}
     grouped: dict[tuple[str, int], dict[str, Any]] = {}
 
     for idx, rec in enumerate(records):
@@ -114,10 +129,20 @@ def extract_tracklets_from_records(
         if raw_ts is None:
             raw_ts = rec.get("timestamp", idx * 0.2)
         ts = float(raw_ts)
+        if not isfinite(ts):
+            raise ValueError("Non-finite track timestamp")
+        seen: set[int] = set()
         for tr in rec.get("tracks", ()):
             tid = int(tr.get("track_id", -1))
             if tid < 0:
                 continue
+            if tid in seen:
+                raise ValueError(f"Duplicate track ID {tid} in frame {idx}")
+            seen.add(tid)
+            # A missing projection does not end a track in the original video.
+            key = (seq, tid)
+            lo, hi = observed.get(key, (ts, ts))
+            observed[key] = (min(lo, ts), max(hi, ts))
             cid = int(tr.get("class_id", 2))
             if "x_m" in tr and "y_m" in tr:
                 x_m, y_m = float(tr["x_m"]), float(tr["y_m"])
@@ -129,7 +154,6 @@ def extract_tracklets_from_records(
                 x_m, y_m = float(pt[0]), float(pt[1])
             if not (isfinite(x_m) and isfinite(y_m)):
                 continue
-            key = (seq, tid)
             bucket = grouped.get(key)
             if bucket is None:
                 bucket = {"class_counts": defaultdict(int), "times": [], "xy": [], "embs": []}
@@ -171,6 +195,8 @@ def extract_tracklets_from_records(
                 pos_end=p_end,
                 vel_end=v_end,
                 embedding=mean_emb,
+                can_start=observed[seq, tid][0] == times[0],
+                can_end=observed[seq, tid][1] == times[-1],
             )
         )
     return dict(per_seq)
@@ -186,10 +212,10 @@ class TrackletGraphStitcher:
         """Compute directed edge cost ``src -> dst`` or return ``None`` if infeasible."""
         if src.sequence != dst.sequence or src.track_id == dst.track_id:
             return None
-        if src.class_id != dst.class_id:
+        if not src.can_end or not dst.can_start or src.class_id != dst.class_id:
             return None
         dt = dst.t_start - src.t_end
-        if dt < self.cfg.min_gap_s or dt > self.cfg.max_gap_s:
+        if dt <= 0 or dt < self.cfg.min_gap_s or dt > self.cfg.max_gap_s:
             return None
 
         # Average transit speed sanity bound
@@ -240,7 +266,7 @@ class TrackletGraphStitcher:
             app_cost = self.cfg.appearance_weight * cos_dist
 
         total_cost = maha + self.cfg.time_penalty_per_s * dt + heading_cost + app_cost
-        if total_cost >= self.cfg.merge_cost_threshold:
+        if not isfinite(total_cost) or total_cost >= self.cfg.merge_cost_threshold:
             return None
         return float(total_cost)
 
@@ -251,6 +277,10 @@ class TrackletGraphStitcher:
         and merged chains.
         """
         n = len(tracklets)
+        if len({t.sequence for t in tracklets}) > 1 or len({t.track_id for t in tracklets}) != n:
+            raise ValueError("Expected distinct IDs within a single sequence")
+        if any(not isfinite(t.t_start) or not isfinite(t.t_end) or t.t_end < t.t_start for t in tracklets):
+            raise ValueError("Invalid tracklet time interval")
         if n <= 1:
             id_map = {t.track_id: t.track_id for t in tracklets}
             return {
@@ -263,37 +293,40 @@ class TrackletGraphStitcher:
                 "mean_merged_gap_s": 0.0,
             }
 
-        # Exact Fulkerson 2N x 2N bipartite reduction for minimum-cost vertex-disjoint DAG path cover:
-        #   - Top-left  [0:n, 0:n]:   directed edge i -> j with cost (c_ij - threshold) < 0 if feasible, else +big_m
-        #   - Top-right [0:n, n:2n]:  tail i ends its track chain freely (cost 0.0 on diagonal)
-        #   - Bot-left  [n:2n, 0:n]:  head j starts a new track chain freely (cost 0.0 on diagonal)
-        #   - Bot-right [n:2n, n:2n]: slack pairing between unused sources & sinks (cost 0.0)
-        # Because strict temporal causality (t_i_end < t_j_start) makes the graph a DAG,
-        # no cycles can form and LSAP recovers the globally optimal disjoint path cover.
-        big_m = 1e6
-        cost_mat = np.full((2 * n, 2 * n), big_m, dtype=np.float64)
-        for i in range(n):
-            cost_mat[i, n + i] = 0.0
-            cost_mat[n + i, i] = 0.0
-        cost_mat[n:, n:] = 0.0
+        # Each tail takes a later head or its own dummy column. Unused heads
+        # are free. Every assignment has n entries, so charging the threshold
+        # for a dummy is equivalent to maximizing sum(threshold - edge_cost).
+        # Sparse matching treats explicit zeros as absent. Keep zero-cost
+        # links present with the smallest positive floating-point value.
+        order = sorted(range(n), key=lambda i: tracklets[i].t_start)
+        starts = [tracklets[i].t_start for i in order]
         raw_edge_costs: dict[tuple[int, int], float] = {}
+        offsets = [0]
+        columns = []
+        weights = []
+        tiny = float(np.nextafter(0., 1.))
+        for i, src in enumerate(tracklets):
+            for k in range(bisect_right(starts, src.t_end), n):
+                j = order[k]
+                if starts[k] - src.t_end > self.cfg.max_gap_s:
+                    break
+                cost = self.pair_transition_cost(src, tracklets[j])
+                if cost is not None:
+                    raw_edge_costs[i, j] = cost
+                    columns.append(j)
+                    weights.append(max(cost, tiny))
+            columns.append(n + i)
+            weights.append(max(self.cfg.merge_cost_threshold, tiny))
+            offsets.append(len(columns))
 
-        for i in range(n):
-            for j in range(n):
-                if i == j:
-                    continue
-                c = self.pair_transition_cost(tracklets[i], tracklets[j])
-                if c is not None:
-                    raw_edge_costs[(i, j)] = c
-                    cost_mat[i, j] = c - self.cfg.merge_cost_threshold
-
-        row_ind, col_ind = linear_sum_assignment(cost_mat)
+        matrix = csr_matrix((weights, columns, offsets), shape=(n, 2 * n))
+        row_ind, col_ind = min_weight_full_bipartite_matching(matrix)
         selected_edges: list[dict[str, Any]] = []
         next_of: dict[int, int] = {}
         has_pred: set[int] = set()
 
         for r, c in zip(row_ind.tolist(), col_ind.tolist()):
-            if r < n and c < n and r != c and (r, c) in raw_edge_costs and cost_mat[r, c] < 0.0:
+            if c < n:
                 next_of[r] = c
                 has_pred.add(c)
                 selected_edges.append({
@@ -377,8 +410,8 @@ def stitch_tracks_records(
         for tr in rec.get("tracks", ()):
             old_id = int(tr.get("track_id", -1))
             new_id = mapping.get(old_id, old_id)
-            if new_id in seen_tids:
-                continue  # prevent duplicate track_id inside a single frame
+            if new_id >= 0 and new_id in seen_tids:
+                raise ValueError(f"Conflicting stitched ID {new_id}")
             seen_tids.add(new_id)
             tr_copy = dict(tr)
             tr_copy["track_id"] = new_id
@@ -413,8 +446,7 @@ def stitch_tracks_jsonl(
     out_path = Path(output_jsonl)
     records = list(read_track_records(in_path))
     stitched, report = stitch_tracks_records(records, cfg=cfg)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("w", encoding="utf-8") as fh:
+    with track_output(in_path, out_path) as fh:
         for rec in stitched:
             fh.write(json.dumps(rec, separators=(",", ":")) + "\n")
     report["input_jsonl"] = str(in_path)

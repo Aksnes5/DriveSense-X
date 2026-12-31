@@ -919,6 +919,8 @@ def run(args):
         )
     if args.command == "convert-tracks":
         import tempfile
+        from .track_io import check_track_paths
+        check_track_paths(Path(args.input), Path(args.output))
         from .datasets import (
             dsx_jsonl_to_kitti_tracking,
             dsx_jsonl_to_motchallenge,
