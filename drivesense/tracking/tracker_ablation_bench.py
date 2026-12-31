@@ -24,9 +24,9 @@ import time
 from typing import Any
 
 import numpy as np
-from scipy.optimize import linear_sum_assignment
 
-from .association import pairwise_iou
+from .mot_scoring import score_tracks
+from .synthetic_appearance import SyntheticEncoder, appearance_bank
 from .tracker import AdaptiveTracker, TrackerConfig
 from .types import Box, Detection, Track
 
@@ -167,127 +167,9 @@ def _evaluate_tracks_clear_and_idf1(
     iou_thresh: float = 0.45,
 ) -> dict[str, Any]:
     """Compute exact CLEAR MOTA, IDSW, Fragmentation, and global Hungarian IDF1."""
-    total_gt = 0
-    tp = fp = fn = idsw = frag = 0
-    last_gt_to_pred: dict[int, int] = {}
-    was_tracked: dict[int, bool] = {}
-
-    # Contingency counts for IDF1
-    gt_counts: dict[int, int] = defaultdict(int)
-    pred_counts: dict[int, int] = defaultdict(int)
-    pair_matches: dict[tuple[int, int], int] = defaultdict(int)
-
-    for gt_f, pred_f in zip(frames_gt, frames_pred):
-        total_gt += len(gt_f)
-        for g in gt_f:
-            gt_counts[int(g["gt_id"])] += 1
-        for p in pred_f:
-            pred_counts[int(p.track_id)] += 1
-
-        if not gt_f:
-            fp += len(pred_f)
-            continue
-        if not pred_f:
-            fn += len(gt_f)
-            for g in gt_f:
-                was_tracked[int(g["gt_id"])] = False
-            continue
-
-        gt_boxes = [g["bbox"] for g in gt_f]
-        pr_boxes = [p.bbox for p in pred_f]
-        ious = pairwise_iou(gt_boxes, pr_boxes)
-        # Same-class constraint
-        for i, g in enumerate(gt_f):
-            for j, p in enumerate(pred_f):
-                if int(g["class_id"]) != int(p.class_id):
-                    ious[i, j] = 0.0
-
-        rows, cols = linear_sum_assignment(1.0 - ious)
-        matched_gt = set()
-        matched_pr = set()
-        for r, c in zip(rows, cols):
-            if float(ious[r, c]) >= iou_thresh:
-                gid = int(gt_f[r]["gt_id"])
-                pid = int(pred_f[c].track_id)
-                matched_gt.add(r)
-                matched_pr.add(c)
-                tp += 1
-                pair_matches[(gid, pid)] += 1
-                if gid in last_gt_to_pred:
-                    if last_gt_to_pred[gid] != pid:
-                        idsw += 1
-                    elif not was_tracked.get(gid, True):
-                        frag += 1
-                last_gt_to_pred[gid] = pid
-                was_tracked[gid] = True
-
-        for i, g in enumerate(gt_f):
-            if i not in matched_gt:
-                fn += 1
-                was_tracked[int(g["gt_id"])] = False
-        fp += len(pred_f) - len(matched_pr)
-
-    # Exact global bipartite IDF1
-    gt_ids = sorted(gt_counts.keys())
-    pr_ids = sorted(pred_counts.keys())
-    idtp = 0
-    if gt_ids and pr_ids:
-        mat = np.zeros((len(gt_ids), len(pr_ids)), dtype=np.float64)
-        g_idx = {g: i for i, g in enumerate(gt_ids)}
-        p_idx = {p: j for j, p in enumerate(pr_ids)}
-        for (g, p), cnt in pair_matches.items():
-            mat[g_idx[g], p_idx[p]] = float(cnt)
-        rr, cc = linear_sum_assignment(-mat)
-        idtp = int(sum(mat[r, c] for r, c in zip(rr, cc)))
-
-    total_pred = sum(pred_counts.values())
-    idf1 = (2.0 * idtp) / max(1, total_gt + total_pred)
-    mota = 1.0 - (fn + fp + idsw) / max(1, total_gt)
-    recall = tp / max(1, total_gt)
-    precision = tp / max(1, tp + fp)
-    return {
-        "mota": round(float(mota), 4),
-        "idf1": round(float(idf1), 4),
-        "recall": round(float(recall), 4),
-        "precision": round(float(precision), 4),
-        "idsw": int(idsw),
-        "frag": int(frag),
-        "fp": int(fp),
-        "fn": int(fn),
-    }
-
-
-def _build_encoder_callback(
-    prototypes: dict[int, np.ndarray],
-    seed: int,
-):
-    """Build deterministic box-matched identity appearance encoder + crop counter."""
-    rng = np.random.default_rng(seed)
-    state = {"crops": 0, "current_dets": [], "current_ids": []}
-
-    def _encode(_frame: Any, boxes: Any) -> np.ndarray:
-        box_list = [tuple(float(v) for v in b) for b in boxes]
-        state["crops"] += len(box_list)
-        if len(box_list) == 0:
-            return np.zeros((0, 32), dtype=np.float32)
-        det_boxes = [d.bbox for d in state["current_dets"]]
-        ious = pairwise_iou(box_list, det_boxes) if det_boxes else np.zeros((len(box_list), 0))
-        vecs = []
-        for i in range(len(box_list)):
-            if ious.shape[1] > 0:
-                best_j = int(np.argmax(ious[i]))
-                tid = state["current_ids"][best_j] if ious[i, best_j] > 0.3 else -1
-            else:
-                tid = -1
-            base = prototypes.get(tid)
-            if base is None:
-                v = _unit_vec(rng.normal(0.0, 1.0, size=32).astype(np.float32))
-            else:
-                v = _unit_vec((base + rng.normal(0.0, 0.10, size=32)).astype(np.float32))
-            vecs.append(v)
-        return np.stack(vecs, axis=0)
-
-    return _encode, state
+    truth = [[(g["gt_id"], g["bbox"], g["class_id"]) for g in frame] for frame in frames_gt]
+    pred = [[(p.track_id, p.bbox, p.class_id) for p in frame] for frame in frames_pred]
+    return score_tracks(truth, pred, iou_thresh)
 
 
 def run_tracker_stress_ablation(
@@ -296,6 +178,8 @@ def run_tracker_stress_ablation(
     seed: int = 42,
 ) -> dict[str, Any]:
     """Run all 5 classical trackers across all 4 autonomous-driving stress regimes."""
+    if isinstance(n_frames, bool) or not isinstance(n_frames, (int, np.integer)) or n_frames < 1:
+        raise ValueError("n_frames must be a positive integer")
     regimes = (
         "partial_occlusion_conf_drop",
         "crossing_reentry_occlusion",
@@ -354,18 +238,22 @@ def run_tracker_stress_ablation(
 
     for reg_idx, regime in enumerate(regimes):
         seq = _generate_regime_sequence(regime, n_frames=n_frames, seed=seed + reg_idx * 17)
+        banks = [
+            appearance_bank(dets, seq["det_true_id_by_frame"][i], seq["prototypes"],
+                            seed=seed + 101, frame_index=i, dim=32, noise_std=0.10)
+            for i, dets in enumerate(seq["frames_det"])
+        ]
         trackers = _make_trackers()
         rows: list[dict[str, Any]] = []
 
         for tname, tracker in trackers.items():
-            enc_cb, enc_state = _build_encoder_callback(seq["prototypes"], seed=seed + 101)
+            enc_cb = SyntheticEncoder(32)
             preds_all: list[list[Track]] = []
             t0 = time.perf_counter()
             for f in range(seq["n_frames"]):
                 t_sec = f * seq["dt_s"]
                 dets = seq["frames_det"][f]
-                enc_state["current_dets"] = dets
-                enc_state["current_ids"] = seq["det_true_id_by_frame"][f]
+                enc_cb.bank = banks[f]
                 # Apply CMC shift for DriveSense & BoT-SORT in ego-shake regime; none for basic SORT
                 shift = seq["camera_shifts"][f] if (
                     regime == "dashcam_ego_shake" and tname in ("native_botsort_full_reid", "drivesense_selective_ours")
@@ -378,7 +266,7 @@ def run_tracker_stress_ablation(
                 "tracker": tname,
                 "regime": regime,
                 **ev,
-                "encoded_crops": int(enc_state["crops"]),
+                "encoded_crops": enc_cb.crops,
                 "mean_track_ms": round(elapsed_ms / max(1, seq["n_frames"]), 3),
             }
             rows.append(row)
@@ -407,7 +295,7 @@ def run_tracker_stress_ablation(
     )
 
     return {
-        "protocol": "drivesense-tracker-stress-ablation-v1",
+        "protocol": "drivesense-tracker-stress-ablation-v2",
         "regimes": list(regimes),
         "n_frames_per_regime": n_frames,
         "by_regime": results_by_regime,

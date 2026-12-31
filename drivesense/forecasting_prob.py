@@ -3,7 +3,7 @@
 Implements:
 - 3-mode Bayesian Interacting Multiple Model (IMM) filter & multi-horizon Gaussian mixture
   forecaster (Constant Velocity, Constant Acceleration/Braking, Coordinated Turn/Maneuver)
-- Finite-sample Split-Conformal Multi-Horizon Calibrator guaranteeing nominal coverage at each
+- Finite-sample Split-Conformal Multi-Horizon Calibrator targeting nominal coverage at each
   horizon step without requiring neural network retraining
 - Analytical Gaussian-mixture collision probability over future prediction horizons
 - Standard probabilistic forecasting evaluation suite: ADE, FDE, minADE_K, minFDE_K, Gaussian NLL,
@@ -204,8 +204,10 @@ class IMMForecaster:
         """Run the full IMM filtering pass over a timestamped 2D trajectory history."""
         ts = np.asarray(list(times), dtype=np.float64)
         pos = np.asarray(list(positions), dtype=np.float64)
-        if pos.ndim != 2 or pos.shape[1] != 2 or len(ts) != len(pos) or len(ts) < 2:
+        if ts.ndim != 1 or pos.ndim != 2 or pos.shape[1] != 2 or len(ts) != len(pos) or len(ts) < 2:
             raise ValueError("IMM filter requires >= 2 paired (timestamp, [x, y]) observations")
+        if not np.isfinite(ts).all() or not np.isfinite(pos).all():
+            raise ValueError("History times and positions must be finite")
         if np.any(np.diff(ts) <= 0):
             raise ValueError("History timestamps must be strictly increasing")
 
@@ -292,14 +294,15 @@ class IMMForecaster:
         horizon_scales: np.ndarray | None = None,
     ) -> MultiModalForecast:
         """Produce H-step multi-modal probabilistic trajectory forecast with optional conformal scaling."""
-        if horizon < 1 or not isfinite(dt_s) or dt_s <= 0:
+        if (isinstance(horizon, bool) or not isinstance(horizon, (int, np.integer))
+                or horizon < 1 or not isfinite(dt_s) or dt_s <= 0):
             raise ValueError("Horizon must be >= 1 and dt_s positive")
         state = self.filter_history(times, positions)
         mu = state["mode_probs"]
         turn_rate = state["turn_rate"]
         scales = np.ones(horizon, dtype=np.float64) if horizon_scales is None else np.asarray(horizon_scales, dtype=np.float64)
-        if scales.shape != (horizon,):
-            raise ValueError(f"Expected horizon_scales of shape ({horizon},), got {scales.shape}")
+        if scales.shape != (horizon,) or not np.isfinite(scales).all() or np.any(scales <= 0):
+            raise ValueError(f"Expected positive finite horizon_scales of shape ({horizon},), got {scales.shape}")
 
         transitions = (_transition_cv(dt_s), _transition_ca(dt_s), _transition_ct(dt_s, turn_rate))
         mode_forecasts = []
@@ -311,19 +314,19 @@ class IMMForecaster:
             m_means = np.zeros((horizon, 2), dtype=np.float64)
             m_covs = np.zeros((horizon, 2, 2), dtype=np.float64)
             for h in range(horizon):
-                x_prev_v = x[2:4].copy()
-                x = f_mat @ x
-                # Physical non-reversing stop constraint for braking mode (CA):
-                # road vehicles decelerating to a queue stop at rest rather than reversing backward.
-                if j == 1 and v_init_norm > 0.5 and float(np.dot(x[2:4], v_init)) <= 0.0:
-                    x[2:4] = 0.0
-                    x[4:6] = 0.0
-                    # Keep position clamped at stop point when velocity crossed zero mid-step
-                    if float(np.dot(x_prev_v, v_init)) > 0.0:
-                        pass
+                previous = x
+                x = f_mat @ previous
+                # Integrate only until the forward component of velocity reaches
+                # zero. A full CA step followed by zeroing v can move backwards.
+                if j == 1 and v_init_norm > 0.5 and np.dot(x[2:4], v_init) <= 0.0:
+                    speed = float(previous[2:4] @ v_init)
+                    if speed > 0.0:
+                        stop = dt_s * speed / (speed - float(x[2:4] @ v_init))
+                        x[:2] = previous[:2] + previous[2:4] * stop + 0.5 * previous[4:6] * stop**2
+                    x[2:6] = 0.0
                 p = _ensure_spd(f_mat @ p @ f_mat.T + q_mat, floor=1e-5)
                 m_means[h] = x[:2]
-                m_covs[h] = _ensure_spd(p[:2, :2] * (scales[h] ** 2), floor=1e-5)
+                m_covs[h] = p[:2, :2]
             mode_forecasts.append(ModeForecast(name, float(mu[j]), m_means, m_covs))
 
         # Moment-matched combined Gaussian per horizon step
@@ -338,20 +341,32 @@ class IMMForecaster:
             comb_means[h] = mean_h
             comb_covs[h] = _ensure_spd(cov_h, floor=1e-5)
 
-        return MultiModalForecast(
+        result = MultiModalForecast(
             horizon=horizon,
             dt_s=dt_s,
             modes=tuple(mode_forecasts),
             combined_means=comb_means,
             combined_covariances=comb_covs,
         )
+        return result if horizon_scales is None else _scale_forecast(result, scales)
+
+
+def _validate_targets(forecasts, ground_truths):
+    if not forecasts or len(forecasts) != len(ground_truths):
+        raise ValueError("Expected nonempty paired forecasts and ground truths")
+    horizon = forecasts[0].horizon
+    for fc, target in zip(forecasts, ground_truths):
+        xy = np.asarray(target, dtype=np.float64)
+        if fc.horizon != horizon or xy.shape != (horizon, 2) or not np.isfinite(xy).all():
+            raise ValueError("Expected finite (horizon, 2) targets and a common horizon")
+    return horizon
 
 
 class ConformalHorizonCalibrator:
     """Finite-sample Split-Conformal covariance scaling per forecast horizon step."""
 
     def __init__(self, target_coverage: float = 0.90, max_scale: float = 4.0):
-        if not 0.0 < target_coverage < 1.0 or max_scale <= 0.5:
+        if not 0.0 < target_coverage < 1.0 or not isfinite(max_scale) or max_scale <= 0.5:
             raise ValueError("Invalid conformal target_coverage or max_scale")
         self.target_coverage = float(target_coverage)
         self.max_scale = float(max_scale)
@@ -359,9 +374,7 @@ class ConformalHorizonCalibrator:
         self.horizon_scales: np.ndarray | None = None
 
     def fit(self, forecasts: list[MultiModalForecast], ground_truths: list[np.ndarray]) -> np.ndarray:
-        if not forecasts or len(forecasts) != len(ground_truths):
-            raise ValueError("Conformal calibration requires nonempty paired forecasts and ground truths")
-        horizon = forecasts[0].horizon
+        horizon = _validate_targets(forecasts, ground_truths)
         n = len(forecasts)
         scales = np.ones(horizon, dtype=np.float64)
         # Finite-sample conformal quantile level ceil((n + 1) * (1 - alpha)) / n
@@ -384,24 +397,29 @@ class ConformalHorizonCalibrator:
             raise ValueError("Call fit() before applying conformal horizon calibration")
         if len(self.horizon_scales) != forecast.horizon:
             raise ValueError("Calibrator horizon does not match forecast horizon")
-        s2 = self.horizon_scales ** 2
-        scaled_modes = tuple(
-            ModeForecast(
-                m.mode,
-                m.probability,
-                m.means.copy(),
-                np.stack([_ensure_spd(m.covariances[h] * s2[h]) for h in range(forecast.horizon)]),
-            )
-            for m in forecast.modes
+        return _scale_forecast(forecast, self.horizon_scales)
+
+
+def _scale_forecast(forecast: MultiModalForecast, scales: np.ndarray) -> MultiModalForecast:
+    """Calibrate the combined ellipse as well as each mode after moment matching."""
+    s2 = scales ** 2
+    scaled_modes = tuple(
+        ModeForecast(
+            m.mode,
+            m.probability,
+            m.means.copy(),
+            np.stack([_ensure_spd(m.covariances[h] * s2[h]) for h in range(forecast.horizon)]),
         )
-        scaled_comb = np.stack([_ensure_spd(forecast.combined_covariances[h] * s2[h]) for h in range(forecast.horizon)])
-        return MultiModalForecast(
-            horizon=forecast.horizon,
-            dt_s=forecast.dt_s,
-            modes=scaled_modes,
-            combined_means=forecast.combined_means.copy(),
-            combined_covariances=scaled_comb,
-        )
+        for m in forecast.modes
+    )
+    scaled_comb = np.stack([_ensure_spd(forecast.combined_covariances[h] * s2[h]) for h in range(forecast.horizon)])
+    return MultiModalForecast(
+        horizon=forecast.horizon,
+        dt_s=forecast.dt_s,
+        modes=scaled_modes,
+        combined_means=forecast.combined_means.copy(),
+        combined_covariances=scaled_comb,
+    )
 
 
 def _disk_gaussian_prob(mean_xy: np.ndarray, cov_2x2: np.ndarray, radius_m: float) -> float:
@@ -434,6 +452,10 @@ def collision_probability_horizon(
     collision_radius_m: float = 2.2,
 ) -> dict[str, Any]:
     """Compute time-indexed multi-modal collision probability P_coll(t + h*dt) across all mode pairs."""
+    if not isfinite(collision_radius_m) or collision_radius_m <= 0:
+        raise ValueError("collision_radius_m must be finite and positive")
+    if not np.isclose(forecast_a.dt_s, forecast_b.dt_s, atol=0, rtol=1e-9):
+        raise ValueError("Collision forecasts require the same time step")
     horizon = min(forecast_a.horizon, forecast_b.horizon)
     probs = []
     min_seps = []
@@ -465,10 +487,10 @@ def evaluate_probabilistic_forecaster(
     coverage_level: float = 0.90,
 ) -> dict[str, Any]:
     """Evaluate ADE, FDE, minADE_K, minFDE_K, Gaussian NLL, empirical coverage & ellipse area."""
-    if not forecasts or len(forecasts) != len(ground_truths):
-        raise ValueError("Evaluation requires nonempty paired forecasts and ground truths")
+    if not 0 < coverage_level < 1:
+        raise ValueError("coverage_level must be in (0, 1)")
+    horizon = _validate_targets(forecasts, ground_truths)
     gate = -2.0 * log(1.0 - coverage_level)
-    horizon = forecasts[0].horizon
     ades, fdes, min_ades, min_fdes, nlls, areas = [], [], [], [], [], []
     hits_by_h = [[] for _ in range(horizon)]
 

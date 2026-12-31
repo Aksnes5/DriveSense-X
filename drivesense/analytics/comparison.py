@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import asdict, dataclass
-from math import hypot
+from math import hypot, isfinite
 from pathlib import Path
 from typing import Any
 
@@ -33,12 +33,15 @@ from ..smart_transport.traffic_flow import (
     edie_traffic_state,
     summarize_perception_bias,
 )
-from ..tracking.association import assign, pairwise_iou
+from ..tracking.association import pairwise_iou
+from ..tracking.mot_scoring import score_tracks
 from ..tracking.deadline_controller import AdaptiveDeadlineController, DeadlineControllerConfig
+from ..tracking.synthetic_appearance import SyntheticEncoder, appearance_bank
 from ..tracking.tracker import AdaptiveTracker, TrackerConfig
 from ..tracking.types import Box, Detection, unit_embedding
 from .road_intelligence import (
     DEFAULT_ROAD_ZONES,
+    _forecast_step,
     GroundTrackSmoother,
     TrafficAnomalyMonitor,
     VirtualTrafficSensorArray,
@@ -102,9 +105,12 @@ def generate_corridor_camera_benchmark(
       - Real box-overlap occlusions where occluded targets either drop briefly or emit low-score (0.20–0.36) boxes
       - Realistic detection jitter and occasional false-positive clutter boxes
     """
+    if isinstance(n_frames, bool) or not isinstance(n_frames, (int, np.integer)) or n_frames < 1:
+        raise ValueError("n_frames must be a positive integer")
+    if not isfinite(fps) or fps <= 0:
+        raise ValueError("fps must be finite and positive")
     rng = np.random.default_rng(seed)
     proj = BirdEyeProjector()
-    dt = 1.0 / fps
 
     # Physical actor definitions: (gt_id, class_id, w_m, h_m, state_fn(t) -> (x_m, y_m))
     # BDD classes: 0=pedestrian, 2=car, 3=truck, 4=bus
@@ -133,7 +139,7 @@ def generate_corridor_camera_benchmark(
 
     frames: list[dict[str, Any]] = []
     for f_idx in range(n_frames):
-        t = f_idx * dt
+        t = f_idx / fps
         gt_objs: list[dict[str, Any]] = []
         for gid, cid, w_m, h_m, fn in actors:
             x_m, y_m = fn(t)
@@ -194,14 +200,14 @@ def generate_corridor_camera_benchmark(
 
         frames.append({
             "index": f_idx,
-            "timestamp": round(t, 4),
+            "timestamp": t,
             "gt": gt_objs,
             "detections": detections,
             "det_gt_map": det_gt_map,
         })
 
     return {
-        "protocol": "drivesense-corridor-camera-benchmark-v1",
+        "protocol": "drivesense-corridor-camera-benchmark-v2",
         "fps": fps,
         "n_frames": n_frames,
         "seed": seed,
@@ -217,17 +223,16 @@ def _evaluate_tracker_stream(
     track_history_per_frame: list[list[dict[str, Any]]],
     *,
     encoded_crops: int,
+    t_end: float,
     gt_edie: dict[str, Any],
     gt_zone_vehicles: dict[str, int],
     deadline_summary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Compute exact image-plane MOT metrics + downstream ITS + IMM forecasting metrics."""
-    total_gt = tp = fp = fn = idsw = frags = 0
-    last_gt_to_tid: dict[int, int] = {}
-    gt_was_tracked: dict[int, bool] = {}
-    pair_counts: dict[tuple[int, int], int] = defaultdict(int)
-    gt_counts: dict[int, int] = defaultdict(int)
-    pred_counts: dict[int, int] = defaultdict(int)
+    scores = score_tracks(
+        [[(g["gt_id"], g["bbox"], g["class_id"]) for g in f["gt"]] for f in frames],
+        [[(p["track_id"], p["bbox"], p["class_id"]) for p in tracks] for tracks in track_history_per_frame],
+    )
 
     obs_samples: list[TrajectorySample] = []
     smoother = GroundTrackSmoother()
@@ -237,16 +242,10 @@ def _evaluate_tracker_stream(
 
     for f_data, pred_tracks in zip(frames, track_history_per_frame):
         t = float(f_data["timestamp"])
-        gts = f_data["gt"]
-        total_gt += len(gts)
-        for g in gts:
-            gt_counts[g["gt_id"]] += 1
-
         # Project tracks through range-aware 2D ground Kalman smoother for downstream ITS
         proj_objs = []
         for tr in pred_tracks:
             tid = int(tr["track_id"])
-            pred_counts[tid] += 1
             pt = proj.project_bbox_footpoint(tr["bbox"])
             if pt is not None:
                 sx, sy, svx, svy = smoother.update(tid, t, pt[0], pt[1])
@@ -259,61 +258,6 @@ def _evaluate_tracker_stream(
         sensors.update(t, proj_objs, sequence="corridor_01")
         anomalies.update("corridor_01", t, proj_objs)
 
-        # Hungarian IoU >= 0.5 same-class matching
-        if gts and pred_tracks:
-            ious = pairwise_iou([g["bbox"] for g in gts], [tr["bbox"] for tr in pred_tracks])
-            cost = np.where(
-                (np.array([g["class_id"] for g in gts])[:, None] == np.array([tr["class_id"] for tr in pred_tracks])[None, :])
-                & (ious >= 0.45),
-                1.0 - ious,
-                np.inf,
-            )
-            matches = assign(cost, 0.55)
-        else:
-            matches = []
-
-        matched_gt = {r: c for r, c in matches}
-        tp += len(matches)
-        fp += len(pred_tracks) - len(matches)
-        fn += len(gts) - len(matches)
-
-        for r, g in enumerate(gts):
-            gid = g["gt_id"]
-            if r in matched_gt:
-                tid = int(pred_tracks[matched_gt[r]]["track_id"])
-                pair_counts[(gid, tid)] += 1
-                prev_tid = last_gt_to_tid.get(gid)
-                if prev_tid is not None and prev_tid != tid:
-                    idsw += 1
-                if gid in gt_was_tracked and not gt_was_tracked[gid]:
-                    frags += 1
-                last_gt_to_tid[gid] = tid
-                gt_was_tracked[gid] = True
-            else:
-                if gid in gt_was_tracked:
-                    gt_was_tracked[gid] = False
-
-    # Global optimal ID matching for exact IDF1
-    gt_ids = sorted(gt_counts)
-    pred_ids = sorted(pred_counts)
-    if gt_ids and pred_ids:
-        id_cost = np.zeros((len(gt_ids), len(pred_ids)), dtype=np.float64)
-        for ri, gid in enumerate(gt_ids):
-            for ci, tid in enumerate(pred_ids):
-                id_cost[ri, ci] = -float(pair_counts.get((gid, tid), 0))
-        from scipy.optimize import linear_sum_assignment
-
-        r_ind, c_ind = linear_sum_assignment(id_cost)
-        idtp = int(sum(-id_cost[r, c] for r, c in zip(r_ind, c_ind)))
-    else:
-        idtp = 0
-    total_pred = sum(pred_counts.values())
-    idf1 = (2.0 * idtp) / max(1, total_gt + total_pred)
-    prec = tp / max(1, tp + fp)
-    rec = tp / max(1, total_gt)
-    mota = 1.0 - (fn + fp + idsw) / max(1, total_gt)
-
-    t_end = float(frames[-1]["timestamp"]) + 0.2
     obs_edie = edie_traffic_state(obs_samples, x_min_m=5.0, x_max_m=55.0, t_min_s=0.0, t_max_s=t_end)
     bias = summarize_perception_bias(gt_edie, obs_edie)
     sensor_sum = sensors.summary()
@@ -334,11 +278,11 @@ def _evaluate_tracker_stream(
         for start in range(0, len(pts) - 9, 4):
             win = pts[start : start + 10]
             ts = np.array([p[0] for p in win], dtype=np.float64)
-            dts = np.diff(ts)
-            if np.any(dts <= 1e-4) or np.max(dts) > 0.5:
+            step = _forecast_step(ts, 5, 0.5)
+            if step is None:
                 continue
             xy = np.array([p[1] for p in win], dtype=np.float64)
-            fcs.append(imm.forecast(ts[:5], xy[:5], horizon=5, dt_s=float(np.median(dts))))
+            fcs.append(imm.forecast(ts[:5], xy[:5], horizon=5, dt_s=step))
             gts_xy.append(xy[5:])
     imm_eval = (
         evaluate_probabilistic_forecaster(fcs, gts_xy, coverage_level=0.90)
@@ -347,12 +291,12 @@ def _evaluate_tracker_stream(
 
     return {
         "tracker": name,
-        "mota": round(mota, 4),
-        "idf1": round(idf1, 4),
-        "precision": round(prec, 4),
-        "recall": round(rec, 4),
-        "id_switches": int(idsw),
-        "fragmentations": int(frags),
+        "mota": scores["mota"],
+        "idf1": scores["idf1"],
+        "precision": scores["precision"],
+        "recall": scores["recall"],
+        "id_switches": scores["idsw"],
+        "fragmentations": scores["frag"],
         "encoded_crops": int(encoded_crops),
         "crops_per_frame": round(encoded_crops / max(1, len(frames)), 2),
         "edie_flow_rel_error": round(float(bias["flow_rel_error"]), 4),
@@ -382,7 +326,7 @@ def run_multi_tracker_corridor_comparison(
     bench = generate_corridor_camera_benchmark(n_frames=n_frames, fps=fps, seed=seed)
     proj: BirdEyeProjector = bench["projector"]
     frames = bench["frames"]
-    t_end = float(frames[-1]["timestamp"]) + 1.0 / fps
+    t_end = n_frames / fps
 
     # Ground-truth Edie + Virtual Zone references
     gt_samples: list[TrajectorySample] = []
@@ -411,45 +355,33 @@ def run_multi_tracker_corridor_comparison(
     comparisons = []
     exported_rows: list[dict[str, Any]] = []
 
+    banks = [
+        appearance_bank(
+            f["detections"], f["det_gt_map"], {g["gt_id"]: g["embedding"] for g in f["gt"]},
+            seed=seed + 503, frame_index=f["index"], dim=64, noise_std=0.12,
+        )
+        for f in frames
+    ]
+    timing_noise = np.random.default_rng(seed + 504).normal(0.0, 0.7, size=n_frames)
     for name, tracker, use_encoder, use_dl_ctrl in tracker_specs:
-        enc_rng = np.random.default_rng(seed + 503)
-        crops_encoded = 0
+        encoder = SyntheticEncoder(64)
         dl_ctrl = AdaptiveDeadlineController(DeadlineControllerConfig(
             target_deadline_ms=33.3, target_miss_rate=0.04, max_crops=16, init_fixed_ms=11.0, init_per_crop_ms=3.1,
         )) if use_dl_ctrl else None
 
         frame_outputs: list[list[dict[str, Any]]] = []
         for f in frames:
-            gt_list = f["gt"]
-            crops_before = crops_encoded
-
-            def _encoder(_rgb: np.ndarray, boxes: list[Box]) -> np.ndarray:
-                nonlocal crops_encoded
-                crops_encoded += len(boxes)
-                embs = []
-                for b in boxes:
-                    # Match box to closest GT object by IoU to produce physically consistent appearance embeddings
-                    best_emb = None
-                    best_iou = 0.25
-                    for g in gt_list:
-                        ov = float(pairwise_iou([b], [g["bbox"]])[0, 0])
-                        if ov > best_iou:
-                            best_iou = ov
-                            best_emb = g["embedding"]
-                    if best_emb is None:
-                        embs.append(unit_embedding(enc_rng.normal(0.0, 1.0, size=64).astype(np.float32)))
-                    else:
-                        embs.append(unit_embedding(best_emb + enc_rng.normal(0.0, 0.12, size=64).astype(np.float32)))
-                return np.stack(embs, axis=0) if embs else np.zeros((0, 64), dtype=np.float32)
-
-            enc_cb = _encoder if use_encoder else None
+            crops_before = encoder.crops
+            encoder.bank = banks[f["index"]]
+            enc_cb = encoder if use_encoder else None
             if dl_ctrl is not None:
                 cap = dl_ctrl.recommend_crop_cap()
                 tracks = tracker.update(f["detections"], f["timestamp"], dummy_image, enc_cb, feature_budget=cap)
                 # Realistic simulated hardware timing (with thermal bump after frame 45)
-                executed = crops_encoded - crops_before
-                sim_lat = 10.5 + (7.5 if f["index"] >= 45 else 0.0) + 3.1 * executed + float(enc_rng.normal(0.0, 0.7))
-                dl_ctrl.observe(executed_crops=executed, total_frame_ms=max(2.0, sim_lat), detect_ms=10.0)
+                executed = encoder.crops - crops_before
+                sim_lat = 10.5 + (7.5 if f["index"] >= 45 else 0.0) + 3.1 * executed + float(timing_noise[f["index"]])
+                sim_lat = max(2.0, sim_lat)
+                dl_ctrl.observe(executed_crops=executed, total_frame_ms=sim_lat, detect_ms=10.0)
             else:
                 tracks = tracker.update(f["detections"], f["timestamp"], dummy_image, enc_cb)
 
@@ -463,13 +395,14 @@ def run_multi_tracker_corridor_comparison(
                 for tr in tracks
             ]
             frame_outputs.append(rows)
-            if name == "adaptive_selective_vff_rls" and export_tracks_jsonl is not None:
-                executed = crops_encoded - crops_before
+            if dl_ctrl is not None and export_tracks_jsonl is not None:
                 exported_rows.append({
                     "frame": {"sequence": "corridor_01", "index": f["index"], "time_seconds": f["timestamp"]},
                     "tracks": rows,
-                    "compute_ms": round(10.5 + 3.1 * executed, 2),
-                    "appearance_work": {"encoded_crops": executed, "eligible_crops": len(f["detections"])},
+                    "compute_ms": sim_lat,
+                    "timing_source": "simulated",
+                    "appearance_work": dict(tracker.last_crop_counts),
+                    "feature_budget": cap,
                 })
 
         comparisons.append(_evaluate_tracker_stream(
@@ -477,7 +410,8 @@ def run_multi_tracker_corridor_comparison(
             frames,
             proj,
             frame_outputs,
-            encoded_crops=crops_encoded,
+            encoded_crops=encoder.crops,
+            t_end=t_end,
             gt_edie=gt_edie,
             gt_zone_vehicles=gt_zone_vehicles,
             deadline_summary=dl_ctrl.summary() if dl_ctrl is not None else None,
@@ -487,12 +421,12 @@ def run_multi_tracker_corridor_comparison(
         out = Path(export_tracks_jsonl).resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
         with out.open("w", encoding="utf-8") as fh:
-            fh.write(json_line({"type": "tracks", "version": 1, "manifest": {"source": "corridor_camera_benchmark", "seed": seed}}) + "\n")
+            fh.write(json_line({"type": "tracks", "version": 1, "manifest": {"source": "corridor_camera_benchmark", "seed": seed, "fps": fps, "protocol": bench["protocol"]}}) + "\n")
             for row in exported_rows:
                 fh.write(json_line(row) + "\n")
 
     return {
-        "protocol": "drivesense-multi-tracker-corridor-comparison-v1",
+        "protocol": "drivesense-multi-tracker-corridor-comparison-v2",
         "n_frames": n_frames,
         "fps": fps,
         "seed": seed,

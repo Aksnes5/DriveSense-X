@@ -24,7 +24,7 @@ from typing import Any
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from ..core import read_lines
+from ..track_io import read_track_records, track_box
 from ..smart_transport.traffic_flow import BirdEyeProjector
 
 
@@ -122,7 +122,7 @@ def extract_tracklets_from_records(
             if "x_m" in tr and "y_m" in tr:
                 x_m, y_m = float(tr["x_m"]), float(tr["y_m"])
             else:
-                bbox = tr.get("bbox") or tr.get("bbox_xywh") or [0.0, 0.0, 20.0, 20.0]
+                bbox = track_box(tr)
                 pt = proj.project_bbox_footpoint(bbox)
                 if pt is None:
                     continue
@@ -411,7 +411,7 @@ def stitch_tracks_jsonl(
     """Read a ``tracks.jsonl`` file, run global Tracklet Graph Stitching, and write the output JSONL."""
     in_path = Path(input_jsonl)
     out_path = Path(output_jsonl)
-    records = list(read_lines(in_path))
+    records = list(read_track_records(in_path))
     stitched, report = stitch_tracks_records(records, cfg=cfg)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8") as fh:

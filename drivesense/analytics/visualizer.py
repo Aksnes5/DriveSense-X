@@ -26,7 +26,7 @@ import numpy as np
 from PIL import Image
 
 from ..cooperation import evaluate_zero_oracle_v2i
-from ..core import read_lines
+from ..track_io import read_track_records
 from ..forecasting_prob import IMMForecaster
 from ..smart_transport import (
     BirdEyeProjector,
@@ -89,7 +89,7 @@ def render_tracks_bev_gif(
     proj = projector or BirdEyeProjector()
 
     rows = []
-    stream = read_lines(src)
+    stream = read_track_records(src)
     try:
         header = next(stream, None)
         if not header or header.get("type") != "tracks":
@@ -118,14 +118,17 @@ def render_tracks_bev_gif(
 
         objs = []
         for tr in tracks:
-            pt = proj.project_bbox_footpoint(tr["bbox"])
+            if "x_m" in tr and "y_m" in tr:
+                pt = (float(tr["x_m"]), float(tr["y_m"]))
+            else:
+                pt = proj.project_bbox_footpoint(tr["bbox"])
             if pt is None:
                 continue
             tid = int(tr["track_id"])
             sx, sy, svx, svy = smoother.update(tid, t, pt[0], pt[1])
             objs.append({
                 "track_id": tid, "class_id": int(tr["class_id"]),
-                "x_m": sx, "y_m": sy, "vx": svx, "vy": svy, "bbox": tr["bbox"],
+                "x_m": sx, "y_m": sy, "vx": svx, "vy": svy, "bbox": tr.get("bbox"),
                 "confidence": float(tr.get("confidence", 0.9)),
             })
             hist_pts[tid].append((t, sx, sy))
@@ -148,6 +151,8 @@ def render_tracks_bev_gif(
         ax_cam.axhline(360, color="#334155", linestyle="--", linewidth=0.9)
         ax_cam.text(14, 348, "Horizon", color="#64748B", fontsize=7.5)
         for tr in tracks:
+            if tr["bbox"] is None:
+                continue
             x1, y1, x2, y2 = tr["bbox"]
             cid = int(tr["class_id"])
             lbl, col = CLASS_STYLE.get(cid, ("Obj", "#CBD5E1"))

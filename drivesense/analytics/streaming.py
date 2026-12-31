@@ -18,7 +18,7 @@ from math import hypot, isfinite
 from pathlib import Path
 from typing import Any, Iterator
 
-from ..core import read_lines
+from ..track_io import read_track_records, track_box
 from ..planning.risk_field import RSSParams, audit_rss_safety_envelope
 from ..smart_transport.traffic_flow import VEHICLE_CLASS_IDS, VRU_CLASS_IDS, BirdEyeProjector
 from .road_intelligence import (
@@ -92,7 +92,7 @@ class StreamingRoadEngine:
             if "x_m" in tr and "y_m" in tr:
                 raw_x, raw_y = float(tr["x_m"]), float(tr["y_m"])
             else:
-                bbox = tr.get("bbox") or tr.get("bbox_xywh") or [0.0, 0.0, 20.0, 20.0]
+                bbox = track_box(tr)
                 pt = self.projector.project_bbox_footpoint(bbox)
                 if pt is None:
                     continue
@@ -197,7 +197,7 @@ def stream_tracks_jsonl_events(
     """Yield live ``StreamingRoadEngine`` telemetry packets from a ``tracks.jsonl`` file."""
     engine = StreamingRoadEngine(window_s=window_s)
     emitted = 0
-    for rec in read_lines(Path(tracks_jsonl)):
+    for rec in read_track_records(Path(tracks_jsonl)):
         if rec.get("type") == "tracks":
             continue  # skip DriveSense-X tracks JSONL header line
         if max_frames is not None and emitted >= max_frames:

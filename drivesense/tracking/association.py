@@ -36,14 +36,16 @@ def pairwise_iou(left: np.ndarray, right: np.ndarray) -> np.ndarray:
     """Compute IoU for finite positive-area half-open xyxy rectangles of shape (N,4) and (M,4)."""
     left = np.asarray(left, dtype=np.float64).reshape(-1, 4)
     right = np.asarray(right, dtype=np.float64).reshape(-1, 4)
-    top_left = np.maximum(left[:, None, :2], right[None, :, :2])
-    bottom_right = np.minimum(left[:, None, 2:], right[None, :, 2:])
-    intersection = np.prod(np.maximum(0.0, bottom_right - top_left), axis=2)
-    union = (
-        np.prod(left[:, 2:] - left[:, :2], axis=1)[:, None]
-        + np.prod(right[:, 2:] - right[:, :2], axis=1)[None, :]
-        - intersection
-    )
+    # Work on (N,M) planes instead of allocating (N,M,2) corners and
+    # reducing over thousands of two-element vectors.
+    x1, y1, x2, y2 = left.T
+    u1, v1, u2, v2 = right.T
+    width = np.minimum(x2[:, None], u2) - np.maximum(x1[:, None], u1)
+    height = np.minimum(y2[:, None], v2) - np.maximum(y1[:, None], v1)
+    np.maximum(width, 0.0, out=width)
+    np.maximum(height, 0.0, out=height)
+    intersection = width * height
+    union = ((x2 - x1) * (y2 - y1))[:, None] + (u2 - u1) * (v2 - v1) - intersection
     return np.divide(intersection, union, out=np.zeros_like(intersection), where=union > 0)
 
 
@@ -76,14 +78,22 @@ def feature_vector(
     )
 
 
-def fusion_cost(features: tuple[float, ...], evidence: AppearanceEvidence | None, mode: str) -> float:
-    iou, similarity, motion, uncertainty, confidence, _, _, quality, consistency, ambiguity, _ = features
+def fusion_cost(
+    features: tuple[float, ...], evidence: AppearanceEvidence | None, mode: str,
+    *, recovery_choice: bool = False,
+) -> float:
+    iou, similarity, motion, uncertainty, confidence, _, lost, quality, consistency, ambiguity, _ = features
     if mode == "iou":
         return 1 - iou
     if mode == "fixed":
         return (0.45 * (1 - iou) + .20 * (1 - motion) + .35 * (1 - similarity)) if evidence else (
             (0.45 * (1 - iou) + .20 * (1 - motion)) / .65
         )
+    # When choosing between plausible reappearances, reduce reliance on
+    # extrapolated boxes as the gap grows. A lone crop should not give a
+    # stale track a bonus against the active track on that same object.
+    if recovery_choice and evidence is not None and lost > 0:
+        ambiguity += (1.0 - ambiguity) * lost
     iou_weight = .60 - .30 * ambiguity
     motion_weight = .35 * (1 - uncertainty)
     appearance_weight = 0.0 if evidence is None else (

@@ -15,9 +15,14 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from math import floor, isfinite
+from numbers import Integral
 from typing import Any
 
 import numpy as np
+
+
+def _count(n: int) -> bool:
+    return isinstance(n, Integral) and not isinstance(n, bool) and n >= 0
 
 
 @dataclass(frozen=True)
@@ -41,11 +46,16 @@ class DeadlineControllerConfig:
             raise ValueError("target_deadline_ms must be finite and > 1.0 ms")
         if not 0.0 <= self.target_miss_rate < 0.5:
             raise ValueError("target_miss_rate must be in [0, 0.5)")
-        if self.min_crops < 0 or self.max_crops < self.min_crops:
+        if not _count(self.min_crops) or not _count(self.max_crops) or self.max_crops < self.min_crops:
             raise ValueError("Require 0 <= min_crops <= max_crops")
         if not 0.80 <= self.forgetting_factor <= 0.999:
             raise ValueError("forgetting_factor must be in [0.80, 0.999]")
-        if self.init_fixed_ms < 0 or self.init_per_crop_ms <= 0:
+        if not 0.0 < self.ema_alpha <= 1.0:
+            raise ValueError("ema_alpha must be in (0, 1]")
+        if any(not isfinite(v) or v < 0 for v in (self.kp_ms, self.ki_ms, self.base_margin_ms)):
+            raise ValueError("PI gains and margin must be finite and nonnegative")
+        if not (isfinite(self.init_fixed_ms) and isfinite(self.init_per_crop_ms)
+                and self.init_fixed_ms >= 0 and self.init_per_crop_ms > 0):
             raise ValueError("Initial latency priors must be valid positive numbers")
 
 
@@ -67,25 +77,33 @@ class AdaptiveDeadlineController:
         self.frames_observed = 0
         self.missed_frames = 0
         self.last_cap: int | None = None
-        self.cap_deltas: list[int] = []
+        self._delta_total = 0
+        self._delta_count = 0
 
     def recommend_crop_cap(self, *, remaining_budget_ms: float | None = None) -> int:
         """Compute smooth integer crop budget for the upcoming frame."""
         cfg = self.config
         deadline = float(remaining_budget_ms) if remaining_budget_ms is not None else cfg.target_deadline_ms
+        if not isfinite(deadline) or deadline < 0:
+            raise ValueError("remaining_budget_ms must be finite and nonnegative")
         avail_ms = deadline - float(self.theta[0]) - float(self.margin_ms)
         slope = max(0.25, float(self.theta[1]))
         raw_cap = int(floor(avail_ms / slope)) if avail_ms > 0.0 else 0
         cap = max(cfg.min_crops, min(cfg.max_crops, raw_cap))
         if self.last_cap is not None:
-            self.cap_deltas.append(abs(cap - self.last_cap))
+            self._delta_total += abs(cap - self.last_cap)
+            self._delta_count += 1
         self.last_cap = cap
         return cap
 
     def observe(self, *, executed_crops: int, total_frame_ms: float, detect_ms: float | None = None) -> dict[str, Any]:
         """Update online EW-RLS latency model and PI safety margin from measured frame timing."""
         cfg = self.config
-        crops = max(0, int(executed_crops))
+        if not _count(executed_crops):
+            raise ValueError("executed_crops must be a nonnegative integer")
+        if detect_ms is not None and (not isfinite(detect_ms) or detect_ms < 0):
+            raise ValueError("detect_ms must be finite and nonnegative")
+        crops = int(executed_crops)
         lat = float(total_frame_ms)
         if not isfinite(lat) or lat < 0.0:
             raise ValueError("Measured total_frame_ms must be finite and nonnegative")
@@ -116,10 +134,17 @@ class AdaptiveDeadlineController:
         self.theta = self.theta + gain * err
         self.p_mat = (self.p_mat - np.outer(gain, p_phi)) / lam
         self.p_mat = 0.5 * (self.p_mat + self.p_mat.T)
-        # Prevent covariance wind-up when crops remain constant for long stretches
-        diag_max = np.array([60.0, 12.0])
-        for i in range(2):
-            self.p_mat[i, i] = float(np.clip(self.p_mat[i, i], 0.05, diag_max[i]))
+        # Limit uncertainty without breaking positive definiteness. Clipping only
+        # the diagonal can leave |P01| > sqrt(P00 * P11) under constant load.
+        # Scale rows and columns together, then add any missing diagonal floor.
+        for i, upper in enumerate((60.0, 12.0)):
+            variance = self.p_mat[i, i]
+            if variance > upper:
+                scale = (upper / variance) ** 0.5
+                self.p_mat[i, :] *= scale
+                self.p_mat[:, i] *= scale
+            elif variance < 0.05:
+                self.p_mat[i, i] = 0.05
 
         # Physical parameter projection
         fixed_floor = max(0.5, float(detect_ms) * 0.5) if detect_ms is not None else 0.5
@@ -157,7 +182,7 @@ class AdaptiveDeadlineController:
             "estimated_fixed_ms": float(self.theta[0]),
             "estimated_per_crop_ms": float(self.theta[1]),
             "final_margin_ms": float(self.margin_ms),
-            "mean_cap_oscillation": float(np.mean(self.cap_deltas)) if self.cap_deltas else 0.0,
+            "mean_cap_oscillation": self._delta_total / max(1, self._delta_count),
         }
 
 
@@ -177,6 +202,12 @@ def benchmark_deadline_controllers(
     Demonstrates why static caps either waste headroom in Phase 1 or miss deadlines in Phase 2,
     while bang-bang oscillates and VFF-RLS+PI adapts smoothly across both regimes.
     """
+    if not _count(n_frames) or not n_frames:
+        raise ValueError("n_frames must be a positive integer")
+    if not _count(seed):
+        raise ValueError("seed must be a nonnegative integer")
+    if any(not isfinite(v) or v < 0 for v in (hardware_fixed_ms, hardware_per_crop_ms, thermal_shift_ms)):
+        raise ValueError("Simulated hardware costs must be finite and nonnegative")
     rng = np.random.default_rng(seed)
     eligible = []
     urgent = []
@@ -290,6 +321,11 @@ def benchmark_deadline_controllers_multiseed(
     thermal_shift_ms: float = 10.5,
 ) -> dict[str, Any]:
     """Run paired multi-seed evaluation of deadline controllers with 95% confidence intervals."""
+    from scipy.stats import t
+
+    if not seeds or any(not _count(sd) for sd in seeds) or len(set(seeds)) != len(seeds):
+        raise ValueError("seeds must contain distinct nonnegative integers")
+    critical = float(t.ppf(0.975, len(seeds) - 1)) if len(seeds) > 1 else None
     runs = [
         benchmark_deadline_controllers(
             deadline_ms=deadline_ms,
@@ -318,13 +354,14 @@ def benchmark_deadline_controllers_multiseed(
             vals = np.array([r["strategies"][strat][k] for r in runs], dtype=np.float64)
             mean = float(np.mean(vals))
             std = float(np.std(vals, ddof=1)) if len(vals) > 1 else 0.0
-            ci95 = 1.96 * std / float(np.sqrt(max(1, len(vals))))
+            ci95 = critical * std / len(vals) ** 0.5 if critical is not None else None
             entry[f"{k}_mean"] = mean
             entry[f"{k}_ci95"] = ci95
         summary[strat] = entry
 
     return {
         "protocol": "drivesense-deadline-controller-multiseed-v1",
+        "ci95_method": "Student t half-width across seeds (null for one seed)",
         "seeds": list(seeds),
         "deadline_ms": deadline_ms,
         "n_frames": n_frames,

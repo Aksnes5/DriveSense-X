@@ -87,3 +87,55 @@ def test_split_conformal_calibrator_preserves_means_and_improves_coverage():
     assert cal["gaussian_nll"] < cv["gaussian_nll"]
     assert cal["empirical_coverage"] > raw["empirical_coverage"]
     assert 0.80 <= cal["empirical_coverage"] <= 0.98
+
+
+def test_braking_integrates_to_stop_even_inside_a_long_step(monkeypatch):
+    imm = IMMForecaster()
+    state = {
+        "means": [np.array([5., 2., 1., 0., -4., 0.]) for _ in range(3)],
+        "covs": [np.eye(6) for _ in range(3)],
+        "mode_probs": np.ones(3) / 3,
+        "turn_rate": 0.,
+    }
+    monkeypatch.setattr(imm, "filter_history", lambda *_: state)
+    forecast = imm.forecast([], [], horizon=3, dt_s=1.)
+    braking = next(m for m in forecast.modes if m.mode == "constant_acceleration")
+    # v=1, a=-4, so stop at t=.25 s after moving .125 m.
+    np.testing.assert_allclose(braking.means, [[5.125, 2.]] * 3)
+
+
+def test_direct_scaling_matches_posthoc_calibration_even_when_modes_diverge():
+    imm = IMMForecaster()
+    ts = np.arange(8) * .2
+    pos = np.column_stack([np.sin(ts), np.cos(ts)]) * 5
+    raw = imm.forecast(ts, pos, horizon=5)
+    calibrator = ConformalHorizonCalibrator()
+    scales = calibrator.fit([raw] * 10, [raw.combined_means + 2.] * 10)
+    expected = calibrator.apply(raw)
+    actual = imm.forecast(ts, pos, horizon=5, horizon_scales=scales)
+    np.testing.assert_allclose(actual.combined_covariances, expected.combined_covariances)
+    for a, b in zip(actual.modes, expected.modes):
+        np.testing.assert_allclose(a.covariances, b.covariances)
+
+
+def test_forecast_rejects_bad_grids_and_broadcast_targets():
+    imm = IMMForecaster()
+    ts = [0., .1, .2]
+    pos = [[0., 0.], [1., 0.], [2., 0.]]
+    fc = imm.forecast(ts, pos, horizon=3)
+    for bad in (np.ones((3, 1)), np.zeros((4, 2)), np.full((3, 2), np.nan)):
+        with pytest.raises(ValueError):
+            evaluate_probabilistic_forecaster([fc], [bad])
+        with pytest.raises(ValueError):
+            ConformalHorizonCalibrator().fit([fc], [bad])
+    with pytest.raises(ValueError):
+        collision_probability_horizon(fc, imm.forecast(ts, pos, dt_s=.1))
+    for invalid in (0., -1., np.inf, np.nan):
+        with pytest.raises(ValueError):
+            imm.forecast(ts, pos, horizon=3, horizon_scales=[1., 1., invalid])
+        with pytest.raises(ValueError):
+            collision_probability_horizon(fc, fc, collision_radius_m=invalid)
+        with pytest.raises(ValueError):
+            evaluate_probabilistic_forecaster([fc], [np.ones((3, 2))], coverage_level=invalid)
+    with pytest.raises(ValueError):
+        imm.forecast([0., np.nan, .2], pos)

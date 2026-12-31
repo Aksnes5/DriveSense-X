@@ -1,4 +1,6 @@
-"""Standards-aligned binary bit-packed V2X wire codecs (ETSI TS 103 324 CPM & SAE J2735 BSM/SPaT).
+"""DriveSense DSX2 binary codec for CPM, BSM and SPaT fields.
+
+This is a project-specific wire format, not an ASN.1 implementation.
 
 Provides deterministic, zero-dependency binary serialization & deserialization with:
   1. Compact binary framing: magic header ``b'DSX2'``, protocol version, message type,
@@ -7,23 +9,26 @@ Provides deterministic, zero-dependency binary serialization & deserialization w
      0.01 m^2 upper-triangular 2x2 covariance) + optional INT8 unit-sphere ReID descriptor
   3. Exact byte-budget auditing comparing:
        - Uncompressed JSON + FP32 embeddings (~620+ B/object)
-       - ETSI CPM Compact State Only (20 B/object -> >25x compression)
-       - ETSI CPM Compact State + INT8 Quantized 16-D ReID (36 B/object -> >15x compression)
+       - ETSI CPM Compact State Only (22 B/object)
+       - ETSI CPM Compact State + INT8 Quantized 16-D ReID (38 B/object)
   4. Real ``tracks.jsonl`` -> binary wire stream encoder with bit-corruption CRC detection
 """
 
 from __future__ import annotations
 
+from binascii import crc_hqx
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 import json
 from math import hypot, isfinite
 from pathlib import Path
 import struct
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import numpy as np
 
-from ..core import read_lines
+from ..track_io import read_track_records, track_box
 from ..smart_transport.traffic_flow import BirdEyeProjector
 
 WIRE_MAGIC = b"DSX2"
@@ -51,34 +56,14 @@ _CPM_HDR_STRUCT = struct.Struct("!iihBB")
 _CPM_OBJ_STRUCT = struct.Struct("!HBBiihhHHh")
 
 
-def _build_crc16_ccitt_table() -> tuple[int, ...]:
-    table = []
-    for byte in range(256):
-        crc = byte << 8
-        for _ in range(8):
-            if crc & 0x8000:
-                crc = ((crc << 1) ^ 0x1021) & 0xFFFF
-            else:
-                crc = (crc << 1) & 0xFFFF
-        table.append(crc)
-    return tuple(table)
-
-
-_CRC16_CCITT_TABLE = _build_crc16_ccitt_table()
-
-
 def crc16_ccitt(data: bytes) -> int:
-    """Compute standard CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF) via 256-entry LUT."""
-    crc = 0xFFFF
-    tbl = _CRC16_CCITT_TABLE
-    for byte in data:
-        crc = ((crc << 8) & 0xFFFF) ^ tbl[((crc >> 8) ^ byte) & 0xFF]
-    return crc
+    """CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF), using the native stdlib loop."""
+    return crc_hqx(data, 0xFFFF)
 
 
 def _clamp_int(val: float, lo: int, hi: int) -> int:
     if not isfinite(val):
-        return 0
+        raise ValueError("Wire measurements must be finite")
     return max(lo, min(hi, int(round(val))))
 
 
@@ -211,9 +196,13 @@ def decode_bsm(frame: bytes) -> BSMMessage:
 
 def encode_spat(msg: SPaTMessage) -> bytes:
     """Encode an SAE J2735 SPaT message into a CRC-protected binary frame."""
-    chunks = [struct.pack("!B", len(msg.groups) & 0xFF)]
+    if len(msg.groups) > 255:
+        raise ValueError("At most 255 signal groups fit in one SPaT frame")
+    chunks = [struct.pack("!B", len(msg.groups))]
     for g in msg.groups:
-        code = _STATE_TO_CODE.get(g.state.upper(), 3)
+        code = _STATE_TO_CODE.get(g.state.upper())
+        if code is None:
+            raise ValueError("Unknown SPaT state")
         chunks.append(_SPAT_ENTRY_STRUCT.pack(
             g.signal_group_id & 0xFF,
             code,
@@ -236,9 +225,11 @@ def decode_spat(frame: bytes) -> SPaTMessage:
     for _ in range(n_groups):
         gid, code, t_min_ds, t_max_ds = _SPAT_ENTRY_STRUCT.unpack_from(payload, offset)
         offset += _SPAT_ENTRY_STRUCT.size
+        if code not in _CODE_TO_STATE:
+            raise ValueError("Unknown SPaT state code")
         groups.append(SPaTPhaseGroup(
             signal_group_id=gid,
-            state=_CODE_TO_STATE.get(code, "RED"),
+            state=_CODE_TO_STATE[code],
             min_end_time_s=t_min_ds / 10.0,
             max_end_time_s=t_max_ds / 10.0,
         ))
@@ -247,10 +238,13 @@ def decode_spat(frame: bytes) -> SPaTMessage:
 
 def encode_cpm(msg: CPMMessage) -> bytes:
     """Encode an ETSI TS 103 324 CPM frame with quantized covariance and optional INT8 ReID."""
-    n_obj = min(255, len(msg.objects))
-    reid_dim = int(msg.reid_dim) if msg.include_reid_int8 else 0
-    if reid_dim < 0 or reid_dim > 64:
-        raise ValueError("reid_dim must be in [0, 64]")
+    n_obj = len(msg.objects)
+    if n_obj > 255:
+        raise ValueError("At most 255 objects fit in one CPM frame")
+    reid_dim = msg.reid_dim if msg.include_reid_int8 else 0
+    if msg.include_reid_int8 and (isinstance(reid_dim, bool) or
+                                 not isinstance(reid_dim, (int, np.integer)) or not 1 <= reid_dim <= 64):
+        raise ValueError("Enabled reid_dim must be an integer in [1, 64]")
     flags = (1 if msg.include_reid_int8 else 0) | ((reid_dim & 0x7F) << 1)
     chunks = [_CPM_HDR_STRUCT.pack(
         _clamp_int(msg.sensor_x_m * 100.0, -2**31, 2**31 - 1),
@@ -259,7 +253,7 @@ def encode_cpm(msg: CPMMessage) -> bytes:
         n_obj,
         flags & 0xFF,
     )]
-    for obj in msg.objects[:n_obj]:
+    for obj in msg.objects:
         chunks.append(_CPM_OBJ_STRUCT.pack(
             obj.object_id & 0xFFFF,
             obj.class_id & 0xFF,
@@ -276,6 +270,8 @@ def encode_cpm(msg: CPMMessage) -> bytes:
             emb = np.zeros(reid_dim, dtype=np.float64)
             if obj.embedding is not None:
                 raw = np.asarray(obj.embedding[:reid_dim], dtype=np.float64)
+                if raw.ndim != 1 or not np.isfinite(raw).all():
+                    raise ValueError("Expected a finite ReID vector")
                 nrm = float(np.linalg.norm(raw))
                 if nrm > 1e-8:
                     emb[: len(raw)] = raw / nrm
@@ -292,6 +288,8 @@ def decode_cpm(frame: bytes) -> CPMMessage:
     sx_cm, sy_cm, syaw_mrad, n_obj, flags = _CPM_HDR_STRUCT.unpack_from(payload, 0)
     has_reid = bool(flags & 1)
     reid_dim = (flags >> 1) & 0x7F
+    if reid_dim > 64 or has_reid != (reid_dim > 0):
+        raise ValueError("Invalid CPM ReID flags")
     stride = _CPM_OBJ_STRUCT.size + (reid_dim if has_reid else 0)
     expected = _CPM_HDR_STRUCT.size + n_obj * stride
     if len(payload) != expected:
@@ -334,6 +332,21 @@ def decode_cpm(frame: bytes) -> CPMMessage:
     )
 
 
+@contextmanager
+def _stream_output(src: Path, out: Path):
+    """Keep the previous file intact if any later record fails validation."""
+    if src == out or (out.exists() and src.samefile(out)):
+        raise ValueError("Output must be different from the tracks input")
+    handle = NamedTemporaryFile(mode="wb", dir=out.parent, delete=False)
+    pending = Path(handle.name)
+    try:
+        with handle:
+            yield handle
+        pending.replace(out)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
 def encode_tracks_jsonl_to_cpm_stream(
     tracks_jsonl: str | Path,
     output_bin: str | Path,
@@ -354,12 +367,12 @@ def encode_tracks_jsonl_to_cpm_stream(
     max_pos_quant_err_m = 0.0
     crc_verified_frames = 0
 
-    with out.open("wb") as fh:
-        for idx, rec in enumerate(read_lines(src)):
+    with _stream_output(src, out) as fh:
+        for rec in read_track_records(src):
             if rec.get("type") == "tracks":
                 continue
             frame_obj = rec.get("frame") if isinstance(rec.get("frame"), dict) else {}
-            ts_s = float(frame_obj.get("time_seconds", rec.get("timestamp", idx * 0.2)))
+            ts_s = float(frame_obj.get("time_seconds", rec.get("timestamp", n_frames * 0.2)))
             objs: list[CPMPerceivedObject] = []
             json_objs: list[dict[str, Any]] = []
             for tr in rec.get("tracks", ()):
@@ -369,13 +382,16 @@ def encode_tracks_jsonl_to_cpm_stream(
                 if "x_m" in tr and "y_m" in tr:
                     xm, ym = float(tr["x_m"]), float(tr["y_m"])
                 else:
-                    pt = proj.project_bbox_footpoint(tr.get("bbox") or tr.get("bbox_xywh") or [0, 0, 20, 20])
+                    pt = proj.project_bbox_footpoint(track_box(tr))
                     if pt is None:
                         continue
                     xm, ym = float(pt[0]), float(pt[1])
                 objs.append(CPMPerceivedObject(
                     object_id=tid, class_id=cid, confidence=conf,
                     x_m=xm, y_m=ym, vx_mps=float(tr.get("vx_mps", 0.0)), vy_mps=float(tr.get("vy_mps", 0.0)),
+                    cov_xx=float(tr.get("cov_xx", 0.25)), cov_yy=float(tr.get("cov_yy", 0.25)),
+                    cov_xy=float(tr.get("cov_xy", 0.0)),
+                    embedding=tr.get("embedding") if include_reid_int8 else None,
                 ))
                 json_objs.append(asdict(objs[-1]))
 
@@ -387,17 +403,18 @@ def encode_tracks_jsonl_to_cpm_stream(
                 include_reid_int8=include_reid_int8,
             )
             wire = encode_cpm(cpm)
-            fh.write(struct.pack("!I", len(wire)) + wire)
+            packet = struct.pack("!I", len(wire)) + wire
+            fh.write(packet)
 
             # Immediate CRC & quantization round-trip verification
             dec = decode_cpm(wire)
             crc_verified_frames += 1
-            for o_orig, o_dec in zip(cpm.objects, dec.objects):
+            for o_orig, o_dec in zip(cpm.objects, dec.objects, strict=True):
                 max_pos_quant_err_m = max(max_pos_quant_err_m, hypot(o_orig.x_m - o_dec.x_m, o_orig.y_m - o_dec.y_m))
 
             n_frames += 1
             n_objects += len(objs)
-            total_binary_bytes += len(wire)
+            total_binary_bytes += len(packet)
             total_json_bytes += len(json.dumps({"station_id": station_id, "ts_ms": cpm.timestamp_ms, "objects": json_objs}).encode("utf-8"))
 
     ratio = total_json_bytes / max(1, total_binary_bytes)

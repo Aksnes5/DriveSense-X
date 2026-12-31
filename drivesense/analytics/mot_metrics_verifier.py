@@ -14,28 +14,15 @@ are blind to box localization jitter, and how HOTA cleanly factorizes detection 
 
 from __future__ import annotations
 
+import json
 import math
+from pathlib import Path
 from typing import Any
 
 import numpy as np
-from scipy.optimize import linear_sum_assignment
 
-
-def _pairwise_iou_matrix(boxes_a: np.ndarray, boxes_b: np.ndarray) -> np.ndarray:
-    """Compute (M, N) IoU matrix for xyxy boxes."""
-    if boxes_a.shape[0] == 0 or boxes_b.shape[0] == 0:
-        return np.zeros((boxes_a.shape[0], boxes_b.shape[0]), dtype=np.float64)
-    ax1, ay1, ax2, ay2 = boxes_a[:, 0:1], boxes_a[:, 1:2], boxes_a[:, 2:3], boxes_a[:, 3:4]
-    bx1, by1, bx2, by2 = boxes_b[None, :, 0], boxes_b[None, :, 1], boxes_b[None, :, 2], boxes_b[None, :, 3]
-    ix1 = np.maximum(ax1, bx1)
-    iy1 = np.maximum(ay1, by1)
-    ix2 = np.minimum(ax2, bx2)
-    iy2 = np.minimum(ay2, by2)
-    inter = np.maximum(0.0, ix2 - ix1) * np.maximum(0.0, iy2 - iy1)
-    area_a = np.maximum(0.0, ax2 - ax1) * np.maximum(0.0, ay2 - ay1)
-    area_b = np.maximum(0.0, bx2 - bx1) * np.maximum(0.0, by2 - by1)
-    union = area_a + area_b - inter
-    return np.where(union > 1e-12, inter / np.maximum(union, 1e-12), 0.0)
+from ..tracking import mot_scoring
+from .bdd_failure_diagnostics import DEFAULT_HANDOFF_REL
 
 
 def evaluate_clear_mot(
@@ -45,113 +32,7 @@ def evaluate_clear_mot(
     iou_threshold: float = 0.50,
 ) -> dict[str, Any]:
     """Exact CLEAR MOT (Bernardin & Stiefelhagen 2008) with sticky previous-frame ID priority."""
-    total_gt = 0
-    tp = 0
-    fp = 0
-    fn = 0
-    idsw = 0
-    frag = 0
-    iou_sum = 0.0
-
-    last_pred_for_gt: dict[int, int] = {}
-    prev_frame_matched_gt: dict[int, int] = {}
-    ever_matched_gt: set[int] = set()
-    was_missed_gt: set[int] = set()
-
-    for gt_f, pr_f in zip(gt_frames, pred_frames):
-        ng = len(gt_f)
-        np_ = len(pr_f)
-        total_gt += ng
-        if ng == 0:
-            fp += np_
-            prev_frame_matched_gt = {}
-            continue
-        if np_ == 0:
-            fn += ng
-            for gid, _ in gt_f:
-                if gid in ever_matched_gt:
-                    was_missed_gt.add(gid)
-            prev_frame_matched_gt = {}
-            continue
-
-        gt_ids = [g[0] for g in gt_f]
-        pr_ids = [p[0] for p in pr_f]
-        gt_boxes = np.asarray([g[1] for g in gt_f], dtype=np.float64)
-        pr_boxes = np.asarray([p[1] for p in pr_f], dtype=np.float64)
-        iou = _pairwise_iou_matrix(gt_boxes, pr_boxes)
-
-        matched_g: set[int] = set()
-        matched_p: set[int] = set()
-        frame_pairs: list[tuple[int, int, float]] = []
-
-        # Step 1: Sticky preservation of previous-frame (gt_id, pred_id) matches if IoU >= threshold
-        pr_id_to_idx = {pid: idx for idx, pid in enumerate(pr_ids)}
-        for gi, gid in enumerate(gt_ids):
-            prev_pid = prev_frame_matched_gt.get(gid)
-            if prev_pid is not None and prev_pid in pr_id_to_idx:
-                pi = pr_id_to_idx[prev_pid]
-                if iou[gi, pi] >= iou_threshold and pi not in matched_p:
-                    matched_g.add(gi)
-                    matched_p.add(pi)
-                    frame_pairs.append((gi, pi, float(iou[gi, pi])))
-
-        # Step 2: Hungarian matching on remaining unmatched GT & predictions
-        rem_g = [gi for gi in range(ng) if gi not in matched_g]
-        rem_p = [pi for pi in range(np_) if pi not in matched_p]
-        if rem_g and rem_p:
-            sub_iou = iou[np.ix_(rem_g, rem_p)]
-            cost = np.where(sub_iou >= iou_threshold, 1.0 - sub_iou, 1e6)
-            ri, ci = linear_sum_assignment(cost)
-            for r, c in zip(ri, ci):
-                if cost[r, c] < 1e5:
-                    gi = rem_g[r]
-                    pi = rem_p[c]
-                    matched_g.add(gi)
-                    matched_p.add(pi)
-                    frame_pairs.append((gi, pi, float(iou[gi, pi])))
-
-        tp += len(frame_pairs)
-        fn += ng - len(frame_pairs)
-        fp += np_ - len(frame_pairs)
-
-        new_prev: dict[int, int] = {}
-        matched_gids_now: set[int] = set()
-        for gi, pi, sim in frame_pairs:
-            gid = gt_ids[gi]
-            pid = pr_ids[pi]
-            iou_sum += sim
-            matched_gids_now.add(gid)
-            new_prev[gid] = pid
-            if gid in last_pred_for_gt and last_pred_for_gt[gid] != pid:
-                idsw += 1
-            if gid in was_missed_gt:
-                frag += 1
-                was_missed_gt.discard(gid)
-            last_pred_for_gt[gid] = pid
-            ever_matched_gt.add(gid)
-
-        for gid in gt_ids:
-            if gid not in matched_gids_now and gid in ever_matched_gt:
-                was_missed_gt.add(gid)
-
-        prev_frame_matched_gt = new_prev
-
-    mota = 1.0 - (fn + fp + idsw) / max(1, total_gt)
-    motp = iou_sum / max(1, tp)
-    prec = tp / max(1, tp + fp)
-    rec = tp / max(1, tp + fn)
-    return {
-        "MOTA": round(mota, 4),
-        "MOTP": round(motp, 4),
-        "TP": tp,
-        "FP": fp,
-        "FN": fn,
-        "IDSW": idsw,
-        "Frag": frag,
-        "Precision": round(prec, 4),
-        "Recall": round(rec, 4),
-        "GT_Dets": total_gt,
-    }
+    return mot_scoring.clear(mot_scoring.prepare(gt_frames, pred_frames), iou_threshold)
 
 
 def evaluate_identity_idf1(
@@ -161,53 +42,7 @@ def evaluate_identity_idf1(
     iou_threshold: float = 0.50,
 ) -> dict[str, Any]:
     """Exact Ristani et al. (ECCV 2016) global trajectory bipartite matching IDF1 / IDP / IDR."""
-    gt_id_set = sorted({g[0] for f in gt_frames for g in f})
-    pr_id_set = sorted({p[0] for f in pred_frames for p in f})
-    g_map = {gid: i for i, gid in enumerate(gt_id_set)}
-    p_map = {pid: i for i, pid in enumerate(pr_id_set)}
-    ng_tot = len(gt_id_set)
-    np_tot = len(pr_id_set)
-
-    gt_counts = np.zeros(ng_tot, dtype=np.int64)
-    pr_counts = np.zeros(np_tot, dtype=np.int64)
-    match_mat = np.zeros((ng_tot, np_tot), dtype=np.int64)
-
-    for gt_f, pr_f in zip(gt_frames, pred_frames):
-        for gid, _ in gt_f:
-            gt_counts[g_map[gid]] += 1
-        for pid, _ in pr_f:
-            pr_counts[p_map[pid]] += 1
-        if not gt_f or not pr_f:
-            continue
-        gt_boxes = np.asarray([g[1] for g in gt_f], dtype=np.float64)
-        pr_boxes = np.asarray([p[1] for p in pr_f], dtype=np.float64)
-        iou = _pairwise_iou_matrix(gt_boxes, pr_boxes)
-        for gi, (gid, _) in enumerate(gt_f):
-            for pi, (pid, _) in enumerate(pr_f):
-                if iou[gi, pi] >= iou_threshold:
-                    match_mat[g_map[gid], p_map[pid]] += 1
-
-    if ng_tot == 0 or np_tot == 0:
-        idtp = 0
-    else:
-        ri, ci = linear_sum_assignment(-match_mat)
-        idtp = int(sum(match_mat[r, c] for r, c in zip(ri, ci)))
-
-    total_gt = int(np.sum(gt_counts))
-    total_pr = int(np.sum(pr_counts))
-    idfn = total_gt - idtp
-    idfp = total_pr - idtp
-    idf1 = (2.0 * idtp) / max(1, total_gt + total_pr)
-    idp = idtp / max(1, total_pr)
-    idr = idtp / max(1, total_gt)
-    return {
-        "IDF1": round(idf1, 4),
-        "IDP": round(idp, 4),
-        "IDR": round(idr, 4),
-        "IDTP": idtp,
-        "IDFP": idfp,
-        "IDFN": idfn,
-    }
+    return mot_scoring.identity(mot_scoring.prepare(gt_frames, pred_frames), iou_threshold)
 
 
 def evaluate_hota_exact(
@@ -217,121 +52,7 @@ def evaluate_hota_exact(
     alphas: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Exact Luiten et al. (IJCV 2021) HOTA, DetA, AssA, LocA across 19 IoU thresholds 0.05..0.95."""
-    if alphas is None:
-        alphas = np.round(np.arange(0.05, 0.96, 0.05), 2)
-
-    gt_id_set = sorted({g[0] for f in gt_frames for g in f})
-    pr_id_set = sorted({p[0] for f in pred_frames for p in f})
-    g_map = {gid: i for i, gid in enumerate(gt_id_set)}
-    p_map = {pid: i for i, pid in enumerate(pr_id_set)}
-    ng_tot = len(gt_id_set)
-    np_tot = len(pr_id_set)
-
-    # Precompute frame IoU matrices once (shared across all 19 alpha thresholds!)
-    frame_cache: list[tuple[list[int], list[int], np.ndarray]] = []
-    gt_id_counts = np.zeros(ng_tot, dtype=np.float64)
-    pr_id_counts = np.zeros(np_tot, dtype=np.float64)
-    for gt_f, pr_f in zip(gt_frames, pred_frames):
-        g_idx = [g_map[g[0]] for g in gt_f]
-        p_idx = [p_map[p[0]] for p in pr_f]
-        for gi in g_idx:
-            gt_id_counts[gi] += 1.0
-        for pi in p_idx:
-            pr_id_counts[pi] += 1.0
-        if g_idx and p_idx:
-            iou = _pairwise_iou_matrix(
-                np.asarray([g[1] for g in gt_f], dtype=np.float64),
-                np.asarray([p[1] for p in pr_f], dtype=np.float64),
-            )
-        else:
-            iou = np.zeros((len(g_idx), len(p_idx)), dtype=np.float64)
-        frame_cache.append((g_idx, p_idx, iou))
-
-    deta_arr = np.zeros(len(alphas), dtype=np.float64)
-    assa_arr = np.zeros(len(alphas), dtype=np.float64)
-    loca_arr = np.zeros(len(alphas), dtype=np.float64)
-    hota_arr = np.zeros(len(alphas), dtype=np.float64)
-
-    for ai, alpha in enumerate(alphas):
-        # Step 1: Global potential-match matrix for Luiten et al. matching tie-break score
-        pot = np.zeros((ng_tot, np_tot), dtype=np.float64)
-        for g_idx, p_idx, iou in frame_cache:
-            if not g_idx or not p_idx:
-                continue
-            valid = iou >= (alpha - 1e-12)
-            if np.any(valid):
-                gi_v, pi_v = np.where(valid)
-                for r, c in zip(gi_v, pi_v):
-                    pot[g_idx[r], p_idx[c]] += 1.0
-
-        # Global potential association Jaccard score (used as primary matching score inside valid IoU>=alpha)
-        denom_pot = gt_id_counts[:, None] + pr_id_counts[None, :] - pot
-        global_align = np.where(denom_pot > 0.0, pot / np.maximum(denom_pot, 1e-12), 0.0)
-
-        # Step 2: Per-frame Hungarian matching prioritizing TP count, then global_align, then IoU
-        tpa_mat = np.zeros((ng_tot, np_tot), dtype=np.float64)
-        tp_cnt = 0
-        fp_cnt = 0
-        fn_cnt = 0
-        loc_sum = 0.0
-
-        for g_idx, p_idx, iou in frame_cache:
-            ng_f, np_f = len(g_idx), len(p_idx)
-            if ng_f == 0:
-                fp_cnt += np_f
-                continue
-            if np_f == 0:
-                fn_cnt += ng_f
-                continue
-            valid = iou >= (alpha - 1e-12)
-            # Maximize (1000 + global_align + 1e-3 * iou) on valid pairs -> minimize negative score
-            sub_align = global_align[np.ix_(g_idx, p_idx)]
-            score = np.where(valid, 1000.0 + sub_align + 1e-3 * iou, -1e6)
-            ri, ci = linear_sum_assignment(-score)
-            matched = 0
-            for r, c in zip(ri, ci):
-                if valid[r, c]:
-                    matched += 1
-                    tpa_mat[g_idx[r], p_idx[c]] += 1.0
-                    loc_sum += float(iou[r, c])
-            tp_cnt += matched
-            fn_cnt += ng_f - matched
-            fp_cnt += np_f - matched
-
-        # Step 3: Exact DetA(alpha), AssA(alpha), LocA(alpha), HOTA(alpha)
-        deta = tp_cnt / max(1, tp_cnt + fp_cnt + fn_cnt)
-        if tp_cnt > 0:
-            loca = loc_sum / tp_cnt
-            # For every matched TP (g, p), A(g, p) = TPA(g, p) / (GT_count(g) + PR_count(p) - TPA(g, p))
-            nz_g, nz_p = np.where(tpa_mat > 0.0)
-            tpa_vals = tpa_mat[nz_g, nz_p]
-            a_vals = tpa_vals / np.maximum(1e-12, gt_id_counts[nz_g] + pr_id_counts[nz_p] - tpa_vals)
-            assa = float(np.sum(tpa_vals * a_vals) / tp_cnt)
-        else:
-            loca = 0.0
-            assa = 0.0
-
-        deta_arr[ai] = deta
-        assa_arr[ai] = assa
-        loca_arr[ai] = loca
-        hota_arr[ai] = math.sqrt(max(0.0, deta * assa))
-
-    idx_50 = int(np.argmin(np.abs(alphas - 0.50)))
-    geom_err_50 = abs(float(hota_arr[idx_50]) - math.sqrt(max(0.0, float(deta_arr[idx_50]) * float(assa_arr[idx_50]))))
-    return {
-        "HOTA": round(float(np.mean(hota_arr)), 4),
-        "DetA": round(float(np.mean(deta_arr)), 4),
-        "AssA": round(float(np.mean(assa_arr)), 4),
-        "LocA": round(float(np.mean(loca_arr)), 4),
-        "HOTA_at_50": round(float(hota_arr[idx_50]), 4),
-        "DetA_at_50": round(float(deta_arr[idx_50]), 4),
-        "AssA_at_50": round(float(assa_arr[idx_50]), 4),
-        "geom_identity_err_50": float(geom_err_50),
-        "hota_alpha_curve": [round(float(v), 4) for v in hota_arr],
-        "deta_alpha_curve": [round(float(v), 4) for v in deta_arr],
-        "assa_alpha_curve": [round(float(v), 4) for v in assa_arr],
-        "alphas": [round(float(a), 2) for a in alphas],
-    }
+    return mot_scoring.hota(mot_scoring.prepare(gt_frames, pred_frames), alphas)
 
 
 def _generate_crossing_gt_sequence(num_frames: int = 40) -> list[list[tuple[int, tuple[float, float, float, float]]]]:
@@ -356,12 +77,37 @@ def _generate_crossing_gt_sequence(num_frames: int = 40) -> list[list[tuple[int,
     return gt_frames
 
 
+def _historical_reference(root: Path) -> dict[str, Any] | None:
+    """Use the archived TrackEval summary, including its original averaging."""
+    arm = "e02-full-heuristic"
+    rel = DEFAULT_HANDOFF_REL / "metrics" / "arms" / arm / f"{arm}.mot.json"
+    path = root / rel
+    if not path.is_file():
+        return None
+    report = json.loads(path.read_text(encoding="utf-8"))
+    summary = report["summary"]
+    result = {}
+    for group in ("HUMAN", "VEHICLE"):
+        metrics = {k: float(summary[f"{k}_{group}"]) for k in ("HOTA", "DetA", "AssA", "IDF1")}
+        # sqrt(mean(DetA) * mean(AssA)) is a diagnostic, not mean(HOTA).
+        result[f"{group.lower()}_heuristic_full"] = {
+            **{k: round(v, 4) for k, v in metrics.items()},
+            "sqrt_DetA_AssA": round(math.sqrt(metrics["DetA"] * metrics["AssA"]), 4),
+            "bottleneck": "DetA" if metrics["DetA"] < metrics["AssA"] else "AssA",
+            "source": rel.as_posix(),
+            "sequences": len(report["per_sequence"]),
+        }
+    return result
+
+
 def run_mot_metrics_verifier_benchmark(
     *,
     num_frames: int = 40,
     seed: int = 19,
 ) -> dict[str, Any]:
     """Run controlled MOT metric sensitivity proofs + algebraic HOTA/MOTA/IDF1 comparison."""
+    if isinstance(num_frames, bool) or not isinstance(num_frames, (int, np.integer)) or num_frames < 1:
+        raise ValueError("num_frames must be a positive integer")
     rng = np.random.default_rng(seed)
     gt_frames = _generate_crossing_gt_sequence(num_frames=num_frames)
 
@@ -413,7 +159,7 @@ def run_mot_metrics_verifier_benchmark(
         frag_frames.append([(gid + seg * 100, box) for gid, box in f])
     scenarios["frequent_fragmentation"] = frag_frames
 
-    # 6. Pure Localization Jitter (100% perfect recall & IDs, ~0.68 IoU box jitter!)
+    # 6. Pure Localization Jitter (100% perfect recall & IDs, ~0.57 IoU box jitter!)
     jit_frames = []
     for t, f in enumerate(gt_frames):
         cur = []
@@ -450,31 +196,13 @@ def run_mot_metrics_verifier_benchmark(
             "alphas": hota["alphas"],
         }
 
-    # Real BDD100K Phase 0B official TrackEval triangulation (exact numbers from verified server handoff)
-    bdd_real_triangulation = {
-        "human_heuristic_full": {
-            "HOTA": 0.1815,
-            "DetA": 0.1714,
-            "AssA": 0.1972,
-            "IDF1": 0.1782,
-            "sqrt_DetA_AssA": round(math.sqrt(0.1714 * 0.1972), 4),
-            "bottleneck": "DetA < AssA (Detector Recall Limit on Small/Occluded Pedestrians)",
-        },
-        "vehicle_heuristic_full": {
-            "HOTA": 0.3413,
-            "DetA": 0.3358,
-            "AssA": 0.3519,
-            "IDF1": 0.3886,
-            "sqrt_DetA_AssA": round(math.sqrt(0.3358 * 0.3519), 4),
-            "bottleneck": "Balanced Detection & Association (1.88x Higher HOTA than HUMAN)",
-        },
-    }
+    bdd_real_triangulation = _historical_reference(Path(__file__).resolve().parents[2])
 
     sw = scenario_results["single_mid_id_swap"]
     fr = scenario_results["frequent_fragmentation"]
     jt = scenario_results["box_loc_jitter"]
     return {
-        "schema_version": "mot_metrics_verifier_v1",
+        "schema_version": "mot_metrics_verifier_v2",
         "sequence_spec": {
             "num_frames": num_frames,
             "num_agents": 6,

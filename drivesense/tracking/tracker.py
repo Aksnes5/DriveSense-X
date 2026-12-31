@@ -567,6 +567,15 @@ class AdaptiveTracker:
             track = self._tracks[track_id]
             age = timestamp - track.created_at
             lost = timestamp - track.observed_at if track.misses else 0.0
+            recovery_choice = False
+            if lost and mode == "heuristic" and stage == "high" and len(embeddings) > 1:
+                # Distinguish multiple plausible crops for one lost track from
+                # several tracks competing for a single visible detection.
+                recovery_choice = sum(
+                    index in embeddings and detections[index].class_id == track.class_id
+                    and geometry[track_id, index].distance <= self.config.gate_threshold
+                    for index in indices
+                ) > 1
             for col, index in enumerate(indices):
                 detection = detections[index]
                 geom = geometry[(track_id, index)]
@@ -587,7 +596,8 @@ class AdaptiveTracker:
                         eligible.append((row, col))
                     else:
                         costs[row, col] = self._pair_cost(
-                            fusion_cost(features, evidence, mode), track_id, index, detection, stage,
+                            fusion_cost(features, evidence, mode, recovery_choice=recovery_choice),
+                            track_id, index, detection, stage,
                         )
         if eligible:
             matrix = np.asarray([pairs[key][2] for key in eligible], dtype=np.float32)

@@ -29,11 +29,11 @@ from ..analytics.road_intelligence import (
     GroundTrackSmoother,
     TrafficAnomalyMonitor,
     VirtualTrafficSensorArray,
+    backtest_trajectories,
 )
 from ..cooperation.extrinsics import HomographyGroundProjector
-from ..core import read_lines
+from ..track_io import read_track_records
 from ..datasets.common import digest_file
-from ..forecasting_prob import IMMForecaster, evaluate_probabilistic_forecaster
 from ..smart_transport.traffic_flow import (
     VEHICLE_CLASS_IDS,
     VRU_CLASS_IDS,
@@ -145,6 +145,21 @@ class TelemetryStore:
     def __exit__(self, exc_type, exc, tb) -> None:
         self.close()
 
+    def _existing_run(self, file_sha: str) -> dict[str, Any] | None:
+        row = self._conn.execute(
+            "SELECT run_id, run_label, frames_count FROM runs WHERE source_sha256 = ?",
+            (file_sha,),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "run_id": int(row["run_id"]),
+            "run_label": str(row["run_label"]),
+            "source_sha256": file_sha,
+            "frames_count": int(row["frames_count"]),
+            "already_ingested": True,
+        }
+
     def ingest_tracks_jsonl(
         self,
         tracks_jsonl: Path | str,
@@ -159,18 +174,9 @@ class TelemetryStore:
 
         file_sha = digest_file(src)["sha256"]
         with self._lock:
-            existing = self._conn.execute(
-                "SELECT run_id, run_label, frames_count FROM runs WHERE source_sha256 = ?",
-                (file_sha,),
-            ).fetchone()
+            existing = self._existing_run(file_sha)
         if existing is not None:
-            return {
-                "run_id": int(existing["run_id"]),
-                "run_label": str(existing["run_label"]),
-                "source_sha256": file_sha,
-                "frames_count": int(existing["frames_count"]),
-                "already_ingested": True,
-            }
+            return existing
 
         if homography_path is not None:
             proj = HomographyGroundProjector.load(Path(homography_path))
@@ -193,7 +199,7 @@ class TelemetryStore:
         total_crops = 0
         compute_ms_vals: list[float] = []
 
-        stream = read_lines(src)
+        stream = read_track_records(src)
         try:
             header = next(stream, None)
             if not header or header.get("type") != "tracks":
@@ -244,47 +250,16 @@ class TelemetryStore:
         finally:
             stream.close()
 
-        # Lightweight IMM backtest summary stored with run metadata
-        imm = IMMForecaster(meas_noise_std=0.35)
-        fcs, gts = [], []
-        for pts in trajectories.values():
-            pts.sort(key=lambda item: item[0])
-            if len(pts) < 10:
-                continue
-            stride = max(1, (len(pts) - 10) // 3)
-            for st in range(0, len(pts) - 9, stride):
-                win = pts[st : st + 10]
-                ts_w = np.array([p[0] for p in win], dtype=np.float64)
-                dts = np.diff(ts_w)
-                if np.any(dts <= 1e-4) or np.max(dts) > 0.6:
-                    continue
-                xy_w = np.array([p[1] for p in win], dtype=np.float64)
-                fcs.append(imm.forecast(ts_w[:5], xy_w[:5], horizon=5, dt_s=float(np.median(dts))))
-                gts.append(xy_w[5:])
-                if len(fcs) >= 150:
-                    break
-            if len(fcs) >= 150:
-                break
-        imm_eval = evaluate_probabilistic_forecaster(fcs, gts, coverage_level=0.90) if fcs else {}
+        imm_eval = backtest_trajectories(trajectories)
 
         label = str(run_label or src.stem)
         now_utc = datetime.now(timezone.utc).isoformat()
         anom_events = anomalies.summary()["events"]
         zone_sum = sensors.summary()
 
+        # An instance lock cannot serialize other connections. Resolve only
+        # the source collision in SQLite, in the same transaction as child rows.
         with self._lock:
-            existing = self._conn.execute(
-                "SELECT run_id, run_label, frames_count FROM runs WHERE source_sha256 = ?",
-                (file_sha,),
-            ).fetchone()
-            if existing is not None:
-                return {
-                    "run_id": int(existing["run_id"]),
-                    "run_label": str(existing["run_label"]),
-                    "source_sha256": file_sha,
-                    "frames_count": int(existing["frames_count"]),
-                    "already_ingested": True,
-                }
             with self._conn:
                 cur = self._conn.execute(
                     """
@@ -293,6 +268,7 @@ class TelemetryStore:
                         frames_count, unique_tracks, edie_flow_vph, edie_speed_kmh, edie_density_vpkm,
                         total_encoded_crops, mean_compute_ms, imm_ade_m, imm_cov90
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(source_sha256) DO NOTHING
                     """,
                     (
                         label, str(src), file_sha, proj_kind, now_utc,
@@ -306,6 +282,11 @@ class TelemetryStore:
                         float(imm_eval["empirical_coverage"]) if "empirical_coverage" in imm_eval else None,
                     ),
                 )
+                if cur.rowcount == 0:
+                    existing = self._existing_run(file_sha)
+                    if existing is None:
+                        raise RuntimeError("Conflicting telemetry run not found")
+                    return existing
                 run_id = int(cur.lastrowid)
                 self._conn.executemany(
                     "INSERT INTO frames (run_id, sequence, frame_index, timestamp_s, track_count, encoded_crops, compute_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",

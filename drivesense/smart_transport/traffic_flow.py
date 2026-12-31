@@ -19,7 +19,7 @@ from typing import Any, Iterable
 
 import numpy as np
 
-from ..core import read_lines
+from ..track_io import read_track_records
 
 
 VEHICLE_CLASS_IDS = frozenset({2, 3, 4, 5})  # car, truck, bus, train in BDD100K TRACK_CLASSES
@@ -381,7 +381,7 @@ def project_tracks_jsonl_to_traffic_state(
     by_seq: dict[str, list[TrajectorySample]] = defaultdict(list)
     seq_times: dict[str, list[float]] = defaultdict(list)
 
-    stream = read_lines(Path(tracks_jsonl).resolve())
+    stream = read_track_records(Path(tracks_jsonl).resolve())
     try:
         header = next(stream, None)
         if not header or header.get("type") != "tracks":
@@ -474,8 +474,9 @@ def analyze_tracks_jsonl_its(
     encoded_crops = 0
     eligible_crops = 0
     track_ms_vals: list[float] = []
+    compute_ms_vals: list[float] = []
 
-    stream = read_lines(Path(tracks_jsonl).resolve())
+    stream = read_track_records(Path(tracks_jsonl).resolve())
     try:
         header = next(stream, None)
         if not header or header.get("type") != "tracks":
@@ -488,6 +489,8 @@ def analyze_tracks_jsonl_its(
             eligible_crops += int(app.get("eligible_crops") or 0)
             if isinstance(row.get("track_ms"), (int, float)):
                 track_ms_vals.append(float(row["track_ms"]))
+            if isinstance(row.get("compute_ms"), (int, float)):
+                compute_ms_vals.append(float(row["compute_ms"]))
             for tr in row.get("tracks") or []:
                 key = (seq, int(tr["track_id"]))
                 cid = int(tr["class_id"])
@@ -519,6 +522,8 @@ def analyze_tracks_jsonl_its(
             "encoded_crops": encoded_crops,
             "eligible_crops": eligible_crops,
             "crop_ratio": encoded_crops / eligible_crops if eligible_crops else 0.0,
+            "mean_compute_ms": float(np.mean(compute_ms_vals)) if compute_ms_vals else None,
+            "p95_compute_ms": float(np.percentile(compute_ms_vals, 95)) if compute_ms_vals else None,
             "mean_track_ms": float(np.mean(track_ms_vals)) if track_ms_vals else None,
             "p95_track_ms": float(np.percentile(track_ms_vals, 95)) if track_ms_vals else None,
         },

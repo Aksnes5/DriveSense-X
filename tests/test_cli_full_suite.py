@@ -236,3 +236,76 @@ def test_cli_forecasting_planning_and_5layer_corridor(tmp_path: Path):
     assert fres["summary"]["fault_sla_passed"] == 7
     assert fres["summary"]["drivesense_mean_survival_pct"] >= 90.0
     assert fres["summary"]["ctmc_mttuf_gain_x"] > 50.0
+
+
+def test_track_adapters_preserve_native_and_legacy_rectangles(tmp_path):
+    import csv
+    import json
+    from drivesense.datasets.adapters import (
+        dsx_jsonl_to_kitti_tracking, dsx_jsonl_to_motchallenge,
+        kitti_tracking_to_dsx_jsonl, motchallenge_to_dsx_jsonl,
+    )
+    from drivesense.track_io import read_track_records
+
+    src = tmp_path / "scene.jsonl"
+    kitti, mot = tmp_path / "kitti.txt", tmp_path / "mot.txt"
+    converted = tmp_path / "converted.jsonl"
+    corners = [600., 405., 643., 500.]
+    extent = [600., 405., 43., 95.]
+    legacy = {"schema_version": "drivesense-tracks-v2", "source_format": "kitti_tracking"}
+    for header, key, box in [({}, "bbox", corners), ({}, "bbox_xywh", extent),
+                             (legacy, "bbox", extent), (dict(legacy, bbox_format="xyxy"), "bbox", corners)]:
+        row = {"frame": {"index": 17}, "tracks": [{"track_id": 2, key: box, "class_id": 2}]}
+        src.write_text(json.dumps({"type": "tracks", **header}) + "\n" + json.dumps(row) + "\n")
+        dsx_jsonl_to_kitti_tracking(src, kitti)
+        dsx_jsonl_to_motchallenge(src, mot)
+        assert list(map(float, kitti.read_text().split()[6:10])) == corners
+        assert list(map(float, next(csv.reader(mot.read_text().splitlines()))[:6])) == [18, 2, *extent]
+        for export, file in [(kitti_tracking_to_dsx_jsonl, kitti), (motchallenge_to_dsx_jsonl, mot)]:
+            export(file, converted)
+            meta, frame = read_track_records(converted)
+            assert meta["bbox_format"] == "xyxy"
+            assert frame["frame"]["index"] == 17
+            assert frame["tracks"][0]["bbox"] == corners
+
+
+def test_cpm_stream_preserves_source_on_failure_and_counts_prefixes(tmp_path):
+    import json
+    import struct
+    import pytest
+    from drivesense.cooperation.v2x_codec import decode_cpm, encode_tracks_jsonl_to_cpm_stream
+
+    src, out = tmp_path / "src.jsonl", tmp_path / "frames.bin"
+    obj = {"track_id": 8, "x_m": 8., "y_m": 2., "embedding": [0., 1.], "cov_xx": .75}
+    valid = '{"type":"tracks"}\n' + json.dumps({"tracks": [obj]}) + "\n"
+    src.write_text(valid)
+    with pytest.raises(ValueError):
+        encode_tracks_jsonl_to_cpm_stream(src, src)
+    assert src.read_text() == valid
+    manifest = encode_tracks_jsonl_to_cpm_stream(src, out, include_reid_int8=True)
+    wire = out.read_bytes()
+    assert manifest["binary_total_bytes"] == len(wire) == struct.unpack("!I", wire[:4])[0] + 4
+    msg = decode_cpm(wire[4:])
+    assert msg.timestamp_ms == 0
+    assert msg.objects[0].cov_xx == .75
+    assert msg.objects[0].embedding[1] == 1.
+    src.write_text(valid + json.dumps({"tracks": [obj] * 256}) + "\n")
+    with pytest.raises(ValueError, match="255"):
+        encode_tracks_jsonl_to_cpm_stream(src, out)
+    assert out.read_bytes() == wire
+
+
+def test_wire_rejects_invalid_values_and_overfull_phase_list():
+    import pytest
+    from drivesense.cooperation.v2x_codec import (
+        CPMMessage, SPaTMessage, SPaTPhaseGroup, encode_cpm, encode_spat, decode_spat,
+    )
+    phase = SPaTPhaseGroup(1, "GREEN", 0., 1.)
+    good = SPaTMessage(1, 1, (phase,) * 255)
+    assert decode_spat(encode_spat(good)) == good
+    with pytest.raises(ValueError):
+        encode_spat(SPaTMessage(1, 1, (phase,) * 256))
+    with pytest.raises(ValueError):
+        encode_spat(SPaTMessage(1, 1, (SPaTPhaseGroup(1, "INVALID", 0., 1.),)))
+    with pytest.raises(ValueError):
+        encode_cpm(CPMMessage(1, 1, float("nan"), 0., 0., ()))

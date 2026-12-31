@@ -20,15 +20,7 @@ from pathlib import Path
 from typing import Any
 import xml.etree.ElementTree as ET
 
-
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    records: list[dict[str, Any]] = []
-    with Path(path).open("r", encoding="utf-8") as fh:
-        for line in fh:
-            text = line.strip()
-            if text:
-                records.append(json.loads(text))
-    return records
+from ..track_io import read_track_records, track_box
 
 
 # Canonical DriveSense-X / BDD100K-aligned class IDs
@@ -54,7 +46,7 @@ DSX_TO_KITTI_CLASS = {
 
 def _iter_dsx_frames(tracks_jsonl: Path) -> list[dict[str, Any]]:
     frames: list[dict[str, Any]] = []
-    for rec in _read_jsonl(tracks_jsonl):
+    for rec in read_track_records(tracks_jsonl):
         if rec.get("type") == "tracks":
             continue
         frames.append(rec)
@@ -67,6 +59,7 @@ def _write_dsx_tracks_jsonl(output_path: Path, frames: list[dict[str, Any]], *, 
         "type": "tracks",
         "schema_version": "drivesense-tracks-v2",
         "source_format": source_format,
+        "bbox_format": "xyxy",
     }
     n_tracks = 0
     with output_path.open("w", encoding="utf-8") as fh:
@@ -108,12 +101,11 @@ def kitti_tracking_to_dsx_jsonl(
         if tid < 0 or cls_name == "DontCare" or cls_name not in KITTI_TO_DSX_CLASS:
             continue
         x1, y1, x2, y2 = float(parts[6]), float(parts[7]), float(parts[8]), float(parts[9])
-        w, h = max(1.0, x2 - x1), max(1.0, y2 - y1)
         conf = float(parts[17]) if len(parts) >= 18 else 1.0
         tr: dict[str, Any] = {
             "track_id": tid,
             "class_id": KITTI_TO_DSX_CLASS[cls_name],
-            "bbox": [round(x1, 2), round(y1, 2), round(w, 2), round(h, 2)],
+            "bbox": [x1, y1, x2, y2],
             "confidence": round(conf, 4),
             "truncated": float(parts[3]),
             "occluded": int(float(parts[4])),
@@ -149,9 +141,7 @@ def dsx_jsonl_to_kitti_tracking(tracks_jsonl: str | Path, output_txt: str | Path
             tid = int(tr["track_id"])
             cid = int(tr.get("class_id", 2))
             cls_name = DSX_TO_KITTI_CLASS.get(cid, "Car")
-            bbox = tr.get("bbox") or tr.get("bbox_xywh") or [0.0, 0.0, 20.0, 20.0]
-            x1, y1, w, h = float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3])
-            x2, y2 = x1 + w, y1 + h
+            x1, y1, x2, y2 = track_box(tr)
             conf = float(tr.get("confidence", 0.9))
             cx = -float(tr["y_m"]) if "y_m" in tr else -1000.0
             cy = 1.65 if "x_m" in tr else -1000.0
@@ -192,7 +182,7 @@ def motchallenge_to_dsx_jsonl(
             by_frame.setdefault(f_idx, []).append({
                 "track_id": tid,
                 "class_id": cid,
-                "bbox": [round(x, 2), round(y, 2), round(w, 2), round(h, 2)],
+                "bbox": [x, y, x + w, y + h],
                 "confidence": round(conf, 4),
             })
 
@@ -213,20 +203,21 @@ def dsx_jsonl_to_motchallenge(tracks_jsonl: str | Path, output_txt: str | Path) 
     out = Path(output_txt).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     rows_written = 0
+    frames = _iter_dsx_frames(src)
     with out.open("w", encoding="utf-8", newline="") as fh:
         writer = csv.writer(fh)
-        for idx, rec in enumerate(_iter_dsx_frames(src)):
+        for idx, rec in enumerate(frames):
             fobj = rec.get("frame") or {}
             f_idx_1 = int(fobj.get("index", rec.get("frame_index", idx))) + 1
             for tr in rec.get("tracks", ()):
-                bbox = tr.get("bbox") or tr.get("bbox_xywh") or [0.0, 0.0, 20.0, 20.0]
+                x1, y1, x2, y2 = track_box(tr)
                 conf = float(tr.get("confidence", 0.9))
                 cid = int(tr.get("class_id", 2))
                 mot_cls = 1 if cid == 0 else (4 if cid == 1 else 3)
                 writer.writerow([
                     f_idx_1, int(tr["track_id"]),
-                    f"{float(bbox[0]):.2f}", f"{float(bbox[1]):.2f}",
-                    f"{float(bbox[2]):.2f}", f"{float(bbox[3]):.2f}",
+                    f"{x1:.2f}", f"{y1:.2f}",
+                    f"{x2-x1:.2f}", f"{y2-y1:.2f}",
                     f"{conf:.4f}", mot_cls, "1.0", "-1",
                 ])
                 rows_written += 1
@@ -297,7 +288,7 @@ def sumo_fcd_xml_to_dsx_jsonl(
                 "vy_mps": round(vy, 3),
                 "speed_mps": round(spd, 3),
                 "confidence": 1.0,
-                "bbox": [600.0, 380.0, 48.0, 36.0],
+                "bbox": [600.0, 380.0, 648.0, 416.0],
             })
         frames.append({
             "frame": {"sequence": seq, "index": f_idx, "time_seconds": round(t_s, 4)},
@@ -331,7 +322,7 @@ def dsx_jsonl_to_sumo_fcd_xml(tracks_jsonl: str | Path, output_xml: str | Path) 
             if "x_m" in tr and "y_m" in tr:
                 xm, ym = float(tr["x_m"]), float(tr["y_m"])
             else:
-                pt = proj.project_bbox_footpoint(tr.get("bbox") or tr.get("bbox_xywh") or [0, 0, 20, 20])
+                pt = proj.project_bbox_footpoint(track_box(tr))
                 if pt is None:
                     continue
                 xm, ym = float(pt[0]), float(pt[1])

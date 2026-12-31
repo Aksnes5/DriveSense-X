@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 
-from ..core import read_lines
+from ..track_io import read_track_records
 from ..forecasting_prob import IMMForecaster, evaluate_probabilistic_forecaster
 from ..smart_transport.safety_surrogates import compute_drac, compute_ttc
 from ..smart_transport.traffic_flow import (
@@ -475,6 +475,51 @@ class TrafficAnomalyMonitor:
         }
 
 
+def _forecast_step(times: np.ndarray, history: int, max_step: float) -> float | None:
+    """Choose cadence from history alone. Only score actuals on that grid."""
+    gaps = np.diff(times)
+    if not np.isfinite(gaps).all() or np.any(gaps <= 1e-4):
+        return None
+    step = float(np.median(gaps[:history - 1]))
+    # Allow rounding in tracks exported with millisecond timestamps.
+    if step > max_step + 1e-9 or not np.allclose(gaps, step, rtol=0.0, atol=1e-3 + 1e-9):
+        return None
+    return step
+
+
+def backtest_trajectories(
+    trajectories: dict, forecast_history: int = 5, forecast_horizon: int = 5,
+) -> dict[str, Any]:
+    """Use the same sample selection for JSONL reports and stored telemetry."""
+    # Backtest 3-mode IMM probabilistic forecaster directly on real tracked trajectories
+    imm = IMMForecaster(meas_noise_std=0.35)
+    fcs, gts = [], []
+    min_len = forecast_history + forecast_horizon
+    for pts in trajectories.values():
+        pts = sorted(pts, key=lambda item: item[0])
+        if len(pts) < min_len:
+            continue
+        # Sample up to 3 windows per track to keep runtime fast even on 20k-frame files
+        starts = len(pts) - min_len + 1
+        for start in np.linspace(0, starts - 1, min(starts, 3), dtype=int):
+            win = pts[start : start + min_len]
+            ts = np.array([p[0] for p in win], dtype=np.float64)
+            dt_med = _forecast_step(ts, forecast_history, 0.6)
+            if dt_med is None:
+                continue
+            xy = np.array([p[1] for p in win], dtype=np.float64)
+            fcs.append(imm.forecast(ts[:forecast_history], xy[:forecast_history], horizon=forecast_horizon, dt_s=dt_med))
+            gts.append(xy[forecast_history:])
+            if len(fcs) >= 200:
+                break
+        if len(fcs) >= 200:
+            break
+
+    return (
+        evaluate_probabilistic_forecaster(fcs, gts, coverage_level=0.90)
+        if fcs else {"samples": 0, "note": "No contiguous tracks long enough for forecasting backtest"}
+    )
+
 def process_tracks_jsonl_full_analytics(
     tracks_jsonl: Path,
     *,
@@ -484,6 +529,10 @@ def process_tracks_jsonl_full_analytics(
     forecast_horizon: int = 5,
 ) -> dict[str, Any]:
     """Run full ITS + IMM forecasting + virtual sensor + anomaly analytics on any ``tracks.jsonl``."""
+    for name, count, minimum in (("forecast_history", forecast_history, 2),
+                                 ("forecast_horizon", forecast_horizon, 1)):
+        if isinstance(count, bool) or not isinstance(count, (int, np.integer)) or count < minimum:
+            raise ValueError(f"{name} must be an integer >= {minimum}")
     path = Path(tracks_jsonl).resolve()
     if projector is not None:
         proj = projector
@@ -503,7 +552,7 @@ def process_tracks_jsonl_full_analytics(
     anomalies = TrafficAnomalyMonitor()
     trajectories: dict[tuple[str, int], list[tuple[float, tuple[float, float]]]] = defaultdict(list)
 
-    stream = read_lines(path)
+    stream = read_track_records(path)
     try:
         header = next(stream, None)
         if not header or header.get("type") != "tracks":
@@ -520,7 +569,10 @@ def process_tracks_jsonl_full_analytics(
             current_seq = seq
             objs = []
             for tr in row.get("tracks") or []:
-                pt = proj.project_bbox_footpoint(tr["bbox"])
+                if "x_m" in tr and "y_m" in tr:
+                    pt = (float(tr["x_m"]), float(tr["y_m"]))
+                else:
+                    pt = proj.project_bbox_footpoint(tr["bbox"])
                 if pt is None:
                     continue
                 tid = int(tr["track_id"])
@@ -535,35 +587,7 @@ def process_tracks_jsonl_full_analytics(
     finally:
         stream.close()
 
-    # Backtest 3-mode IMM probabilistic forecaster directly on real tracked trajectories
-    imm = IMMForecaster(meas_noise_std=0.35)
-    fcs, gts = [], []
-    min_len = forecast_history + forecast_horizon
-    for pts in trajectories.values():
-        pts.sort(key=lambda item: item[0])
-        if len(pts) < min_len:
-            continue
-        # Sample up to 3 windows per track to keep runtime fast even on 20k-frame files
-        stride = max(1, (len(pts) - min_len) // 3)
-        for start in range(0, len(pts) - min_len + 1, stride):
-            win = pts[start : start + min_len]
-            ts = np.array([p[0] for p in win], dtype=np.float64)
-            dts = np.diff(ts)
-            if np.any(dts <= 1e-4) or np.max(dts) > 0.6:
-                continue
-            dt_med = float(np.median(dts))
-            xy = np.array([p[1] for p in win], dtype=np.float64)
-            fcs.append(imm.forecast(ts[:forecast_history], xy[:forecast_history], horizon=forecast_horizon, dt_s=dt_med))
-            gts.append(xy[forecast_history:])
-            if len(fcs) >= 200:
-                break
-        if len(fcs) >= 200:
-            break
-
-    forecast_eval = (
-        evaluate_probabilistic_forecaster(fcs, gts, coverage_level=0.90)
-        if fcs else {"samples": 0, "note": "No contiguous tracks long enough for forecasting backtest"}
-    )
+    forecast_eval = backtest_trajectories(trajectories, forecast_history, forecast_horizon)
 
     return {
         "protocol": "drivesense-road-intelligence-v1",

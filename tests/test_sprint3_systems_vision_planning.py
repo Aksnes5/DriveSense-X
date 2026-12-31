@@ -20,6 +20,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from drivesense.tracking.tracker_ablation_bench import _evaluate_tracks_clear_and_idf1
+from drivesense.tracking.types import Track
 from drivesense.analytics.mot_metrics_verifier import (
     evaluate_clear_mot,
     evaluate_hota_exact,
@@ -538,3 +540,87 @@ def test_fault_injection_resilience_ctmc_and_compound_missions() -> None:
 
 
 
+
+
+def _mot_box(x):
+    return (x, 0., x + 10., 10.)
+
+
+def _mot_score(gt, pred, pred_class=2):
+    gt_frames = [[dict(gt_id=i, bbox=b, class_id=2) for i, b in f] for f in gt]
+    tracks = [[Track(i, b, .9, pred_class) for i, b in f] for f in pred]
+    return _evaluate_tracks_clear_and_idf1(gt_frames, tracks, iou_thresh=.5)
+
+
+def test_crossing_identity_candidates_are_not_frame_winners():
+    # Both predictions overlap both targets at IoU >= .5. The nearest
+    # box changes, but the prior association remains geometrically valid.
+    gt = [[(1, _mot_box(0)), (2, _mot_box(2))]] * 2
+    pred = [[(3, _mot_box(0)), (4, _mot_box(2))], [(3, _mot_box(2)), (4, _mot_box(0))]]
+    result = _mot_score(gt, pred)
+    assert result["idf1"] == evaluate_identity_idf1(gt, pred)["IDF1"] == 1.
+    assert result["idsw"] == evaluate_clear_mot(gt, pred)["IDSW"] == 0
+    assert _mot_score(gt, pred, pred_class=1)["idf1"] == 0.
+    # HOTA's sequence alignment is tied. IoU gives two perfect box
+    # matches each frame, and each ID pair overlaps for one of three
+    # observations in its union, giving AssA = 1/3.
+    hota = evaluate_hota_exact(gt, pred)
+    assert hota["hota_alpha_curve"] == [round(math.sqrt(1 / 3), 4)] * 19
+    assert hota["LocA"] == hota["DetA"] == 1.
+
+
+def test_fragment_and_switch_can_coincide():
+    gt = [[(1, _mot_box(0)), (2, _mot_box(20))]] * 3
+    pred = [[(3, _mot_box(0)), (4, _mot_box(20))], [(4, _mot_box(20))], [(5, _mot_box(0)), (4, _mot_box(20))]]
+    row = _mot_score(gt, pred)
+    assert row["frag"] == row["idsw"] == 1
+    assert row["fn"] == 1 and row["fp"] == 0
+
+
+@pytest.mark.parametrize("evaluate", [evaluate_clear_mot, evaluate_hota_exact, evaluate_identity_idf1, _mot_score])
+def test_invalid_sequence_never_silently_shortens_or_double_counts(evaluate):
+    track = [(1, _mot_box(0))]
+    with pytest.raises(ValueError):
+        evaluate([track, track], [track])
+    with pytest.raises(ValueError):
+        evaluate([track], [track + track])
+    with pytest.raises(ValueError):
+        evaluate([[(1, (0, 0, 0, 5))]], [track])
+
+
+@pytest.mark.parametrize("evaluate", [evaluate_clear_mot, evaluate_identity_idf1])
+@pytest.mark.parametrize("bad", [-1., 0., np.nan, 1.1])
+def test_invalid_threshold(evaluate, bad):
+    with pytest.raises(ValueError):
+        evaluate([], [], iou_threshold=bad)
+
+
+def test_hota_custom_grid_and_unmatched_convention():
+    gt = [[(9, _mot_box(0))]]
+    for bad in ([], [np.nan], [-1.], [[.1]], [1.01]):
+        with pytest.raises(ValueError):
+            evaluate_hota_exact(gt, gt, alphas=bad)
+    report = evaluate_hota_exact(gt, [[]], alphas=[.125, .5])
+    assert report["alphas"] == [.125, .5]
+    assert report["LocA"] == 1. and report["HOTA"] == 0.
+    subset = evaluate_hota_exact(gt, [[(10, _mot_box(4))]], alphas=[.1, .2])
+    assert subset["HOTA"] == 1. and subset["HOTA_at_50"] == 0.
+    assert evaluate_clear_mot([[]], [[]])["MOTA"] == 0.
+
+
+def test_historical_mot_reference_reads_archived_trackeval(tmp_path):
+    import json
+    from drivesense.analytics.mot_metrics_verifier import _historical_reference
+
+    assert _historical_reference(tmp_path) is None
+    root = Path(__file__).resolve().parents[1]
+    report = run_mot_metrics_verifier_benchmark()["real_bdd100k_triangulation"]
+    for group in ("HUMAN", "VEHICLE"):
+        row = report[f"{group.lower()}_heuristic_full"]
+        assert row["sequences"] == 100
+        summary = json.loads((root / row["source"]).read_text())["summary"]
+        for metric in ("HOTA", "DetA", "AssA", "IDF1"):
+            assert row[metric] == round(summary[f"{metric}_{group}"], 4)
+        assert row["HOTA"] != row["sqrt_DetA_AssA"]
+    with pytest.raises(ValueError):
+        run_mot_metrics_verifier_benchmark(num_frames=0)

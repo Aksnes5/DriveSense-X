@@ -23,7 +23,7 @@ def _project_3d_box_to_2d(
     center_xyz: tuple[float, float, float],
     dims_lwh: tuple[float, float, float],
 ) -> tuple[list[float], list[float], float] | None:
-    """Project an axis-aligned 3D vehicle/VRU box into camera pixels -> ``(bbox_xywh, foot_uv, depth)``."""
+    """Project an axis-aligned 3D vehicle/VRU box into camera pixels -> ``(bbox_xyxy, foot_uv, depth)``."""
     cx, cy, cz = center_xyz
     hl, hw, h = dims_lwh[0] * 0.5, dims_lwh[1] * 0.5, dims_lwh[2]
     corners = [
@@ -49,7 +49,7 @@ def _project_3d_box_to_2d(
     if w < 6.0 or bh < 8.0:
         return None
     foot_uv, foot_d = cam.project(np.array([cx, cy, cz], dtype=np.float64))
-    return [round(x1c, 2), round(y1c, 2), round(w, 2), round(bh, 2)], [round(float(foot_uv[0]), 2), round(float(foot_uv[1]), 2)], float(foot_d)
+    return [round(x1c, 2), round(y1c, 2), round(x2c, 2), round(y2c, 2)], [round(float(foot_uv[0]), 2), round(float(foot_uv[1]), 2)], float(foot_d)
 
 
 def generate_multicamera_3d_benchmark_dataset(
@@ -88,7 +88,7 @@ def generate_multicamera_3d_benchmark_dataset(
     n_total_obs = 0
 
     with ego_jsonl.open("w", encoding="utf-8") as fh:
-        fh.write(json.dumps({"type": "tracks", "schema_version": "drivesense-tracks-v2", "source_format": "synthetic_multicam_3d"}) + "\n")
+        fh.write(json.dumps({"type": "tracks", "schema_version": "drivesense-tracks-v2", "source_format": "synthetic_multicam_3d", "bbox_format": "xyxy"}) + "\n")
         for f in range(n_frames):
             t_s = round(f * dt_s, 3)
             ego_tracks = []

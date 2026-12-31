@@ -210,3 +210,52 @@ def test_tracklet_graph_stitcher_merges_occluded_fragments_and_cli(tmp_path: Pat
 
     res_e = run(cli.parse_args(["optimize-edge", "--hardware", "jetson_agx_orin", "--target-fps", "30"]))
     assert res_e["recommended_config"]["hardware"] == "jetson_agx_orin"
+
+
+def test_metric_tracks_match_direct_analytics_and_store(tmp_path):
+    from drivesense.analytics import process_tracks_jsonl_full_analytics
+
+    path = tmp_path / "metric.jsonl"
+    rows = [{"type": "tracks", "version": 1}]
+    for i in range(16):
+        rows.append({
+            "frame": {"index": i, "time_seconds": i / 5, "sequence": "one"},
+            "tracks": [{"track_id": 1, "class_id": 2, "x_m": 10 + i, "y_m": 1.0}],
+            "compute_ms": 10 + i,
+        })
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    direct = process_tracks_jsonl_full_analytics(path)
+    imm = direct["imm_forecasting_backtest"]
+    assert imm["samples"] == 3
+    with TelemetryStore(tmp_path / "runs.db") as store:
+        store.ingest_tracks_jsonl(path)
+        row, = store.list_runs()
+        assert row["imm_ade_m"] == imm["ADE_m"]
+        assert row["imm_cov90"] == imm["empirical_coverage"]
+        assert row["mean_compute_ms"] == 17.5
+
+
+def test_two_independent_connections_ingest_the_same_file_atomically(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    source = tmp_path / "one.jsonl"
+    source.write_text('{"type":"tracks"}\n{"frame":{"index":0,"time_seconds":0},"tracks":[]}\n')
+    db = tmp_path / "shared.db"
+    at_insert = Barrier(2, timeout=5)
+
+    def synchronize(sql):
+        if sql.strip().startswith("INSERT INTO runs"):
+            at_insert.wait()
+
+    with TelemetryStore(db) as left, TelemetryStore(db) as right:
+        # Both clients finish their preliminary reads before either inserts.
+        for store in (left, right):
+            store._conn.set_trace_callback(synchronize)
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda s: s.ingest_tracks_jsonl(source), (left, right)))
+        assert not at_insert.broken
+        assert sorted(r["already_ingested"] for r in results) == [False, True]
+        assert results[0]["run_id"] == results[1]["run_id"]
+        assert len(left.list_runs()) == 1
+        assert right._conn.execute("SELECT count(*) FROM frames").fetchone()[0] == 1

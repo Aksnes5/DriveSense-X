@@ -287,3 +287,142 @@ def test_latex_table_exporter_cli_from_verified_report(tmp_path: Path):
         assert "\\begin{table}" in txt and "\\toprule" in txt and "\\bottomrule" in txt and "\\end{table}" in txt
 
 
+
+
+@pytest.mark.parametrize("constant", [1, 4, 10, 32])
+def test_rls_plateau_then_switch_keeps_positive_covariance(constant):
+    ctrl = AdaptiveDeadlineController()
+    caps = []
+    for n in [constant] * 300 + [0, 3, 10, 2, 1] * 20:
+        caps.append(ctrl.recommend_crop_cap())
+        ctrl.observe(executed_crops=n, total_frame_ms=10.0 + n * 3.0)
+        np.testing.assert_allclose(ctrl.p_mat, ctrl.p_mat.T)
+        assert np.linalg.eigvalsh(ctrl.p_mat).min() > 0.0
+        assert np.all(np.diag(ctrl.p_mat) <= [60.00001, 12.00001])
+    assert ctrl.summary()["mean_cap_oscillation"] == pytest.approx(np.abs(np.diff(caps)).mean())
+    np.testing.assert_allclose(ctrl.theta, [10.0, 3.0], atol=0.05)
+    ctrl.reset()
+    assert ctrl.summary()["mean_cap_oscillation"] == 0.0
+
+
+@pytest.mark.parametrize("cfg", [
+    {"ema_alpha": 0}, {"ema_alpha": 1.01}, {"kp_ms": -1.0}, {"ki_ms": float("inf")},
+    {"base_margin_ms": float("nan")}, {"init_fixed_ms": float("nan")},
+    {"init_per_crop_ms": float("inf")}, {"min_crops": True}, {"max_crops": 4.5},
+])
+def test_controller_rejects_invalid_settings(cfg):
+    with pytest.raises(ValueError):
+        DeadlineControllerConfig(**cfg)
+
+
+def test_bad_controller_samples_leave_state_unchanged():
+    ctrl = AdaptiveDeadlineController()
+    ctrl.recommend_crop_cap()
+    before = ctrl.summary()
+    for bad in [-1.0, float("nan"), float("inf")]:
+        with pytest.raises(ValueError):
+            ctrl.recommend_crop_cap(remaining_budget_ms=bad)
+        with pytest.raises(ValueError):
+            ctrl.observe(executed_crops=4, total_frame_ms=25.0, detect_ms=bad)
+    for n in [-1, 1.5, True]:
+        with pytest.raises(ValueError):
+            ctrl.observe(executed_crops=n, total_frame_ms=25.0)
+    assert ctrl.summary() == before
+
+
+def test_controller_benchmark_invalid_runs_and_single_seed_uncertainty():
+    for kwargs in [{"seeds": ()}, {"seeds": (1, 1)}, {"n_frames": 0},
+                   {"hardware_fixed_ms": float("nan")}, {"hardware_per_crop_ms": -1.0}]:
+        with pytest.raises(ValueError):
+            benchmark_deadline_controllers_multiseed(**kwargs)
+    result = benchmark_deadline_controllers_multiseed(seeds=(1,))
+    assert result["summary"]["ew_rls_pi_controller"]["miss_rate_ci95"] is None
+
+
+@pytest.mark.parametrize("args", [{"n_frames": 0}, {"n_frames": 2.5}, {"fps": 0},
+                                  {"fps": float("nan")}, {"fps": float("inf")}])
+def test_corridor_requires_finite_sampling(args):
+    from drivesense.analytics.comparison import generate_corridor_camera_benchmark
+    with pytest.raises(ValueError):
+        generate_corridor_camera_benchmark(**args)
+
+
+def test_corridor_uses_one_clock_and_exports_controller_measurements(monkeypatch, tmp_path):
+    import drivesense.analytics.comparison as comparison
+
+    end_times, observed = [], []
+    edie, observe = comparison.edie_traffic_state, AdaptiveDeadlineController.observe
+
+    def record_window(*args, **kwargs):
+        end_times.append(kwargs["t_max_s"])
+        return edie(*args, **kwargs)
+
+    def record_latency(self, **kwargs):
+        observed.append(kwargs["total_frame_ms"])
+        return observe(self, **kwargs)
+
+    monkeypatch.setattr(comparison, "edie_traffic_state", record_window)
+    monkeypatch.setattr(AdaptiveDeadlineController, "observe", record_latency)
+    path = tmp_path / "tracks.jsonl"
+    result = run_multi_tracker_corridor_comparison(n_frames=50, fps=12.0, export_tracks_jsonl=path)
+    rows = [json.loads(line) for line in path.read_text().splitlines()[1:]]
+    assert end_times == pytest.approx([50 / 12] * 6)
+    assert [r["frame"]["time_seconds"] for r in rows] == pytest.approx(np.arange(50) / 12)
+    assert [r["compute_ms"] for r in rows] == observed
+    assert all(r["timing_source"] == "simulated" for r in rows)
+    for row in rows:
+        work = row["appearance_work"]
+        assert work["eligible_crops"] == work["high_detections"]
+        assert 0 <= work["encoded_crops"] <= min(work["eligible_crops"], row["feature_budget"])
+    assert any(r["appearance_work"]["low_detections"] > 0 for r in rows)
+    controller = next(r["deadline_controller"] for r in result["trackers"] if r["deadline_controller"])
+    assert controller["missed_frames"] == sum(r["compute_ms"] > 33.3 for r in rows)
+    profile = process_tracks_jsonl_full_analytics(path)["traffic_and_compute"]["compute_profile"]
+    assert profile["mean_compute_ms"] == pytest.approx(np.mean(observed))
+    assert profile["p95_compute_ms"] == pytest.approx(np.percentile(observed, 95))
+    assert profile["mean_track_ms"] is None
+
+
+def test_forecast_clock_cannot_follow_future_gaps():
+    from drivesense.analytics.road_intelligence import _forecast_step
+
+    ts = np.arange(10) / 12
+    assert _forecast_step(ts, 5, 0.5) == pytest.approx(1 / 12)
+    assert _forecast_step(np.round(ts, 3), 5, 0.5) == pytest.approx(0.083)
+    ts[5:] += 1 / 12
+    assert _forecast_step(ts, 5, 0.5) is None
+    ts[5:] = ts[4] + np.arange(1, 6) / 6
+    assert _forecast_step(ts, 5, 0.5) is None
+
+
+def test_simulated_crops_are_independent_of_batch_order_and_mask():
+    from drivesense.tracking.synthetic_appearance import SyntheticEncoder, appearance_bank
+
+    boxes = [(0, 0, 10, 10), (1, 0, 11, 10), (2, 0, 12, 10)]
+    dets = [Detection(bbox=b, confidence=.8, class_id=2) for b in boxes]
+    enc = SyntheticEncoder(16)
+    enc.bank = appearance_bank(dets, [1, None, 2], {1: np.eye(16)[0], 2: np.eye(16)[1]},
+                               seed=12, frame_index=7, dim=16, noise_std=0.0)
+    full = enc(None, boxes)
+    np.testing.assert_array_equal(enc(None, np.float32(boxes[::-2])), full[::-2])
+    np.testing.assert_array_equal(enc(None, [boxes[1]])[0], full[1])
+    np.testing.assert_array_equal(full[[0, 2]], np.eye(16)[:2])
+    assert max(abs(full[1, :2])) < .9
+    assert enc.crops == 6
+
+
+def test_recovery_reweights_only_competing_appearances():
+    from drivesense.tracking.association import feature_vector, fusion_cost
+    from drivesense.tracking.memory import AppearanceEvidence
+
+    evidence = AppearanceEvidence(.9, .9, .85, "memory")
+    args = dict(iou=.45, distance_squared=2., gate_threshold=13.28, uncertainty=.2,
+                confidence=.85, age=4., feature_quality=.9, evidence=evidence, ambiguity=.1)
+    visible = feature_vector(**args, lost_duration=0.)
+    lost = feature_vector(**args, lost_duration=.6)
+    # One candidate for a stale and an active track should not favor the stale one.
+    baseline = fusion_cost(visible, evidence, "heuristic")
+    assert fusion_cost(lost, evidence, "heuristic") == baseline
+    assert fusion_cost(lost, evidence, "heuristic", recovery_choice=True) < baseline
+    for mode in ("fixed", "iou"):
+        assert fusion_cost(lost, evidence, mode, recovery_choice=True) == fusion_cost(visible, evidence, mode)
