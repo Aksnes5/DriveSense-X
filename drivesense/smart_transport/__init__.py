@@ -5,12 +5,26 @@ from .arterial_network import (
     benchmark_arterial_coordination,
     simulate_arterial_coordination,
 )
+from .cooperative_flow import (
+    CooperativeFlowTracker,
+    Observation,
+)
+from .cooperative_signal import (
+    IntersectionSensor,
+    QueueChannel,
+    benchmark_cooperative_queue_sensing,
+)
 from .multilane_microsim import (
     IDMParams,
     benchmark_cacc_string_stability,
     benchmark_multilane_mobil_bottleneck,
     idm_accel,
 )
+from .passage import (
+    PassageMemory,
+    PassageSettings,
+)
+from .queue_audit import audit_queues
 from .safety_surrogates import (
     ConflictEvent,
     braking_stopping_distance,
@@ -53,17 +67,25 @@ __all__ = [
     "BirdEyeProjector",
     "ChannelProfile",
     "ConflictEvent",
+    "CooperativeFlowTracker",
     "CorridorSceneConfig",
     "EdieState",
     "FundamentalDiagramFit",
     "IDMParams",
     "IntersectionConfig",
+    "IntersectionSensor",
+    "Observation",
+    "PassageMemory",
+    "PassageSettings",
+    "QueueChannel",
     "SignalControlMetrics",
     "TrajectorySample",
     "V2IPolicyResult",
     "analyze_tracks_jsonl_its",
+    "audit_queues",
     "benchmark_arterial_coordination",
     "benchmark_cacc_string_stability",
+    "benchmark_cooperative_queue_sensing",
     "benchmark_multilane_mobil_bottleneck",
     "benchmark_signal_control_suite",
     "braking_stopping_distance",

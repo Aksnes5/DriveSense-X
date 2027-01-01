@@ -97,6 +97,7 @@ from ..smart_transport import (
     CorridorSceneConfig,
     analyze_tracks_jsonl_its,
     benchmark_arterial_coordination,
+    benchmark_cooperative_queue_sensing,
     benchmark_signal_control_suite,
     evaluate_v2i_policy,
     simulate_signalized_corridor,
@@ -170,6 +171,7 @@ CORE_API_ROUTES: dict[str, str] = {
     "/api/spline_qp": "Apollo-style Piecewise-Jerk Corridor QP (Cholesky-ADMM) & analytical Kamm friction-circle velocity profiler",
     "/api/cbf_glosa": "Safety-shielded eco-approach planning benchmark",
     "/api/signal_control": "Perception-driven adaptive signal control (Max-Pressure + VRU protection)",
+    "/api/cooperative_passage_signal": "ID-free cooperative queue sensing (ego/stacked/fused/cost/exact) + FIFO audit & 512-seed local passage reference",
     "/api/arterial": "Multi-intersection arterial green-wave coordination",
     "/api/ad_corridor_e2e": "End-to-end 5-layer AD + Cooperative Corridor episode & 3-stack ablation",
     "/api/fault_resilience": "End-to-end 7-fault AD dependability probe, compound-fault Monte Carlo & CTMC reliability benchmark",
@@ -969,6 +971,21 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             if path == "/api/arterial":
                 seed = int(qs.get("seed", ["19"])[0])
                 self._send_json(benchmark_arterial_coordination(seeds=(seed, seed + 12, seed + 28)))
+                return
+
+            if path == "/api/cooperative_passage_signal":
+                seed = int(qs.get("seed", ["107"])[0])
+                delay_ms = max(0.0, min(2000.0, float(qs.get("delay_ms", ["500"])[0])))
+                loss_rate = max(0.0, min(1.0, float(qs.get("loss", ["0.10"])[0])))
+                visible_slots = max(0, min(12, int(qs.get("visible", ["4"])[0])))
+                self._send_json(
+                    benchmark_cooperative_queue_sensing(
+                        seed=seed,
+                        delay_ms=delay_ms,
+                        loss_rate=loss_rate,
+                        visible_slots=visible_slots,
+                    )
+                )
                 return
 
             if path == "/api/ad_corridor_e2e":

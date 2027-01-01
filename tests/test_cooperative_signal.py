@@ -80,3 +80,35 @@ def test_lost_service_margin_and_max_green():
     assert phases(True, (2, 6)) == ["NS"]*15 + ["YELLOW"]*3 + ["ALL_RED", "EW"]
     assert phases(True, (2, 7))[10] == "YELLOW"
     assert phases(True, (0, 2))[10] == "YELLOW"
+
+
+def test_cooperative_queue_sensing_benchmark_helper_and_exports():
+    from drivesense.smart_transport import (
+        CooperativeFlowTracker,
+        IntersectionSensor as ExportedSensor,
+        Observation,
+        PassageMemory,
+        PassageSettings,
+        QueueChannel as ExportedChannel,
+        audit_queues,
+        benchmark_cooperative_queue_sensing,
+    )
+
+    assert ExportedSensor is IntersectionSensor
+    assert ExportedChannel is QueueChannel
+    assert CooperativeFlowTracker and Observation and PassageMemory and PassageSettings and audit_queues
+
+    nom = benchmark_cooperative_queue_sensing(seed=107, delay_ms=500.0, loss_rate=0.10)
+    assert nom["protocol"] == "drivesense-cooperative-queue-passage-v1"
+    assert nom["summary"]["all_arms_cleared"] is True
+    assert nom["summary"]["expired_fallback_active"] is False
+    assert nom["summary"]["fused_queue_mae_veh"] < nom["summary"]["stacked_queue_mae_veh"]
+    assert nom["summary"]["mae_reduction_vs_stacked_pct"] > 50.0
+    assert nom["summary"]["fused_merged_pairs"] > 0
+
+    stale = benchmark_cooperative_queue_sensing(seed=107, delay_ms=1000.0, loss_rate=0.10)
+    assert stale["summary"]["expired_fallback_active"] is True
+    assert stale["summary"]["fused_expired_batches"] > 0
+    assert stale["summary"]["fused_minus_ego_delay_s"] == 0.0
+    assert stale["arms"]["fused"]["queue_mae_veh"] == stale["arms"]["ego"]["queue_mae_veh"]
+

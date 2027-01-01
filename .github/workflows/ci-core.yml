@@ -31,7 +31,7 @@ jobs:
       - name: Run 8-gate release verifier (AST, imports, UI parity, HTTP, artifacts, dossier)
         run: python scripts/verify_core_release.py
 
-      - name: Run core AD, vertical-depth, concurrency, CLI & workbench tests
+      - name: Run core AD, vertical-depth, concurrency, cooperative, passage, V4, CLI & workbench tests
         run: |
           python -m pytest -q \
             tests/test_ad_its_core_pipeline.py \
@@ -47,4 +47,26 @@ jobs:
             tests/test_smart_transport.py \
             tests/test_storage_edge_stream_stitch.py \
             tests/test_forecasting_prob.py \
-            tests/test_v2_1_calibration.py
+            tests/test_v2_1_calibration.py \
+            tests/test_tracking.py \
+            tests/test_arterial_conservation.py \
+            tests/test_bdd_audit_boundaries.py \
+            tests/test_cooperative_flow.py \
+            tests/test_cooperative_signal.py \
+            tests/test_fixed_timing_control.py \
+            tests/test_microsim_boundaries.py \
+            tests/test_mot_comparison.py \
+            tests/test_passage.py \
+            tests/test_passage_endurance.py \
+            tests/test_passage_reliability.py \
+            tests/test_passage_report.py \
+            tests/test_passage_sensitivity.py \
+            tests/test_queue_audit.py \
+            tests/test_rebuild_passage_lab.py \
+            tests/test_replay_passage.py \
+            tests/test_sensor_fusion_boundaries.py \
+            tests/test_signal_boundaries.py \
+            tests/test_signal_evidence.py \
+            tests/test_sumo_signal_check.py \
+            tests/test_v2i_causality.py \
+            tests/test_v4_48h_gpu_campaign.py

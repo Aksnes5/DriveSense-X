@@ -316,10 +316,17 @@ def export_offline_html_dossier(
         cm_cv = ctra["methods"]["linear_cv_kf_lidar_only"]
         csum = ctra.get("summary") or {}
         ukf_s = f"; 11-Sigma UKF = {cm_u.get('pos_rmse_m', 0):.3f} m ({cm_u.get('mean_step_us', 0):.0f} &mu;s)" if cm_u else ""
+        inlier_nis = cm_o.get("lidar_inlier_nis_within_95_pct")
+        all_nis = cm_o.get("lidar_nis_within_95_pct", 0.0)
+        nis_html = (
+            f"95% NIS = <span class='ok'>{inlier_nis:.1f}%</span> clean ({all_nis:.1f}% all)"
+            if inlier_nis is not None
+            else f"95% NIS = <span class='ok'>{all_nis:.1f}%</span>"
+        )
         vertical_rows.append(
             f"<tr><td><strong>Nonlinear 5-State CTRA EKF &amp; UKF + Polar Doppler Radar</strong></td>"
             f"<td>Pos RMSE = <span class='ok'>{cm_o.get('pos_rmse_m', 0):.3f} m</span> (-{csum.get('pos_rmse_reduction_vs_cv_kf_pct', 0):.1f}% vs {cm_cv.get('pos_rmse_m', 0):.3f} m CV KF)</td>"
-            f"<td><span class='ok'>{cm_o.get('outlier_recall_pct', 0):.0f}%</span> multipath outlier rej.; 95% NIS = <span class='ok'>{cm_o.get('lidar_nis_within_95_pct', 0):.1f}%</span>; {cm_o.get('mean_step_us', 0):.0f} &mu;s/step{ukf_s}</td></tr>"
+            f"<td><span class='ok'>{cm_o.get('outlier_recall_pct', 0):.0f}%</span> multipath outlier rej.; {nis_html}; {cm_o.get('mean_step_us', 0):.0f} &mu;s/step{ukf_s}</td></tr>"
         )
     ipm = report.get("ipm_lane_perception") or {}
     if ipm and (ipm.get("methods") or {}).get("ransac_quadratic_ipm_ours"):

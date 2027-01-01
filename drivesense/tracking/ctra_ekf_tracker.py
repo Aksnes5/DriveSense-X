@@ -640,6 +640,7 @@ def run_ctra_ekf_sensor_fusion_benchmark(
             "yaw_rmse_reduction_vs_cv_kf_pct": round((1.0 - m_gated["yaw_rmse_deg"] / max(1e-6, m_cv["yaw_rmse_deg"])) * 100.0, 1),
             "outlier_rejection_recall_pct": m_gated["outlier_recall_pct"],
             "lidar_nis_within_95_pct": m_gated["lidar_nis_within_95_pct"],
+            "lidar_inlier_nis_within_95_pct": m_gated["lidar_inlier_nis_within_95_pct"],
             "mean_step_us": m_gated["mean_step_us"],
             "ukf_pos_rmse_m": m_ukf["pos_rmse_m"],
             "ukf_mean_step_us": m_ukf["mean_step_us"],

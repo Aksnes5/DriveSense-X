@@ -1150,19 +1150,39 @@ def _plot_fig18_ctra_ekf_sensor_fusion(report: dict[str, Any], fig_dir: Path) ->
     _style_ax(ax)
     nis_l = np.asarray(ser.get("gated_lidar_nis") or [], dtype=np.float64)
     nis_r = np.asarray(ser.get("gated_radar_nis") or [], dtype=np.float64)
+    ekf_m = cm.get("ctra_ekf_chi2_gated_ours") or {}
+    inlier_pct = ekf_m.get("lidar_inlier_nis_within_95_pct")
+    all_pct = ekf_m.get("lidar_nis_within_95_pct", 0.0)
+    nis_lbl = (
+        f"2-DoF LiDAR NIS ({inlier_pct:.1f}% clean / {all_pct:.1f}% all <= 5.99)"
+        if inlier_pct is not None
+        else f"2-DoF LiDAR NIS ({all_pct:.1f}% <= 5.99)"
+    )
     if len(nis_l):
-        ax.plot(np.arange(len(nis_l)), nis_l, "-", color="#0284C7", linewidth=1.5, alpha=0.9,
-                label=f"2-DoF LiDAR NIS ({cm['ctra_ekf_chi2_gated_ours']['lidar_nis_within_95_pct']:.1f}% <= 5.99)")
+        idx_l = np.arange(len(nis_l))
+        ax.plot(idx_l, np.minimum(nis_l, 13.8), "-", color="#0284C7", linewidth=1.4, alpha=0.9, label=nis_lbl)
+        rej_mask = nis_l > 9.210
+        if np.any(rej_mask):
+            ax.scatter(
+                idx_l[rej_mask],
+                np.full(int(np.sum(rej_mask)), 13.6),
+                marker="v",
+                s=22,
+                color="#DC2626",
+                zorder=5,
+                label=f"LiDAR Chi2-Gated (n={int(np.sum(rej_mask))}, clipped)",
+            )
     if len(nis_r):
-        ax.plot(np.linspace(0, max(1, len(nis_l) - 1), len(nis_r)), nis_r, "o-", color="#0D9488",
-                linewidth=1.2, markersize=3.2, alpha=0.85, label="3-DoF Polar Radar NIS (<= 7.82)")
-    ax.axhline(5.991, color="#DC2626", linestyle="--", linewidth=1.4, label="95% Chi2(2) Bound = 5.991")
-    ax.axhline(7.815, color="#7C3AED", linestyle=":", linewidth=1.4, label="95% Chi2(3) Bound = 7.815")
-    ax.set_ylim(0, 14.8)
-    ax.set_xlabel("Accepted Asynchronous Sensor Update Index", fontsize=9.2)
+        ax.plot(np.linspace(0, max(1, len(nis_l) - 1), len(nis_r)), np.minimum(nis_r, 13.8), "o-", color="#0D9488",
+                linewidth=1.1, markersize=2.8, alpha=0.85, label="3-DoF Polar Radar NIS (<= 7.82)")
+    ax.axhline(5.991, color="#DC2626", linestyle="--", linewidth=1.3, label="95% Chi2(2) = 5.991")
+    ax.axhline(7.815, color="#7C3AED", linestyle=":", linewidth=1.3, label="95% Chi2(3) = 7.815")
+    ax.set_ylim(0, 20.5)
+    ax.set_yticks([0, 2, 4, 6, 8, 10, 12, 14])
+    ax.set_xlabel("Asynchronous Sensor Update Index (All Packets)", fontsize=9.2)
     ax.set_ylabel("Normalized Innovation Squared (NIS)", fontsize=9.2)
-    ax.set_title("(b) Joseph-Form EKF NIS Statistical Consistency", fontsize=9.8, fontweight="bold", pad=8)
-    ax.legend(frameon=True, fontsize=7.3, loc="upper right")
+    ax.set_title("(b) Joseph-Form EKF NIS (Clean Inliers vs Gated Outliers)", fontsize=9.4, fontweight="bold", pad=8)
+    ax.legend(frameon=True, framealpha=0.95, fontsize=6.7, loc="upper right", ncol=1)
 
     # (c) Quantitative Multi-Sensor Fusion Accuracy Comparison (Linear CV KF vs Ungated EKF vs EKF+Chi2 vs UKF+Chi2)
     ax = axes[2]
@@ -1868,12 +1888,12 @@ def _plot_fig25_mot_metrics_sensitivity_and_bdd(report: dict[str, Any], fig_dir:
     _style_ax(ax)
     alphas = sc["perfect_oracle"]["alphas"]
     styles = [
-        ("perfect_oracle", "Perfect Oracle (1.000)", "#0F172A", ":", 1.8),
-        ("single_mid_id_swap", "1x Mid ID Swap (HOTA 0.884)", "#2563EB", "-", 2.2),
-        ("fp_ghosts_25pct", "25% FP Ghosts (HOTA 0.866)", "#7C3AED", "--", 2.0),
-        ("fn_dropout_25pct", "25% FN Dropout (HOTA 0.724)", "#D97706", "-.", 2.0),
-        ("box_loc_jitter", "Box Loc. Jitter (MOTA=1.0, HOTA=0.582!)", "#DC2626", "-", 2.5),
-        ("frequent_fragmentation", "Freq. Frag. (DetA=1.0, HOTA=0.354)", "#0D9488", "-", 2.2),
+        ("perfect_oracle", f"Perfect Oracle ({sc['perfect_oracle']['HOTA']:.3f})", "#0F172A", ":", 1.8),
+        ("single_mid_id_swap", f"1x Mid ID Swap (HOTA {sc['single_mid_id_swap']['HOTA']:.3f})", "#2563EB", "-", 2.2),
+        ("fp_ghosts_25pct", f"25% FP Ghosts (HOTA {sc['fp_ghosts_25pct']['HOTA']:.3f})", "#7C3AED", "--", 2.0),
+        ("fn_dropout_25pct", f"25% FN Dropout (HOTA {sc['fn_dropout_25pct']['HOTA']:.3f})", "#D97706", "-.", 2.0),
+        ("box_loc_jitter", f"Box Loc. Jitter (MOTA={sc['box_loc_jitter']['MOTA']:.1f}, HOTA={sc['box_loc_jitter']['HOTA']:.3f}!)", "#DC2626", "-", 2.5),
+        ("frequent_fragmentation", f"Freq. Frag. (DetA={sc['frequent_fragmentation']['DetA']:.1f}, HOTA={sc['frequent_fragmentation']['HOTA']:.3f})", "#0D9488", "-", 2.2),
     ]
     for k, lbl, col, ls, lw in styles:
         ax.plot(alphas, sc[k]["hota_alpha_curve"], color=col, linestyle=ls, linewidth=lw, label=lbl)
@@ -1903,7 +1923,7 @@ def _plot_fig25_mot_metrics_sensitivity_and_bdd(report: dict[str, Any], fig_dir:
             ax.text(b.get_x() + b.get_width() / 2, v + 0.008, f"{v:.3f}", ha="center", va="bottom", fontsize=7.6, fontweight="bold")
     ax.set_xticks(xg)
     ax.set_xticklabels(groups, fontsize=9.0, fontweight="bold")
-    ax.set_ylim(0, 0.45)
+    ax.set_ylim(0, 0.57)
     ax.set_ylabel("Official TrackEval Score", fontsize=9.2)
     ax.set_title("(c) Real BDD100K Factorization: DetA < AssA Confirms Detector Ceiling", fontsize=9.6, fontweight="bold", pad=8)
     ax.legend(frameon=True, fontsize=7.8, loc="upper left", ncol=2)

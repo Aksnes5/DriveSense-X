@@ -874,6 +874,42 @@
       <canvas id="canvas-fault-resilience" width="1180" height="260" style="margin-top:12px"></canvas>
     </div>
 
+    <div class="card">
+      <h2>无共享 ID 车路协同排队感知 + FIFO 延误审计 &amp; 局部通行检测（SUMO 512-Seed）</h2>
+      <p class="sub">基于 <code>CooperativeFlowTracker</code> + <code>IntersectionSensor</code>（无共享车辆 ID，1-to-1 匈牙利匹配 + 协方差交叉 CI + 600 ms 过期丢弃）与离线精确 <code>audit_queues</code> FIFO 排队审计，在同一到达序列下对比固定配时、纯车端（≤4 车位）、朴素叠加（重复计数）、无 ID 融合、计入切换损失的融合以及真值参考；并对照独立 512 种子 SUMO 局部通行检测器研究（离线回放见 <code>docs/passage_lab.html</code>）。</p>
+      <div class="controls">
+        <label>V2I 链路时延:
+          <select id="coop-q-delay">
+            <option value="0">0 ms (理想链路)</option>
+            <option value="500" selected>500 ms (典型时延)</option>
+            <option value="1000">1000 ms (&gt;600ms 过期安全回退)</option>
+          </select>
+        </label>
+        <label>单目标丢包率:
+          <select id="coop-q-loss">
+            <option value="0">0%</option>
+            <option value="0.10" selected>10%</option>
+            <option value="0.50">50% (恶劣丢包)</option>
+          </select>
+        </label>
+        <label>需求种子:
+          <select id="coop-q-seed">
+            <option value="107" selected>Seed 107 (Validation)</option>
+            <option value="131">Seed 131 (Validation)</option>
+            <option value="157">Seed 157 (Validation)</option>
+          </select>
+        </label>
+        <button class="btn" id="btn-coop-passage">运行无 ID 协同排队与切换损失对比</button>
+        <span class="status-line" id="coop-passage-status" style="margin:0">就绪：点击运行无共享 ID 协同排队感知与精确 FIFO 延误审计...</span>
+      </div>
+      <table>
+        <thead><tr><th>感知与信号控制臂 (Paired CRN)</th><th>排队 MAE (veh)</th><th>清空 FIFO 均延 (s)</th><th>P95 等待 (s)</th><th>超 60s 占比</th><th>相位切换 / 过期批 / 合并对</th></tr></thead>
+        <tbody id="tbody-coop-passage"></tbody>
+      </table>
+      <canvas id="canvas-coop-passage" width="1180" height="250" style="margin-top:12px"></canvas>
+      <div class="status-line" id="coop-passage-caveat" style="margin-top:8px"></div>
+    </div>
+
     <div class="grid-2">
       <div class="card">
         <h2>感知驱动自适应信号灯对比（Max-Pressure + 行人盲区绿灯保护）</h2>
@@ -2136,16 +2172,24 @@ async function load3DTab() {
     const r = ctraM[k] || {};
     const hi = k.includes("chi2_gated");
     const usStr = r.mean_step_us != null ? ` · ${fmt(r.mean_step_us, 0)} us` : "";
+    const inlierNis = r.lidar_inlier_nis_within_95_pct;
+    const allNis = r.lidar_nis_within_95_pct;
+    const nisOk = (inlierNis != null ? inlierNis : allNis) >= 88;
+    const nisLabel = inlierNis != null
+      ? `${fmt(inlierNis, 1)}% 内点 / ${fmt(allNis, 1)}% 全包`
+      : `${fmt(allNis, 1)}% 全包`;
     return `<tr>
       <td><strong>${lbl}</strong></td>
       <td class="${hi ? 'ok' : ''}">${fmt(r.pos_rmse_m, 3)} m</td>
       <td class="${hi ? 'ok' : ''}">${fmt(r.vel_rmse_mps, 3)} m/s</td>
       <td>${fmt(r.yaw_rmse_deg, 2)}&deg;</td>
-      <td class="${r.lidar_nis_within_95_pct >= 88 ? 'ok' : 'danger'}">${fmt(r.lidar_nis_within_95_pct, 1)}%${usStr}</td>
+      <td class="${nisOk ? 'ok' : 'danger'}">${nisLabel}${usStr}</td>
     </tr>`;
   }).join("");
   const cSum = ctra.summary || {};
-  $("ctra-ekf-status").textContent = `CTRA EKF/UKF 完成：解析 EKF 与 11-Sigma UKF 精度一致 (${fmt(cSum.ukf_pos_rmse_m, 3)}m)，误差降 -${fmt(cSum.pos_rmse_reduction_vs_cv_kf_pct, 1)}%，野值召回 ${fmt(cSum.outlier_rejection_recall_pct, 0)}%，EKF 提速 ~6x (${fmt(cSum.mean_step_us, 1)} us)。`;
+  const ekfCleanNis = (ctraM.ctra_ekf_chi2_gated_ours || {}).lidar_inlier_nis_within_95_pct;
+  const nisNote = ekfCleanNis != null ? `，95% NIS ${fmt(ekfCleanNis, 1)}% 干净内点 (${fmt(cSum.lidar_nis_within_95_pct, 1)}% 全包含被拒野值)` : "";
+  $("ctra-ekf-status").textContent = `CTRA EKF/UKF 完成：解析 EKF 与 11-Sigma UKF 精度一致 (${fmt(cSum.ukf_pos_rmse_m, 3)}m)，误差降 -${fmt(cSum.pos_rmse_reduction_vs_cv_kf_pct, 1)}%，野值召回 ${fmt(cSum.outlier_rejection_recall_pct, 0)}%${nisNote}，EKF 提速 ~6x (${fmt(cSum.mean_step_us, 1)} us)。`;
 
   const cmcM = vcmc.methods || {};
   $("tbody-visual-cmc").innerHTML = [
@@ -3027,6 +3071,7 @@ async function loadSplineQpDemo() {
 async function loadITSTab() {
   await runE2E();
   runFaultResilience();
+  runCoopPassage();
   const sig = await apiGet("/api/signal_control");
   $("tbody-signal").innerHTML = (sig.summary || []).map((r) => `
     <tr>
@@ -3059,6 +3104,134 @@ async function runFaultResilience() {
   drawFaultResilienceCanvas(d);
 }
 $("btn-fault-resilience").addEventListener("click", runFaultResilience);
+
+async function runCoopPassage() {
+  const seed = $("coop-q-seed") ? $("coop-q-seed").value : "107";
+  const delayMs = $("coop-q-delay") ? $("coop-q-delay").value : "500";
+  const loss = $("coop-q-loss") ? $("coop-q-loss").value : "0.10";
+  $("coop-passage-status").textContent = `正在运行无 ID 协同排队与 FIFO 审计 (seed=${seed}, delay=${delayMs}ms, loss=${Math.round(Number(loss) * 100)}%)...`;
+  const d = await apiGet(`/api/cooperative_passage_signal?seed=${seed}&delay_ms=${delayMs}&loss=${loss}`);
+  const order = ["fixed", "ego", "stacked", "fused", "fused_cost", "exact"];
+  const arms = d.arms || {};
+  $("tbody-coop-passage").innerHTML = order.filter((k) => arms[k]).map((k) => {
+    const r = arms[k];
+    const isFused = k === "fused" || k === "fused_cost";
+    const isBad = k === "stacked";
+    return `<tr>
+      <td><strong>${r.label}</strong></td>
+      <td class="${isFused ? 'ok' : (isBad ? 'danger' : '')}">${fmt(r.queue_mae_veh, 2)} veh</td>
+      <td class="${k === 'fused_cost' ? 'ok' : ''}"><strong>${fmt(r.mean_delay_s, 2)} s</strong></td>
+      <td>${fmt(r.p95_wait_s, 1)} s</td>
+      <td>${fmt(r.over_60_pct, 1)}%</td>
+      <td>${r.phase_switches} 次 / ${r.expired_batches} 批 / ${r.merged_pairs} 对</td>
+    </tr>`;
+  }).join("");
+  const s = d.summary || {};
+  const fbNote = s.expired_fallback_active
+    ? `链路超 600ms 上限，已丢弃 ${s.fused_expired_batches} 批过期包并精确因果回退至纯车端 (Delta=0.00s)。`
+    : `无 ID 融合相比朴素叠加降低排队 MAE -${fmt(s.mae_reduction_vs_stacked_pct, 1)}% (${fmt(s.stacked_queue_mae_veh, 2)} -> ${fmt(s.fused_queue_mae_veh, 2)} veh，合并 ${s.fused_merged_pairs} 对)；加入切换损失裕度后延误变化 ${s.fused_cost_minus_fused_delay_s >= 0 ? '+' : ''}${fmt(s.fused_cost_minus_fused_delay_s, 2)} s。`;
+  $("coop-passage-status").textContent = `完成 (FIFO 全部清空=${s.all_arms_cleared ? 'YES' : 'NO'})：${fbNote}`;
+  const pr = d.passage_study_ref || {};
+  $("coop-passage-caveat").textContent = `独立 512 种子 SUMO 局部通行检测器对照：高需求下均损由 ${pr.high_demand_no_ext_loss_s}s 降至 ${pr.high_demand_passage_loss_s}s (${pr.high_demand_delta_vs_no_ext_s}s, 512/512 胜，低于固定 30s 的 ${pr.high_demand_fixed_30s_loss_s}s)；诚实边界：轻需求微增 +${pr.caveat_light_demand_delta_s}s，不均衡流向次要入口增至 ${pr.caveat_uneven_ew_to_s}s (原 ${pr.caveat_uneven_ew_from_s}s)。离线逐帧回放见 ${pr.offline_lab_path}。`;
+  drawCoopPassageCanvas(d);
+}
+$("btn-coop-passage").addEventListener("click", runCoopPassage);
+
+function drawCoopPassageCanvas(d) {
+  const canvas = $("canvas-coop-passage");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const arms = d.arms || {};
+  const keys = ["fixed", "ego", "stacked", "fused", "fused_cost", "exact"];
+  const labels = ["Fixed", "Ego", "Stacked", "Fused", "Fused+Cost", "Exact"];
+
+  // Left panel: Queue MAE (veh) vs Drained Delay (s) paired comparison
+  const lx0 = 48, lx1 = W * 0.44, top = 36, bot = H - 34;
+  ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 12px sans-serif";
+  ctx.fillText("感知排队 MAE (蓝/红) 与 FIFO 清空均延 (绿/橙, 缩放/10)", lx0, 20);
+  ctx.strokeStyle = "#334155";
+  ctx.beginPath(); ctx.moveTo(lx0, top); ctx.lineTo(lx0, bot); ctx.lineTo(lx1, bot); ctx.stroke();
+
+  const maxBar = Math.max(
+    4.0,
+    ...keys.map((k) => Math.max((arms[k] || {}).queue_mae_veh || 0, ((arms[k] || {}).mean_delay_s || 0) / 10.0))
+  ) * 1.15;
+  const gW = (lx1 - lx0) / keys.length;
+  keys.forEach((k, i) => {
+    const r = arms[k] || {};
+    const gx = lx0 + i * gW + 6;
+    const bw = (gW - 16) / 2;
+    const hMae = ((r.queue_mae_veh || 0) / maxBar) * (bot - top - 8);
+    const hDel = (((r.mean_delay_s || 0) / 10.0) / maxBar) * (bot - top - 8);
+    ctx.fillStyle = k === "stacked" ? "#ef4444" : "#38bdf8";
+    ctx.fillRect(gx, bot - hMae, bw, hMae);
+    ctx.fillStyle = k === "fused_cost" ? "#10b981" : "#f59e0b";
+    ctx.fillRect(gx + bw + 2, bot - hDel, bw, hDel);
+    ctx.fillStyle = "#cbd5e1"; ctx.font = "10px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(labels[i], gx + bw, bot + 14);
+  });
+  ctx.textAlign = "left";
+
+  // Right panel: Paired total queue trajectory Q_total(t)
+  const rx0 = W * 0.50, rx1 = W - 22;
+  ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 12px sans-serif";
+  ctx.fillText("同到达序列总排队轨迹 Q_total(t) (含需求截止后完全清空阶段)", rx0, 20);
+  const tr = (d.traces || {}).queue_total || {};
+  const ts = (d.traces || {}).t_s || [];
+  if (ts.length < 2) return;
+  const maxT = ts[ts.length - 1] || 360;
+  let maxQ = 10;
+  ["fixed", "ego", "stacked", "fused", "fused_cost"].forEach((k) => {
+    (tr[k] || []).forEach((v) => { if (v > maxQ) maxQ = v; });
+  });
+  maxQ *= 1.1;
+  const tx = (t) => rx0 + (t / maxT) * (rx1 - rx0);
+  const py = (q) => bot - (q / maxQ) * (bot - top - 8);
+
+  // Demand cutoff line (360s)
+  const cutX = tx(Math.min(maxT, (d.config || {}).duration_s || 360));
+  ctx.strokeStyle = "#64748b"; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(cutX, top); ctx.lineTo(cutX, bot); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#94a3b8"; ctx.font = "10px sans-serif";
+  ctx.fillText("需求截止", cutX + 4, top + 12);
+
+  ctx.strokeStyle = "#334155";
+  ctx.beginPath(); ctx.moveTo(rx0, top); ctx.lineTo(rx0, bot); ctx.lineTo(rx1, bot); ctx.stroke();
+
+  const curves = [
+    ["fixed", "#94a3b8", 1.3, [4, 3]],
+    ["stacked", "#ef4444", 1.5, []],
+    ["ego", "#38bdf8", 1.6, []],
+    ["fused", "#f59e0b", 1.7, []],
+    ["fused_cost", "#10b981", 2.3, []],
+  ];
+  curves.forEach(([k, col, lw, dash]) => {
+    const arr = tr[k] || [];
+    if (arr.length < 2) return;
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash);
+    ctx.beginPath();
+    arr.forEach((v, i) => {
+      const px = tx(ts[Math.min(i, ts.length - 1)]);
+      if (i === 0) ctx.moveTo(px, py(v)); else ctx.lineTo(px, py(v));
+    });
+    ctx.stroke(); ctx.setLineDash([]);
+  });
+
+  // Compact legend
+  let lx = rx0 + 8;
+  [["Fixed", "#94a3b8"], ["Stacked", "#ef4444"], ["Ego", "#38bdf8"], ["Fused", "#f59e0b"], ["Fused+Cost", "#10b981"]].forEach(([lbl, col]) => {
+    ctx.fillStyle = col; ctx.fillRect(lx, top - 13, 9, 9);
+    ctx.fillStyle = "#cbd5e1"; ctx.font = "10px sans-serif"; ctx.fillText(lbl, lx + 12, top - 5);
+    lx += 74;
+  });
+  ctx.fillStyle = "#94a3b8"; ctx.font = "10px sans-serif";
+  ctx.fillText("0 s", rx0, bot + 14);
+  ctx.fillText(`${fmt(maxT, 0)} s`, rx1 - 30, bot + 14);
+  ctx.fillText(`${Math.round(maxQ)} veh`, rx0 - 38, top + 8);
+}
 
 function drawFaultResilienceCanvas(d) {
   const canvas = $("canvas-fault-resilience");

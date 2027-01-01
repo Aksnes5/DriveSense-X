@@ -184,6 +184,7 @@ def check_live_http_endpoints() -> tuple[bool, str]:
             "/api/spline_qp",
             "/api/ad_corridor_e2e?mode=drivesense_full_integrated&seed=11",
             "/api/fault_resilience?seed=19&trials=16",
+            "/api/cooperative_passage_signal?seed=107&delay_ms=500&loss=0.10",
         ]
         for ep in endpoints:
             with urlopen(f"http://127.0.0.1:{port}{ep}", timeout=20) as resp:

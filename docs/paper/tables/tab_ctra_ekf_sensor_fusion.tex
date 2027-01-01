@@ -1,16 +1,16 @@
 \begin{table}[t]
 \centering
-\caption{Nonlinear 5-state CTRA Extended and Unscented Kalman Filters fusing asynchronous 20\,Hz LiDAR, 10\,Hz Polar Doppler Radar, and 5\,Hz Camera heading under 8\% multipath outlier injection.}
+\caption{Nonlinear 5-state CTRA Extended and Unscented Kalman Filters fusing asynchronous 20\,Hz LiDAR, 10\,Hz Polar Doppler Radar, and 5\,Hz Camera heading under 8\% multipath outlier injection. Gated NIS reports clean-inlier / all-packet 95\% $\chi^2$ coverage.}
 \label{tab:ctra_ekf_fusion}
 \small
 \begin{tabular}{lccccc}
 \toprule
-State Estimator & Pos.~RMSE (m) $\downarrow$ & Vel.~RMSE (m/s) $\downarrow$ & Yaw RMSE $\downarrow$ & 95\% NIS Cons. & Outlier Rec. \\
+State Estimator & Pos.~RMSE (m) $\downarrow$ & Vel.~RMSE (m/s) $\downarrow$ & Yaw RMSE $\downarrow$ & 95\% NIS (Clean/All) & Outlier Rec. \\
 \midrule
 Linear CV Kalman Filter (LiDAR Only) & 0.749 & 0.923 & 11.08$^\circ$ & 50.0\% & -- \\
 5-State CTRA EKF (LiDAR+Radar+Cam, No Gating) & 0.551 & 0.967 & 10.79$^\circ$ & 60.8\% & -- \\
-\textbf{5-State CTRA EKF + $\chi^2$ Gating (Ours)} & 0.177 & 0.159 & 5.31$^\circ$ & 95.4\% & 100\% \\
-\textbf{5-State CTRA UKF (11 Sigma) + $\chi^2$ (Ours)} & 0.178 & 0.168 & 5.29$^\circ$ & 95.4\% & 100\% \\
+\textbf{5-State CTRA EKF + $\chi^2$ Gating (Ours)} & 0.177 & 0.159 & 5.31$^\circ$ & 93.6\% / 85.8\% & 100\% \\
+\textbf{5-State CTRA UKF (11 Sigma) + $\chi^2$ (Ours)} & 0.178 & 0.168 & 5.29$^\circ$ & 93.6\% / 85.8\% & 100\% \\
 \bottomrule
 \end{tabular}
 \end{table}

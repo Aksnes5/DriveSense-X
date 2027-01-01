@@ -233,6 +233,7 @@ def test_dashboard_core_6tab_ui_openapi_and_live_apis():
             "/api/telemetry/heatmap?seed=19",
             "/api/ad_corridor_e2e?mode=drivesense_full_integrated&seed=11",
             "/api/fault_resilience?seed=19&trials=16",
+            "/api/cooperative_passage_signal?seed=107&delay_ms=500&loss=0.10",
         ]
         for route in routes:
             with urlopen(f"{base}{route}", timeout=60) as resp:
@@ -241,7 +242,7 @@ def test_dashboard_core_6tab_ui_openapi_and_live_apis():
                 assert isinstance(payload, dict) and "error" not in payload, f"Error payload on {route}: {payload}"
                 if route == "/api/openapi.json":
                     assert payload["openapi"] == "3.0.3"
-                    assert len(payload["paths"]) == 65
+                    assert len(payload["paths"]) == 66
         # Verify static figure serving on newly generated fig29 PNG
         with urlopen(f"{base}/figures/docs/paper/figures/fig29_fault_injection_resilience.png", timeout=15) as resp:
             assert resp.status == 200

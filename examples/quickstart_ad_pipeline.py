@@ -133,7 +133,8 @@ def main() -> None:
         f"UKF {ekf['methods']['ctra_ukf_chi2_gated_ours']['pos_rmse_m']:.3f} m "
         f"(-{ekf['summary']['pos_rmse_reduction_vs_cv_kf_pct']:.1f}% vs CV KF), "
         f"{ekf['summary']['outlier_rejection_recall_pct']:.0f}% outlier rej., "
-        f"{ekf['summary']['lidar_nis_within_95_pct']:.1f}% NIS\n"
+        f"{ekf['methods']['ctra_ekf_chi2_gated_ours'].get('lidar_inlier_nis_within_95_pct', ekf['summary']['lidar_nis_within_95_pct']):.1f}% clean / "
+        f"{ekf['summary']['lidar_nis_within_95_pct']:.1f}% all NIS\n"
     )
 
     # Pillar 3: Real-Time Edge ML Systems (Live ONNX Runtime + RTOS/SpatialHash + KL INT8 + Amdahl + Graph IR + CPU Kernels)

@@ -7,10 +7,10 @@
 \toprule
 Kernel \& Algorithmic Optimization & Input Scale & Baseline & Optimized & Speedup / Throughput \\
 \midrule
-Pairwise Box IoU (Python Loop vs.~NumPy SIMD) & $150\times150$ & 2.63\,ms & 0.36\,ms & \textbf{7.3$\times$} (diff=0e+00) \\
-3D LiDAR Radius Search ($O(N^2)$ vs.~$O(N\log N)$ cKDTree) & 3,500 pts & 389.90\,ms & 12.17\,ms & \textbf{32.0$\times$} (exact=True) \\
-Optimal Hungarian Assignment (SciPy C $O(N^3)$) & $150\times150$ & -- & 469.1\,$\mu$s & \textbf{2,132\,Hz} \\
-Binary ETSI CPM Codec + 256-Entry CRC-16 LUT & 10 objs & 2189\,B JSON & 248\,B Bin & \textbf{10,386\,msg/s} (8.8$\times$) \\
+Pairwise Box IoU (Python Loop vs.~NumPy SIMD) & $150\times150$ & 3.73\,ms & 0.16\,ms & \textbf{24.1$\times$} (diff=0e+00) \\
+3D LiDAR Radius Search ($O(N^2)$ vs.~$O(N\log N)$ cKDTree) & 3,500 pts & 472.11\,ms & 11.70\,ms & \textbf{40.3$\times$} (exact=True) \\
+Optimal Hungarian Assignment (SciPy C $O(N^3)$) & $150\times150$ & -- & 508.5\,$\mu$s & \textbf{1,967\,Hz} \\
+Binary ETSI CPM Codec + 256-Entry CRC-16 LUT & 10 objs & 2189\,B JSON & 248\,B Bin & \textbf{20,043\,msg/s} (8.8$\times$) \\
 \bottomrule
 \end{tabular}
 \end{table}

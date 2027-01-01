@@ -654,16 +654,20 @@ def export_system_benchmark_tables(
                 continue
             m = ctra_m[k]
             out_s = f"{m['outlier_recall_pct']:.0f}\\%" if "outlier_recall_pct" in m else "--"
+            if "lidar_inlier_nis_within_95_pct" in m:
+                nis_s = f"{m['lidar_inlier_nis_within_95_pct']:.1f}\\% / {m['lidar_nis_within_95_pct']:.1f}\\%"
+            else:
+                nis_s = f"{m['lidar_nis_within_95_pct']:.1f}\\%"
             tex_rows.append(
                 f"{lbl} & {m['pos_rmse_m']:.3f} & {m['vel_rmse_mps']:.3f} & "
-                f"{m['yaw_rmse_deg']:.2f}$^\\circ$ & {m['lidar_nis_within_95_pct']:.1f}\\% & {out_s} \\\\"
+                f"{m['yaw_rmse_deg']:.2f}$^\\circ$ & {nis_s} & {out_s} \\\\"
             )
         p = out_dir / "tab_ctra_ekf_sensor_fusion.tex"
         p.write_text(_wrap_table(
-            "Nonlinear 5-state CTRA Extended and Unscented Kalman Filters fusing asynchronous 20\\,Hz LiDAR, 10\\,Hz Polar Doppler Radar, and 5\\,Hz Camera heading under 8\\% multipath outlier injection.",
+            "Nonlinear 5-state CTRA Extended and Unscented Kalman Filters fusing asynchronous 20\\,Hz LiDAR, 10\\,Hz Polar Doppler Radar, and 5\\,Hz Camera heading under 8\\% multipath outlier injection. Gated NIS reports clean-inlier / all-packet 95\\% $\\chi^2$ coverage.",
             "tab:ctra_ekf_fusion",
             "lccccc",
-            "State Estimator & Pos.~RMSE (m) $\\downarrow$ & Vel.~RMSE (m/s) $\\downarrow$ & Yaw RMSE $\\downarrow$ & 95\\% NIS Cons. & Outlier Rec.",
+            "State Estimator & Pos.~RMSE (m) $\\downarrow$ & Vel.~RMSE (m/s) $\\downarrow$ & Yaw RMSE $\\downarrow$ & 95\\% NIS (Clean/All) & Outlier Rec.",
             tex_rows,
         ), encoding="utf-8")
         written.append(str(p))

@@ -409,6 +409,13 @@ def parser():
     fres.add_argument("--trials", type=int, default=24)
     fres.add_argument("--output", type=Path, default=None)
 
+    cq = sub.add_parser("benchmark-coop-queue", help="Run ID-free cooperative queue sensing & FIFO signal timing benchmark")
+    cq.add_argument("--seed", type=int, default=107)
+    cq.add_argument("--delay-ms", type=float, default=500.0)
+    cq.add_argument("--loss", type=float, default=0.10)
+    cq.add_argument("--visible-slots", type=int, default=4)
+    cq.add_argument("--output", type=Path, default=None)
+
     aud = sub.add_parser("audit-dossier", help="Audit core artifacts (SHA-256 + Holm-Bonferroni) and export offline HTML dossier")
     aud.add_argument("--repo-root", type=Path, default=Path("."))
     aud.add_argument("--output", type=Path, default=None, help="Output offline HTML dossier path")
@@ -960,6 +967,18 @@ def run(args):
         from .simulation import run_fault_injection_resilience_benchmark
 
         res = run_fault_injection_resilience_benchmark(seed=args.seed, n_trials=args.trials)
+        if args.output is not None:
+            write_json(args.output, res)
+        return res
+    if args.command == "benchmark-coop-queue":
+        from .smart_transport import benchmark_cooperative_queue_sensing
+
+        res = benchmark_cooperative_queue_sensing(
+            seed=args.seed,
+            delay_ms=args.delay_ms,
+            loss_rate=args.loss,
+            visible_slots=args.visible_slots,
+        )
         if args.output is not None:
             write_json(args.output, res)
         return res
